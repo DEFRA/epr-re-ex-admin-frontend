@@ -10,16 +10,19 @@
  *   freeTonnagePrnsPerns: string
  *   material: string
  *   noteToRegulator: string
+ *   operatorRequestedResubmissionDate: string
  *   organisationName: string
  *   registrationNumber: string
  *   regulator: string
  *   reportType: string
  *   reportingPeriod: string
+ *   resubmissionStatus: string
  *   submissionNumber: number | ''
  *   submittedBy: string
  *   submittedDate: string
  *   submitterEmail: string
  *   submitterPhone: string
+ *   summaryLogChangedDate: string
  *   tonnageExportedForRecycling: string
  *   tonnageExportedThatWasRefused: string
  *   tonnageExportedThatWasStopped: string

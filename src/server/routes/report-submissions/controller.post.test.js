@@ -29,6 +29,9 @@ const buildRow = (overrides = {}) => ({
   submittedDate: '',
   submittedBy: '',
   submissionNumber: '',
+  resubmissionStatus: '',
+  summaryLogChangedDate: '',
+  operatorRequestedResubmissionDate: '',
   tonnageReceivedForRecycling: '',
   tonnageRecycled: '',
   tonnageExportedForRecycling: '',
@@ -128,8 +131,36 @@ describe('reportSubmissionsPostController', () => {
       .split(/\r?\n/)
       .find((line) => line.startsWith('Regulator'))
     expect(headerLine).toBe(
-      'Regulator,Organisation name,Organisation registered approver contact number,Organisation registered approver person email address,Organisation registered submitter contact number,Organisation registered submitter email address,Material,Accreditation No,Registered No,Report Type,Report Period,Due Date,Submitted Date,Submitted By,Submission Number,Tonnage received for recycling,Tonnage recycled,Tonnage exported for recycling,"Tonnage sent on, total",Tonnage sent on to a reprocessor,Tonnage sent on to an exporter,Tonnage sent on to other facilities,Tonnage of PRNs/PERNs issued,Self-issued (free) tonnage,Total revenue from PRNs/PERNs,Average PRN/PERN price per tonne,Tonnage received but not recycled,Tonnage received but not exported,Tonnage exported that was stopped,Tonnage exported that was refused,Tonnage repatriated,Note to regulator'
+      'Regulator,Organisation name,Organisation registered approver contact number,Organisation registered approver person email address,Organisation registered submitter contact number,Organisation registered submitter email address,Material,Accreditation No,Registered No,Report Type,Report Period,Due Date,Submitted Date,Submitted By,Submission Number,Resubmission Status,Summary Log Changed Date,Operator Requested Resubmission Date,Tonnage received for recycling,Tonnage recycled,Tonnage exported for recycling,"Tonnage sent on, total",Tonnage sent on to a reprocessor,Tonnage sent on to an exporter,Tonnage sent on to other facilities,Tonnage of PRNs/PERNs issued,Self-issued (free) tonnage,Total revenue from PRNs/PERNs,Average PRN/PERN price per tonne,Tonnage received but not recycled,Tonnage received but not exported,Tonnage exported that was stopped,Tonnage exported that was refused,Tonnage repatriated,Note to regulator'
     )
+  })
+
+  test('writes the resubmission status and dates after the submission number', async () => {
+    mockFetchJsonFromBackend.mockResolvedValue({
+      reportSubmissions: [
+        buildRow({
+          submissionNumber: 1,
+          resubmissionStatus: 'Requires resubmission',
+          summaryLogChangedDate: '2026-04-14',
+          operatorRequestedResubmissionDate: '2026-05-02'
+        })
+      ],
+      generatedAt: '2026-04-17T10:00:00.000Z'
+    })
+
+    await reportSubmissionsPostController.handler(mockRequest, mockH)
+
+    const csv = mockH.response.mock.calls[0][0]
+    const cells = csv
+      .split(/\r?\n/)
+      .find((line) => line.startsWith('EA'))
+      .split(',')
+    expect(cells.slice(14, 18)).toEqual([
+      '1',
+      'Requires resubmission',
+      '2026-04-14',
+      '2026-05-02'
+    ])
   })
 
   test('regulator value appears as the first cell of a data row', async () => {
@@ -204,7 +235,7 @@ describe('reportSubmissionsPostController', () => {
     const csv = mockH.response.mock.calls[0][0]
     const dataLine = csv.split(/\r?\n/).find((line) => line.startsWith('EA'))
     expect(dataLine).toBe(
-      'EA,Acme Ltd,09876543210,ap@example.com,01234567890,submitter@example.com,Plastic,,REG-001,Quarterly,Q1 2026,2026-04-20,,,,100.5,80,20.25,15,5,7,3,90,10,4500,50,19.5,0,1,2,0.5,All good'
+      'EA,Acme Ltd,09876543210,ap@example.com,01234567890,submitter@example.com,Plastic,,REG-001,Quarterly,Q1 2026,2026-04-20,,,,,,,100.5,80,20.25,15,5,7,3,90,10,4500,50,19.5,0,1,2,0.5,All good'
     )
   })
 
@@ -231,8 +262,8 @@ describe('reportSubmissionsPostController', () => {
   // the submission-number column was inserted at.
   const SUBMITTED_BY_COL = 13
   const SUBMISSION_NUMBER_COL = 14
-  const FIRST_TONNAGE_COL = 15
-  const TOTAL_COLUMNS = 32
+  const FIRST_TONNAGE_COL = 18
+  const TOTAL_COLUMNS = 35
 
   test('emits one CSV line per backend row, submission number in its own column', async () => {
     mockFetchJsonFromBackend.mockResolvedValue({
