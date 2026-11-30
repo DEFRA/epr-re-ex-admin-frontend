@@ -1,16 +1,19 @@
 const EMPTY_DATE = { day: '', month: '', year: '' }
 
+// epr-backend refuses accreditation dates outside this year, whatever the
+// current date is.
+const STORED_ACCREDITATION_YEAR = 2026
+
 // Accreditations run to 31 December of the accreditation year (Reg 97(7)), so
 // the confirm page offers that as a starting point rather than an empty field.
 // It is only a default: the regulator can overwrite it, and once the form has
 // been submitted the POST controller passes the entered values back, so a
-// re-render never silently reinstates this. Computed per render so it stays
-// correct across a year boundary.
-const defaultValidTo = () => ({
+// re-render never silently reinstates this.
+const DEFAULT_VALID_TO = {
   day: '31',
   month: '12',
-  year: String(new Date().getFullYear())
-})
+  year: String(STORED_ACCREDITATION_YEAR)
+}
 
 /** @import {AccreditationStatusTransition} from './transitions.js' */
 /** @import {GrantFormValues} from './grant-form.js' */
@@ -39,7 +42,7 @@ export const buildConfirmView = (
   {
     values = {
       validFrom: EMPTY_DATE,
-      validTo: defaultValidTo(),
+      validTo: DEFAULT_VALID_TO,
       accreditationNumber: ''
     },
     errors = null,
