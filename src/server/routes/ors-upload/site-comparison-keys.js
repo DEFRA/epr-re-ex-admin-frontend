@@ -52,6 +52,7 @@ export const countryAliases = {
  * several, such as "Co Ltd". A form of several words is stripped whole before
  * any of its words alone, so "Pvt" goes with "Pvt Ltd".
  */
+/** @type {string[]} */
 export const companySuffixes = [
   'Limited',
   'Ltd',
@@ -83,35 +84,58 @@ export const companySuffixes = [
   'Tbk'
 ]
 
-/** Legal forms that start a company's name, as whole words. */
+/**
+ * Legal forms that start a company's name, as whole words.
+ * @type {string[]}
+ */
 export const companyPrefixes = ['PT']
 
-/** @param {string | null | undefined} value */
-const foldAccents = (value) =>
-  (value ?? '').normalize('NFD').replaceAll(/\p{M}/gu, '').toLowerCase()
-
 /**
- * The words of a value. A full stop or apostrophe joins the letters either
- * side of it, so "S.A." is one word, as is "O'Neill".
+ * Removes the accents of the Latin, Greek and Cyrillic scripts, and keeps any
+ * other mark, such as a Japanese voicing mark, which changes the letter.
  *
  * @param {string | null | undefined} value
+ * @returns {string}
+ */
+const foldAccents = (value) =>
+  (value ?? '')
+    .normalize('NFD')
+    .replaceAll(/[\u0300-\u036f]/gu, '')
+    .normalize('NFC')
+    .toLowerCase()
+
+/**
+ * The words of a value. An apostrophe joins the letters either side of it, as
+ * in "O'Neill", and so does a full stop after a single letter, as in "S.A.".
+ * Any other full stop separates words, as in "Acme.Ltd".
+ *
+ * @param {string | null | undefined} value
+ * @returns {string[]}
  */
 const wordsOf = (value) =>
   foldAccents(value)
-    .replaceAll(/[.'’]/gu, '')
+    .replaceAll(/['’]/gu, '')
+    .replaceAll(/(?<![\p{L}\p{N}])(\p{L})\./gu, '$1')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
 
-/** @param {string | null | undefined} value */
+/**
+ * @param {string | null | undefined} value
+ * @returns {string}
+ */
 export const normalise = (value) => wordsOf(value).join('')
 
+/** @type {Map<string, string>} */
 const countryByAlias = new Map(
   Object.entries(countryAliases).flatMap(([country, aliases]) =>
     aliases.map((alias) => [normalise(alias), normalise(country)])
   )
 )
 
-/** @param {string | null | undefined} country */
+/**
+ * @param {string | null | undefined} country
+ * @returns {string}
+ */
 export const countryKeyOf = (country) => {
   const key = normalise(country)
   return countryByAlias.get(key) ?? key
@@ -123,12 +147,15 @@ const suffixWords = companySuffixes
 const prefixWords = companyPrefixes.map((prefix) => wordsOf(prefix))
 
 /**
+ * Whether a form sits at this word of a name and leaves at least one word of
+ * the name besides it.
+ *
  * @param {string[]} words
  * @param {string[]} form
  * @param {number} at
  */
-const formIsAt = (words, form, at) =>
-  at >= 0 && form.every((word, i) => words[at + i] === word)
+const formLeavesAWordAt = (words, form, at) =>
+  form.length < words.length && form.every((word, i) => words[at + i] === word)
 
 /**
  * @param {string[]} words
@@ -136,7 +163,7 @@ const formIsAt = (words, form, at) =>
  */
 const withoutSuffixes = (words) => {
   const suffix = suffixWords.find((form) =>
-    formIsAt(words, form, words.length - form.length)
+    formLeavesAWordAt(words, form, words.length - form.length)
   )
   return suffix
     ? withoutSuffixes(words.slice(0, words.length - suffix.length))
@@ -145,15 +172,18 @@ const withoutSuffixes = (words) => {
 
 /**
  * The words of a name without the company forms at either end. A name that is
- * nothing but company forms keeps them, so it is not left blank.
+ * nothing but company forms keeps its last word, so it is not left blank.
  *
  * @param {string[]} words
+ * @returns {string[]}
  */
 const withoutCompanyForms = (words) => {
-  const prefix = prefixWords.find((form) => formIsAt(words, form, 0))
-  const rest = withoutSuffixes(prefix ? words.slice(prefix.length) : words)
-  return rest.length > 0 ? rest : words
+  const prefix = prefixWords.find((form) => formLeavesAWordAt(words, form, 0))
+  return withoutSuffixes(prefix ? words.slice(prefix.length) : words)
 }
 
-/** @param {string | null | undefined} name */
+/**
+ * @param {string | null | undefined} name
+ * @returns {string}
+ */
 export const nameKeyOf = (name) => withoutCompanyForms(wordsOf(name)).join('')

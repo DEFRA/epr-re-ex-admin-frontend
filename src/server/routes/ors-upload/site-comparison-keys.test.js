@@ -21,6 +21,10 @@ describe('site comparison keys', () => {
       expect(normalise(decomposed)).toBe('turkiye')
     })
 
+    test('Should keep marks that change a letter rather than accent it, such as Japanese voicing marks', () => {
+      expect(normalise('ガワ')).not.toBe(normalise('カワ'))
+    })
+
     test('Should treat a missing value as blank', () => {
       expect(normalise(null)).toBe('')
       expect(normalise(undefined)).toBe('')
@@ -102,7 +106,9 @@ describe('site comparison keys', () => {
       'Bengal Steelworks A.Ş.',
       'Bengal Steelworks PLC',
       'PT Bengal Steelworks',
-      'P.T. Bengal Steelworks Tbk'
+      'P.T. Bengal Steelworks Tbk',
+      'Bengal Steelworks.Ltd',
+      'PT.Bengal Steelworks'
     ])('Should treat %s as the same name without its company form', (name) => {
       expect(nameKeyOf(name)).toBe(nameKeyOf('Bengal Steelworks'))
     })
@@ -120,9 +126,10 @@ describe('site comparison keys', () => {
       expect(nameKeyOf('Bengal Steelworks PT')).toBe('bengalsteelworkspt')
     })
 
-    test('Should keep a name that is nothing but a company form', () => {
+    test('Should keep the last word of a name that is nothing but company forms', () => {
       expect(nameKeyOf('Limited')).toBe('limited')
-      expect(nameKeyOf('PT Ltd')).toBe('ptltd')
+      expect(nameKeyOf('PT Ltd')).toBe('ltd')
+      expect(nameKeyOf('Co LLC')).toBe(nameKeyOf('Co'))
     })
 
     test('Should ignore case, punctuation and accents as the other fields do', () => {
