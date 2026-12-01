@@ -103,10 +103,21 @@ import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
  */
 
 /**
- * A registration service site left unpaired, with the re-ex sites whose number
- * it keeps. Each of those is a clash.
+ * A re-ex site left unpaired, with the registration service site in its
+ * registration that keeps its number. The two are either different sites given
+ * one number, or one site whose details differ, and a person must judge which.
+ * @typedef {UnpairedSite<OverseasSiteRow> & {
+ *   numberAlsoHeldBy: RegistrationServiceSite | null
+ * }} UnpairedReExSite
+ */
+
+/**
+ * A registration service site left unpaired, with the renumbered re-ex sites
+ * whose number it keeps, each of which is a clash, and the unpaired re-ex sites
+ * that also hold its number.
  * @typedef {UnpairedSite<RegistrationServiceSite> & {
- *   numberNeededBy: OverseasSiteRow[]
+ *   numberNeededBy: OverseasSiteRow[],
+ *   numberAlsoHeldBy: OverseasSiteRow[]
  * }} UnpairedRegistrationServiceSite
  */
 
@@ -114,7 +125,7 @@ import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
  * @typedef {{
  *   sameNumber: SitePair[],
  *   differentNumber: RenumberedPair[],
- *   reExOnly: UnpairedSite<OverseasSiteRow>[],
+ *   reExOnly: UnpairedReExSite[],
  *   registrationServiceOnly: UnpairedRegistrationServiceSite[]
  * }} OverseasSiteMatches
  */
@@ -845,6 +856,14 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
       }
     }
 
+    /**
+     * The site that keeps a re-ex site's number. A site moving on to another
+     * number frees it.
+     * @param {KeyedSite<OverseasSiteRow>} r
+     */
+    const keeperOf = (r) =>
+      numberMoves.has(r.key.orsId) ? undefined : holders.get(r.key.orsId)
+
     const pairedRegistrationService = new Set(pairs.values())
     const reExKeys = reExSites.map(({ key }) => key)
     const registrationServiceKeys = registrationServiceSites.map(
@@ -853,18 +872,25 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     for (const r of unpairedReExSites()) {
       matches.reExOnly.push({
         site: r.site,
-        nearMatches: nearMatchesOf(r.key, registrationServiceKeys)
+        nearMatches: nearMatchesOf(r.key, registrationServiceKeys),
+        numberAlsoHeldBy: keeperOf(r) ?? null
       })
     }
+    /**
+     * The re-ex sites whose number a registration service site keeps.
+     * @param {KeyedSite<OverseasSiteRow>[]} candidates
+     * @param {RegistrationServiceSite} holder
+     */
+    const numbersKeptBy = (candidates, holder) =>
+      candidates.filter((r) => keeperOf(r) === holder).map(({ site }) => site)
     for (const s of registrationServiceSites.filter(
       (site) => !pairedRegistrationService.has(site)
     )) {
       matches.registrationServiceOnly.push({
         site: s.site,
         nearMatches: nearMatchesOf(s.key, reExKeys),
-        numberNeededBy: [...renumbered.keys()]
-          .filter((r) => holders.get(r.key.orsId) === s.site)
-          .map(({ site }) => site)
+        numberNeededBy: numbersKeptBy([...renumbered.keys()], s.site),
+        numberAlsoHeldBy: numbersKeptBy(unpairedReExSites(), s.site)
       })
     }
   }

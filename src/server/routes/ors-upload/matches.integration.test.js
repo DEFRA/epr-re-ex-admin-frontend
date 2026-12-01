@@ -254,7 +254,8 @@ describe('overseas sites matches integration', () => {
         'Indus Recycling',
         'India',
         '4 Port Lane',
-        '-'
+        '-',
+        'Check: ORS ID 003 also held by Delta Steel, 9 Dock Road. A different site, or the same site with differing details?'
       ],
       [
         '500049',
@@ -263,7 +264,8 @@ describe('overseas sites matches integration', () => {
         'Kaveri Plastics',
         'India',
         '8 Canal Road',
-        'Check: ORS ID 009, Kaveri Plastics, 10 Canal Road (same name)'
+        'Check: ORS ID 009, Kaveri Plastics, 10 Canal Road (same name)',
+        '-'
       ]
     ])
     expect(tableRows($, 'registration-service-only')).toEqual([
@@ -276,7 +278,8 @@ describe('overseas sites matches integration', () => {
         '5 Quay Road',
         '2027 Approved, ORS ID 002',
         '-',
-        'Clash: Ganges Metals, 3 River Street (needs 002)'
+        'Clash: Ganges Metals, 3 River Street (needs 002)',
+        '-'
       ],
       [
         '500049',
@@ -287,7 +290,8 @@ describe('overseas sites matches integration', () => {
         '9 Dock Road',
         '2027 Started, ORS ID 003 (deselected)',
         '-',
-        '-'
+        '-',
+        'Check: ORS ID 003 also held by Indus Recycling, 4 Port Lane. A different site, or the same site with differing details?'
       ],
       [
         '500049',
@@ -298,6 +302,7 @@ describe('overseas sites matches integration', () => {
         '10 Canal Road',
         '2027 Approved, ORS ID 009',
         'Check: ORS ID 005, Kaveri Plastics, 8 Canal Road (same name)',
+        '-',
         '-'
       ],
       [
@@ -308,6 +313,7 @@ describe('overseas sites matches integration', () => {
         'India',
         '2 Hill Road',
         '2027 Approved, ORS ID None',
+        '-',
         '-',
         '-'
       ]
@@ -343,13 +349,15 @@ describe('overseas sites matches integration', () => {
       },
       {
         open: false,
-        heading: 'In re-ex only (2)',
+        heading:
+          'In re-ex only (2, 1 sharing an ORS ID with the registration service)',
         summary: 'Show the re-ex sites with no match',
         tables: 1
       },
       {
         open: false,
-        heading: 'In the registration service only (4)',
+        heading:
+          'In the registration service only (4, 1 sharing an ORS ID with re-ex)',
         summary: 'Show the registration service sites with no match',
         tables: 1
       }
@@ -433,7 +441,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect(tableRows($, 're-ex-only').map((row) => row.at(-1))).toEqual([
+    expect(tableRows($, 're-ex-only').map((row) => row.at(-2))).toEqual([
       'Check: ORS ID 003, Indus Recycling, - (same former name)'
     ])
   })
@@ -522,6 +530,7 @@ describe('overseas sites matches integration', () => {
       'Blocked: Danube Glass, 2 Dock Lane keeps 009',
       'Clash: Danube Glass, 2 Dock Lane (keeps it)'
     ])
+    expect($('h3').last().text()).toBe('In the registration service only (1)')
   })
 
   test('Should send a visit that names no report year to the default year', async () => {
