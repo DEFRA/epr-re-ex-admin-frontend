@@ -337,6 +337,18 @@ describe('overseas sites matches integration', () => {
     expect(disclosures).toEqual([
       {
         open: false,
+        heading: '',
+        summary: 'How sites are matched',
+        tables: 0
+      },
+      {
+        open: false,
+        heading: '',
+        summary: 'What the marks mean',
+        tables: 0
+      },
+      {
+        open: false,
         heading: 'Same site, same ORS ID (1)',
         summary: 'Show the sites matched with the same ORS ID',
         tables: 1
@@ -363,6 +375,32 @@ describe('overseas sites matches integration', () => {
       }
     ])
     expect($('table')).toHaveLength(4)
+  })
+
+  test('Should open with a short summary, keeping the rules and the marks in collapsed sections', async () => {
+    stubBackend(sitesInEveryGroup)
+
+    const { $ } = await getPage()
+
+    expect($('[data-testid="matching-summary"]').text()).toBe(
+      'Two sites in a registration match when their destination country and reprocessor name agree, and each address field and the packaging waste category agree too wherever both sides hold them. The ORS ID plays no part in matching, and decides only which group a pair shows under. Anything marked "Check" needs a person to judge it.'
+    )
+    expect(
+      $('[data-testid="marks"] .govuk-summary-list__key')
+        .toArray()
+        .map((key) => $(key).text().trim())
+    ).toEqual([
+      'Check: former name',
+      'Check: several candidates',
+      'Check: several ORS IDs',
+      'Check: None',
+      'Check: ORS ID … (a site on the other side)',
+      'Check: ORS ID … also held by',
+      'Clash',
+      'Chain',
+      'Swap',
+      'Blocked'
+    ])
   })
 
   test('Should ask a person to check a pair whose site could have paired with another', async () => {
@@ -599,7 +637,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect($('table, details')).toHaveLength(0)
+    expect($('table, details:has(table)')).toHaveLength(0)
     expect(
       $('.govuk-inset-text')
         .toArray()
