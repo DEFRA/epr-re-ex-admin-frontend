@@ -1,4 +1,7 @@
+import escapeHtml from 'lodash/escape.js'
+
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
+import { isNil } from '#server/common/helpers/is-nil.js'
 import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import {
@@ -20,7 +23,7 @@ import { matchOverseasSites } from './overseas-site-matching.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
+ * @import { Difference, NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
  */
 
 const logger = createLogger()
@@ -47,7 +50,7 @@ const fetchRegistrationServiceSites = (request) =>
     }
   )
 
-/** @type {Record<NearMatchReason, string>} */
+/** @type {Record<Exclude<NearMatchReason, 'sameOrsId'>, string>} */
 const nearMatchReasons = {
   noConflictingDetails: 'no conflicting details',
   noConflictingDetailsUnderFormerName:
@@ -57,6 +60,18 @@ const nearMatchReasons = {
   sameAddressLine1: 'same address line 1'
 }
 
+/** @type {Record<Exclude<Difference, 'formerNameOnly'>, string>} */
+const differenceLabels = {
+  overseasReprocessorName: 'name',
+  destinationCountry: 'country',
+  addressLine1: 'address line 1',
+  addressLine2: 'address line 2',
+  cityOrTown: 'town',
+  stateProvinceOrRegion: 'region',
+  postcode: 'postcode',
+  packagingWasteCategory: 'packaging waste category'
+}
+
 /** @param {string | null | undefined} orsId */
 const orsIdText = (orsId) => orsId ?? 'None'
 
@@ -64,16 +79,102 @@ const orsIdText = (orsId) => orsId ?? 'None'
 const siteText = (site) =>
   `${toDisplayValue(site.overseasReprocessorName)}, ${toDisplayValue(site.addressLine1)}`
 
-/** @param {NearMatch[]} nearMatches */
-const nearMatchesText = (nearMatches) =>
+/**
+ * A value exactly as a service holds it, or blank for one it does not hold.
+ *
+ * @param {string | null | undefined} value
+ */
+const heldValueText = (value) => (isNil(value) ? 'blank' : `"${value}"`)
+
+/**
+ * The two sites of a comparison, re-ex's first.
+ * @typedef {[reEx: OverseasSiteRow, registrationService: OverseasSiteRow]} ComparedSites
+ */
+
+/**
+ * @param {ComparedSites} sites
+ * @param {keyof typeof differenceLabels} field
+ */
+const heldValuesText = ([reEx, registrationService], field) =>
+  `${differenceLabels[field]} (${heldValueText(reEx[field])} / ${heldValueText(registrationService[field])})`
+
+/** @type {('addressLine1' | 'cityOrTown')[]} */
+const fieldsCorroboratingFormerName = ['addressLine1', 'cityOrTown']
+
+/**
+ * Says a pair shares only a former name, giving the values of address line 1
+ * and the town where the list of differences does not already give them.
+ *
+ * @param {ComparedSites} sites
+ * @param {Difference[]} differences
+ */
+const formerNameOnlyText = (sites, differences) =>
+  `former name only, with no agreeing ${fieldsCorroboratingFormerName
+    .map((field) =>
+      differences.includes(field)
+        ? differenceLabels[field]
+        : heldValuesText(sites, field)
+    )
+    .join(' or ')}`
+
+/**
+ * @param {ComparedSites} sites
+ * @param {Difference[]} differences
+ */
+const differencesText = (sites, differences) =>
+  differences
+    .map((difference) =>
+      difference === 'formerNameOnly'
+        ? formerNameOnlyText(sites, differences)
+        : heldValuesText(sites, difference)
+    )
+    .join(', ')
+
+/**
+ * The re-ex site holds one ORS ID, so it is the one the two sites share.
+ *
+ * @param {NearMatchReason} reason
+ * @param {ComparedSites} sites
+ */
+const nearMatchReasonText = (reason, [reEx]) =>
+  reason === 'sameOrsId'
+    ? `has held ORS ID ${orsIdText(reEx.orsId)}`
+    : nearMatchReasons[reason]
+
+/**
+ * @param {NearMatch} nearMatch
+ * @param {ComparedSites} sites
+ */
+const nearMatchText = ({ reason, site, differences, pairedWith }, sites) =>
+  [
+    `Check: ORS ID ${orsIdText(site.orsId)}, ${siteText(site)} (${nearMatchReasonText(reason, sites)})`,
+    ...(pairedWith
+      ? [
+          `Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
+        ]
+      : []),
+    ...(differences.length
+      ? [`Differs: ${differencesText(sites, differences)}`]
+      : [])
+  ].join('. ')
+
+/**
+ * One line for each candidate, saying what stops it pairing.
+ *
+ * @param {NearMatch[]} nearMatches
+ * @param {(candidate: OverseasSiteRow) => ComparedSites} sitesWith
+ */
+const nearMatchesCell = (nearMatches, sitesWith) =>
   nearMatches.length
-    ? nearMatches
-        .map(
-          (nearMatch) =>
-            `Check: ORS ID ${orsIdText(nearMatch.orsId)}, ${siteText(nearMatch)} (${nearMatchReasons[nearMatch.reason]})`
-        )
-        .join('; ')
-    : '-'
+    ? {
+        html: `<ul class="govuk-list">${nearMatches
+          .map(
+            (nearMatch) =>
+              `<li>${escapeHtml(nearMatchText(nearMatch, sitesWith(nearMatch.site)))}</li>`
+          )
+          .join('')}</ul>`
+      }
+    : { text: '-' }
 
 /** @param {(string | number | null | undefined)[]} values */
 const cells = (values) =>
@@ -237,7 +338,7 @@ const reExOnlyGroup = (sites) => ({
     ...registrationCells(site),
     ...cells([site.orsId]),
     ...siteCells(site),
-    { text: nearMatchesText(nearMatches) },
+    nearMatchesCell(nearMatches, (candidate) => [site, candidate]),
     {
       text: numberAlsoHeldByText(
         site.orsId,
@@ -268,7 +369,7 @@ const registrationServiceOnlyGroup = (sites) => ({
     { text: registrationServiceOrsIdText(site) },
     ...siteCells(site),
     { text: applicationsText(site) },
-    { text: nearMatchesText(nearMatches) },
+    nearMatchesCell(nearMatches, (candidate) => [candidate, site]),
     { text: numberNeededByText(numberNeededBy) },
     { text: numberAlsoHeldByText(site.orsId, numberAlsoHeldBy) }
   ])

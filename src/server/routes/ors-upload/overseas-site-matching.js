@@ -41,16 +41,35 @@ import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
  *   | 'sameName'
  *   | 'sameFormerName'
  *   | 'sameAddressLine1'
+ *   | 'sameOrsId'
  * } NearMatchReason
  */
 
+/** @typedef {typeof fieldsComparedWhenBothHeld[number]} FieldComparedWhenBothHeld */
+
 /**
- * A site on the other side that a person should compare with an unpaired one.
+ * A detail that stops two sites being the same site:
+ * - overseasReprocessorName: they share no name, or one holds none
+ * - destinationCountry: one holds no country, or they differ
+ * - a field compared when both hold it: both hold it and it differs
+ * - formerNameOnly: they share only a former name, and neither address line 1
+ *   nor the town is held on both and agrees
+ * @typedef {'overseasReprocessorName'
+ *   | 'destinationCountry'
+ *   | FieldComparedWhenBothHeld
+ *   | 'formerNameOnly'
+ * } Difference
+ */
+
+/**
+ * A site on the other side that a person should compare with an unpaired one,
+ * what stops the two being the same site, and the site it is already paired
+ * with, if any.
  * @typedef {{
  *   reason: NearMatchReason,
- *   orsId: string | null,
- *   overseasReprocessorName: OverseasSiteRow['overseasReprocessorName'],
- *   addressLine1: OverseasSiteRow['addressLine1']
+ *   site: OverseasSiteRow,
+ *   differences: Difference[],
+ *   pairedWith: OverseasSiteRow | null
  * }} NearMatch
  */
 
@@ -221,30 +240,65 @@ const sharedNameOf = (a, b) => {
 const bothHeldAndAgree = (key, other) => key !== '' && key === other
 
 /**
- * Whether a re-ex site and a registration service site are the same site,
- * and how they share a name. They must both hold the name and the country, and
- * agree on them. A former name is weaker evidence, so a pair under one also
- * needs address line 1 or the town held on both and agreeing. The
+ * @param {string} key
+ * @param {string} other
+ */
+const bothHeldAndDiffer = (key, other) =>
+  key !== '' && other !== '' && key !== other
+
+/**
+ * @param {boolean} differs
+ * @param {Difference} difference
+ * @returns {Difference[]}
+ */
+const differenceWhere = (differs, difference) => (differs ? [difference] : [])
+
+/**
+ * What stops a re-ex site and a registration service site being the same
+ * site, and how they share a name. They must both hold the name and the
+ * country, and agree on them. A former name is weaker evidence, so a pair under
+ * one also needs address line 1 or the town held on both and agreeing. The
  * registration service often leaves address fields blank, so any other field
  * tells them apart only when both hold it.
+ *
+ * @param {Comparable} a
+ * @param {Comparable} b
+ * @returns {{ sharedName: 'current' | 'former' | null, differences: Difference[] }}
+ */
+const comparisonOf = (a, b) => {
+  const sharedName = sharedNameOf(a, b)
+  const corroborated =
+    sharedName !== 'former' ||
+    bothHeldAndAgree(a.line1Key, b.line1Key) ||
+    bothHeldAndAgree(a.townKey, b.townKey)
+  const differences = [
+    ...differenceWhere(sharedName === null, 'overseasReprocessorName'),
+    ...differenceWhere(
+      !bothHeldAndAgree(a.countryKey, b.countryKey),
+      'destinationCountry'
+    ),
+    ...fieldsComparedWhenBothHeld.filter((_, field) =>
+      bothHeldAndDiffer(
+        a.keysComparedWhenBothHeld[field],
+        b.keysComparedWhenBothHeld[field]
+      )
+    ),
+    ...differenceWhere(!corroborated, 'formerNameOnly')
+  ]
+  return { sharedName, differences }
+}
+
+/**
+ * Whether a re-ex site and a registration service site are the same site,
+ * and how they share a name.
  *
  * @param {Comparable} a
  * @param {Comparable} b
  * @returns {'current' | 'former' | null}
  */
 const sameSiteUnder = (a, b) => {
-  const sharedName = sharedNameOf(a, b)
-  const corroborated =
-    sharedName === 'current' ||
-    bothHeldAndAgree(a.line1Key, b.line1Key) ||
-    bothHeldAndAgree(a.townKey, b.townKey)
-  const noConflicts =
-    bothHeldAndAgree(a.countryKey, b.countryKey) &&
-    a.keysComparedWhenBothHeld.every((key, field) => {
-      const other = b.keysComparedWhenBothHeld[field]
-      return key === '' || other === '' || key === other
-    })
-  return corroborated && noConflicts ? sharedName : null
+  const { sharedName, differences } = comparisonOf(a, b)
+  return differences.length ? null : sharedName
 }
 
 /**
@@ -253,51 +307,56 @@ const sameSiteUnder = (a, b) => {
  */
 const isSameSite = (a, b) => sameSiteUnder(a, b) !== null
 
-/** @type {[NearMatchReason, (a: Comparable, b: Comparable) => boolean][]} */
+/**
+ * Whether two sites have held a number in common on any application. A site
+ * with no number shares none.
+ *
+ * @param {KeyedSite<unknown>} a
+ * @param {KeyedSite<unknown>} b
+ */
+const sharesNumber = (a, b) =>
+  a.numbers.some((number) => b.numbers.includes(number))
+
+/** @type {[NearMatchReason, (a: KeyedSite<unknown>, b: KeyedSite<unknown>) => boolean][]} */
 const nearMatchTests = [
-  ['noConflictingDetails', (a, b) => sameSiteUnder(a, b) === 'current'],
+  ['noConflictingDetails', (a, b) => sameSiteUnder(a.key, b.key) === 'current'],
   [
     'noConflictingDetailsUnderFormerName',
-    (a, b) => sameSiteUnder(a, b) === 'former'
+    (a, b) => sameSiteUnder(a.key, b.key) === 'former'
   ],
-  ['sameName', (a, b) => sharedNameOf(a, b) === 'current'],
-  ['sameFormerName', (a, b) => sharedNameOf(a, b) === 'former'],
-  ['sameAddressLine1', (a, b) => bothHeldAndAgree(a.line1Key, b.line1Key)]
+  ['sameName', (a, b) => sharedNameOf(a.key, b.key) === 'current'],
+  ['sameFormerName', (a, b) => sharedNameOf(a.key, b.key) === 'former'],
+  [
+    'sameAddressLine1',
+    (a, b) => bothHeldAndAgree(a.key.line1Key, b.key.line1Key)
+  ],
+  ['sameOrsId', sharesNumber]
 ]
 
 /**
  * Each site on the other side that shares something with this one, under the
- * strongest reason it shares.
+ * strongest reason it shares, with what stops the two being the same site.
  *
- * @param {Comparable} site
- * @param {Comparable[]} others
+ * @template {OverseasSiteRow} S
+ * @param {KeyedSite<unknown>} site
+ * @param {KeyedSite<S>[]} others
+ * @param {Map<KeyedSite<S>, KeyedSite<OverseasSiteRow>>} partners - each paired site on the other side to its partner
  * @returns {NearMatch[]}
  */
-const nearMatchesOf = (site, others) =>
+const nearMatchesOf = (site, others, partners) =>
   others.flatMap((other) => {
     const found = nearMatchTests.find(([, test]) => test(site, other))
     return found
       ? [
           {
             reason: found[0],
-            orsId: other.orsId,
-            overseasReprocessorName: other.overseasReprocessorName,
-            addressLine1: other.addressLine1
+            site: other.site,
+            differences: comparisonOf(site.key, other.key).differences,
+            pairedWith: partners.get(other)?.site ?? null
           }
         ]
       : []
   })
-
-/**
- * Whether a registration service site has held the re-ex site's number on any
- * application. A re-ex site with no number shares none.
- *
- * @param {KeyedSite<OverseasSiteRow>} reExSite
- * @param {KeyedSite<RegistrationServiceSite>} registrationServiceSite
- */
-const sharesNumber = (reExSite, registrationServiceSite) =>
-  reExSite.key.orsId !== null &&
-  registrationServiceSite.numbers.includes(reExSite.key.orsId)
 
 /** @param {OverseasSiteRow} site */
 const registrationOf = (site) => `${site.orgId}|${site.registrationNumber}`
@@ -864,15 +923,17 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     const keeperOf = (r) =>
       numberMoves.has(r.key.orsId) ? undefined : holders.get(r.key.orsId)
 
-    const pairedRegistrationService = new Set(pairs.values())
-    const reExKeys = reExSites.map(({ key }) => key)
-    const registrationServiceKeys = registrationServiceSites.map(
-      ({ key }) => key
+    const partnersOfRegistrationService = new Map(
+      [...pairs].map(([r, s]) => [s, r])
     )
     for (const r of unpairedReExSites()) {
       matches.reExOnly.push({
         site: r.site,
-        nearMatches: nearMatchesOf(r.key, registrationServiceKeys),
+        nearMatches: nearMatchesOf(
+          r,
+          registrationServiceSites,
+          partnersOfRegistrationService
+        ),
         numberAlsoHeldBy: keeperOf(r) ?? null
       })
     }
@@ -884,11 +945,11 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     const numbersKeptBy = (candidates, holder) =>
       candidates.filter((r) => keeperOf(r) === holder).map(({ site }) => site)
     for (const s of registrationServiceSites.filter(
-      (site) => !pairedRegistrationService.has(site)
+      (site) => !partnersOfRegistrationService.has(site)
     )) {
       matches.registrationServiceOnly.push({
         site: s.site,
-        nearMatches: nearMatchesOf(s.key, reExKeys),
+        nearMatches: nearMatchesOf(s, reExSites, pairs),
         numberNeededBy: numbersKeptBy([...renumbered.keys()], s.site),
         numberAlsoHeldBy: numbersKeptBy(unpairedReExSites(), s.site)
       })

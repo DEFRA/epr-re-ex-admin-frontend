@@ -2,6 +2,7 @@
 {% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/table/macro.njk" import govukTable %}
 
 {% macro groupTable(group) %}
@@ -33,8 +34,43 @@
         <h1 class="govuk-heading-xl">{{ pageTitle }}</h1>
 
         {% if groups %}
-          <p class="govuk-body">Sites are matched within each registration. Both sites must give the same destination country and reprocessor name. A country's other names count as that country, such as USA for United States. A company's legal form, such as Ltd or GmbH, and the accents on letters are ignored. A name can also match on a former name it gives, as in "Acme (formerly Beta)", but only when address line 1 or the town agrees as well, and the pair is marked "Check: former name". An address field counts only when both sites give it, because the registration service often leaves address fields blank. Re-ex's sites are read for {{ year }}, and the registration service's from the applications a summary log can use in each registration and year. Those are the newest approved application with an accreditation number, and the newest application that was not withdrawn unless it was rejected. A registration with no such application is left out, because its sites will get the right ORS ID when it next applies. The ORS ID plays no part in deciding whether two sites are the same, and decides only which group a pair shows under. A registration service site has the same ORS ID as re-ex if any of its applications carries it, and otherwise shows the ORS ID on its latest application. A site marked "Check" may be a near miss, and a person must judge it. A pair marked "Check: several candidates" holds a site that could also have paired with another, so a person must judge whether it paired with the right one. A site marked "several ORS IDs" has different ORS IDs on applications in the same year, and a summary log could use any of them, so a person must check each one.</p>
-          <p class="govuk-body">The registration service holds each ORS ID once in a registration. A site that takes re-ex's ORS ID back is marked "Clash" where a site that is not renumbered keeps that ORS ID, and a person must decide what that site gets. It is marked "Chain" where the site holding it moves first, and "Swap" where the sites pass their ORS IDs round, so one needs a spare ORS ID while they move. It is marked "Blocked" where the sites holding it move in a chain that ends at a site keeping its ORS ID, and that site's clash must be settled first. A site in re-ex only is marked "Check" where a registration service site in its registration keeps its ORS ID. Either the registration service gave a different site that ORS ID, and that site needs a new one, or they are the same site with differing details, and neither is renumbered. A person must judge which. Where the registration service site is not matched, it lists the re-ex site under "ORS ID also held in re-ex by". A matched registration service site carries no such mark.</p>
+          <p class="govuk-body" data-testid="matching-summary">Two sites in a registration match when their destination country and reprocessor name agree, and each address field and the packaging waste category agree too wherever both sides hold them. The ORS ID plays no part in matching, and decides only which group a pair shows under. Anything marked "Check" needs a person to judge it.</p>
+
+          {% set matchingRules %}
+            <ul class="govuk-list govuk-list--bullet">
+              <li>A country's other names count as that country, such as USA for United States.</li>
+              <li>A company's legal form, such as Ltd or GmbH, and the accents on letters are ignored.</li>
+              <li>A name can also match on a former name it gives, as in "Acme (formerly Beta)", but only when address line 1 or the town agrees as well.</li>
+              <li>The registration service often leaves address fields blank, so an address field one side leaves blank never stops a match.</li>
+              <li>Re-ex's sites are read for {{ year }}. The registration service's are read from the applications a summary log can use in each registration and year. Those are the newest approved application with an accreditation number, and the newest application that was not withdrawn unless it was rejected.</li>
+              <li>A registration with no such application is left out, because its sites will get the right ORS ID when it next applies.</li>
+              <li>A registration service site has the same ORS ID as re-ex if any of its applications carries it. Otherwise it shows the ORS ID on its latest application.</li>
+              <li>A site on one side only lists each site in its registration on the other side that shares its name, a former name, its address line 1 or an ORS ID. Each one says what stopped the two being matched, giving each side's value as that service holds it, re-ex's first. A site already paired with another site says which one.</li>
+            </ul>
+          {% endset %}
+          {{ govukDetails({
+            summaryText: "How sites are matched",
+            html: matchingRules
+          }) }}
+
+          {{ govukDetails({
+            summaryText: "What the marks mean",
+            html: govukSummaryList({
+              attributes: { "data-testid": "marks" },
+              rows: [
+                { key: { text: "Check: former name" }, value: { text: "The sites match only on a former name one of them gives." } },
+                { key: { text: "Check: several candidates" }, value: { text: "A site in the pair could also have paired with another site, so a person must judge whether it paired with the right one." } },
+                { key: { text: "Check: several ORS IDs" }, value: { text: "The registration service site has different ORS IDs on applications in the same year. A summary log could use any of them, so a person must check each one." } },
+                { key: { text: "Check: None" }, value: { text: "The registration service site has no ORS ID." } },
+                { key: { text: "Check: ORS ID … (a site on the other side)" }, value: { text: "A site on one side only may be the same site as this one. It says what stopped the two being matched, so a person can judge whether they are one site written two ways." } },
+                { key: { text: "Check: ORS ID … also held by" }, value: { text: "A registration service site in the registration keeps the ORS ID of a site in re-ex only. Either the registration service gave a different site that ORS ID, and that site needs a new one, or they are the same site with differing details, and neither is renumbered. The registration service site, when it is not matched, lists the re-ex site under \"ORS ID also held in re-ex by\"." } },
+                { key: { text: "Clash" }, value: { text: "The registration service holds each ORS ID once in a registration. A site that takes re-ex's ORS ID back finds a site that is not renumbered keeping it, so a person must decide what that site gets." } },
+                { key: { text: "Chain" }, value: { text: "The site holding the ORS ID moves to another one first." } },
+                { key: { text: "Swap" }, value: { text: "The sites pass their ORS IDs round, so one needs a spare ORS ID while they move." } },
+                { key: { text: "Blocked" }, value: { text: "The sites holding the ORS ID move in a chain that ends at a site keeping its ORS ID, so that site's clash must be settled first." } }
+              ]
+            })
+          }) }}
 
           <h2 class="govuk-heading-l">Same site, same ORS ID ({{ groups.sameNumber.rows.length }})</h2>
           {{ groupTable(groups.sameNumber) }}
