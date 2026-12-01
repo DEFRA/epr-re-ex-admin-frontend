@@ -160,17 +160,13 @@ const renumberingLabels = {
   blocked: 'Blocked'
 }
 
-/** @param {RegistrationServiceSite} holder */
-const clashText = (holder) =>
-  `${renumberingLabels.clash}: ${siteText(holder)} (keeps it)`
-
 /** @param {NumberReturn} numberReturn */
 const numberReturnText = (numberReturn) => {
   switch (numberReturn.renumbering) {
     case 'free':
       return '-'
     case 'clash':
-      return clashText(numberReturn.holder)
+      return `${renumberingLabels.clash}: ${siteText(numberReturn.holder)} (keeps it)`
     case 'blocked':
       return `${renumberingLabels.blocked}: ${siteText(numberReturn.keptBy)} keeps ${numberReturn.keptNumber}`
     default:
@@ -185,6 +181,18 @@ const needsNumberText = (site) => `${siteText(site)} (needs ${site.orsId})`
 const numberNeededByText = (reExSites) =>
   reExSites.length
     ? `${renumberingLabels.clash}: ${reExSites.map(needsNumberText).join('; ')}`
+    : '-'
+
+const sameSiteQuestion =
+  'A different site, or the same site with differing details?'
+
+/**
+ * @param {string | null | undefined} orsId
+ * @param {Pick<OverseasSiteRow, 'overseasReprocessorName' | 'addressLine1'>[]} otherSites
+ */
+const numberAlsoHeldByText = (orsId, otherSites) =>
+  otherSites.length
+    ? `Check: ORS ID ${orsIdText(orsId)} also held by ${otherSites.map(siteText).join('; ')}. ${sameSiteQuestion}`
     : '-'
 
 /** @param {OverseasSiteMatches['differentNumber']} pairs */
@@ -214,7 +222,8 @@ const differentNumberGroup = (pairs) => ({
 /** @param {OverseasSiteMatches['reExOnly']} sites */
 const reExOnlyGroup = (sites) => ({
   id: 're-ex-only',
-  clashes: sites.filter(({ numberHeldBy }) => numberHeldBy).length,
+  sharingNumber: sites.filter(({ numberAlsoHeldBy }) => numberAlsoHeldBy)
+    .length,
   emptyText: 'Every re-ex site matches a registration service site.',
   showText: 'Show the re-ex sites with no match',
   head: [
@@ -222,21 +231,27 @@ const reExOnlyGroup = (sites) => ({
     { text: 'ORS ID' },
     ...siteHead,
     { text: 'Compare with the registration service' },
-    { text: 'ORS ID already held by' }
+    { text: 'ORS ID also held by' }
   ],
-  rows: sites.map(({ site, nearMatches, numberHeldBy }) => [
+  rows: sites.map(({ site, nearMatches, numberAlsoHeldBy }) => [
     ...registrationCells(site),
     ...cells([site.orsId]),
     ...siteCells(site),
     { text: nearMatchesText(nearMatches) },
-    { text: numberHeldBy ? clashText(numberHeldBy) : '-' }
+    {
+      text: numberAlsoHeldByText(
+        site.orsId,
+        numberAlsoHeldBy ? [numberAlsoHeldBy] : []
+      )
+    }
   ])
 })
 
 /** @param {OverseasSiteMatches['registrationServiceOnly']} sites */
 const registrationServiceOnlyGroup = (sites) => ({
   id: 'registration-service-only',
-  clashes: sites.filter(({ numberNeededBy }) => numberNeededBy.length).length,
+  sharingNumber: sites.filter(({ numberAlsoHeldBy }) => numberAlsoHeldBy.length)
+    .length,
   emptyText: 'Every registration service site matches a re-ex site.',
   showText: 'Show the registration service sites with no match',
   head: [
@@ -245,15 +260,17 @@ const registrationServiceOnlyGroup = (sites) => ({
     ...siteHead,
     applicationsHead,
     { text: 'Compare with re-ex' },
-    { text: 'ORS ID needed by' }
+    { text: 'ORS ID needed back by' },
+    { text: 'ORS ID also held in re-ex by' }
   ],
-  rows: sites.map(({ site, nearMatches, numberNeededBy }) => [
+  rows: sites.map(({ site, nearMatches, numberNeededBy, numberAlsoHeldBy }) => [
     ...registrationCells(site),
     { text: registrationServiceOrsIdText(site) },
     ...siteCells(site),
     { text: applicationsText(site) },
     { text: nearMatchesText(nearMatches) },
-    { text: numberNeededByText(numberNeededBy) }
+    { text: numberNeededByText(numberNeededBy) },
+    { text: numberAlsoHeldByText(site.orsId, numberAlsoHeldBy) }
   ])
 })
 

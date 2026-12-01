@@ -103,19 +103,21 @@ import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
  */
 
 /**
- * A re-ex site left unpaired, with the registration service site that keeps
- * its number in the registration. That is a clash once re-ex's sites move
- * into the registration service.
+ * A re-ex site left unpaired, with the registration service site in its
+ * registration that keeps its number. The two are either different sites given
+ * one number, or one site whose details differ, and a person must judge which.
  * @typedef {UnpairedSite<OverseasSiteRow> & {
- *   numberHeldBy: RegistrationServiceSite | null
+ *   numberAlsoHeldBy: RegistrationServiceSite | null
  * }} UnpairedReExSite
  */
 
 /**
- * A registration service site left unpaired, with the re-ex sites whose number
- * it keeps, whether renumbered or on re-ex only. Each of those is a clash.
+ * A registration service site left unpaired, with the renumbered re-ex sites
+ * whose number it keeps, each of which is a clash, and the unpaired re-ex sites
+ * that also hold its number.
  * @typedef {UnpairedSite<RegistrationServiceSite> & {
- *   numberNeededBy: OverseasSiteRow[]
+ *   numberNeededBy: OverseasSiteRow[],
+ *   numberAlsoHeldBy: OverseasSiteRow[]
  * }} UnpairedRegistrationServiceSite
  */
 
@@ -871,19 +873,24 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
       matches.reExOnly.push({
         site: r.site,
         nearMatches: nearMatchesOf(r.key, registrationServiceKeys),
-        numberHeldBy: keeperOf(r) ?? null
+        numberAlsoHeldBy: keeperOf(r) ?? null
       })
     }
-    const needingNumbers = [...renumbered.keys(), ...unpairedReExSites()]
+    /**
+     * The re-ex sites whose number a registration service site keeps.
+     * @param {KeyedSite<OverseasSiteRow>[]} candidates
+     * @param {RegistrationServiceSite} holder
+     */
+    const numbersKeptBy = (candidates, holder) =>
+      candidates.filter((r) => keeperOf(r) === holder).map(({ site }) => site)
     for (const s of registrationServiceSites.filter(
       (site) => !pairedRegistrationService.has(site)
     )) {
       matches.registrationServiceOnly.push({
         site: s.site,
         nearMatches: nearMatchesOf(s.key, reExKeys),
-        numberNeededBy: needingNumbers
-          .filter((r) => keeperOf(r) === s.site)
-          .map(({ site }) => site)
+        numberNeededBy: numbersKeptBy([...renumbered.keys()], s.site),
+        numberAlsoHeldBy: numbersKeptBy(unpairedReExSites(), s.site)
       })
     }
   }
