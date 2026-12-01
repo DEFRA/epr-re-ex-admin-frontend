@@ -50,7 +50,10 @@ const fetchRegistrationServiceSites = (request) =>
 /** @type {Record<NearMatchReason, string>} */
 const nearMatchReasons = {
   noConflictingDetails: 'no conflicting details',
+  noConflictingDetailsUnderFormerName:
+    'no conflicting details under a former name',
   sameName: 'same name',
+  sameFormerName: 'same former name',
   sameAddressLine1: 'same address line 1'
 }
 
@@ -99,10 +102,15 @@ const applicationsHead = { text: 'Applications' }
 const candidatesHead = { text: 'Check' }
 
 /** @param {SitePair} pair */
-const candidatesText = ({ severalCandidates, registrationService }) => {
+const candidatesText = ({
+  severalCandidates,
+  registrationService,
+  formerName
+}) => {
   const checks = [
     ...(severalCandidates ? ['several candidates'] : []),
-    ...(registrationService.severalNumbers ? ['several ORS IDs'] : [])
+    ...(registrationService.severalNumbers ? ['several ORS IDs'] : []),
+    ...(formerName ? ['former name'] : [])
   ]
   return checks.length ? `Check: ${checks.join(', ')}` : '-'
 }
