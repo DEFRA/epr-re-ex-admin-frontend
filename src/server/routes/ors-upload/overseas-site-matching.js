@@ -261,7 +261,7 @@ const siteOf = (row, rowIndex) => {
 const latestOf = (applications) =>
   applications.reduce(
     (latest, application) =>
-      application.year >= latest.year ? application : latest,
+      application.year > latest.year ? application : latest,
     applications[0]
   )
 
@@ -293,19 +293,23 @@ const registrationYearOf = (row) => `${registrationOf(row)}#${row.year}`
  * refused.
  *
  * @param {RegistrationServiceSiteRow[]} rows
+ * @returns {RegistrationServiceSiteRow[]}
  */
 const rowsOnLiveApplications = (rows) => {
   const notWithdrawn = rows.filter(
     (row) => !isOnApplicationWithStatus(row, 'withdrawn')
   )
-  /** @type {Map<string, string>} */
-  const liveApplications = new Map(
-    notWithdrawn.map((row) => [registrationYearOf(row), applicationOf(row)])
+  /** @type {Map<string, string | null>} */
+  const liveApplicationReferences = new Map(
+    notWithdrawn.map((row) => [
+      registrationYearOf(row),
+      row.applicationReference
+    ])
   )
   return notWithdrawn.filter(
     (row) =>
-      liveApplications.get(registrationYearOf(row)) === applicationOf(row) &&
-      !isOnApplicationWithStatus(row, 'rejected')
+      liveApplicationReferences.get(registrationYearOf(row)) ===
+        row.applicationReference && !isOnApplicationWithStatus(row, 'rejected')
   )
 }
 
