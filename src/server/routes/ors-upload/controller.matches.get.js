@@ -1,4 +1,4 @@
-import escape from 'lodash/escape.js'
+import escapeHtml from 'lodash/escape.js'
 
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
 import { isNil } from '#server/common/helpers/is-nil.js'
@@ -170,7 +170,7 @@ const nearMatchesCell = (nearMatches, sitesWith) =>
         html: `<ul class="govuk-list">${nearMatches
           .map(
             (nearMatch) =>
-              `<li>${escape(nearMatchText(nearMatch, sitesWith(nearMatch.site)))}</li>`
+              `<li>${escapeHtml(nearMatchText(nearMatch, sitesWith(nearMatch.site)))}</li>`
           )
           .join('')}</ul>`
       }
