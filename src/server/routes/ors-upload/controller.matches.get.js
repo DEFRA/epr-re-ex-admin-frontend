@@ -102,12 +102,25 @@ const applicationsHead = { text: 'Applications' }
 const candidatesHead = { text: 'Check' }
 
 /** @param {SitePair} pair */
-const candidatesText = ({ severalCandidates, formerName }) => {
-  const marks = [
+const candidatesText = ({
+  severalCandidates,
+  registrationService,
+  formerName
+}) => {
+  const checks = [
     ...(severalCandidates ? ['several candidates'] : []),
+    ...(registrationService.severalNumbers ? ['several ORS IDs'] : []),
     ...(formerName ? ['former name'] : [])
   ]
-  return marks.length ? `Check: ${marks.join(', ')}` : '-'
+  return checks.length ? `Check: ${checks.join(', ')}` : '-'
+}
+
+/** @param {RegistrationServiceSite} site */
+const registrationServiceOrsIdText = ({ orsId, severalNumbers }) => {
+  if (orsId === null) {
+    return 'Check: None'
+  }
+  return severalNumbers ? `Check: ${orsId} (several ORS IDs)` : orsId
 }
 
 /** @param {SiteApplication} application */
@@ -228,7 +241,7 @@ const registrationServiceOnlyGroup = (sites) => ({
   ],
   rows: sites.map(({ site, nearMatches, numberNeededBy }) => [
     ...registrationCells(site),
-    { text: site.orsId ?? 'Check: None' },
+    { text: registrationServiceOrsIdText(site) },
     ...siteCells(site),
     { text: applicationsText(site) },
     { text: nearMatchesText(nearMatches) },

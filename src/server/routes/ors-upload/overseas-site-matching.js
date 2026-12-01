@@ -26,8 +26,11 @@ import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
 /**
  * One site the registration service holds under a registration, with every
  * application it appears on. Its ORS ID is the one on its latest application.
+ * A summary log can use any application in the latest year, so when those
+ * applications give the site different ORS IDs, a person should check them.
  * @typedef {SiteDetails & {
  *   orsId: string | null,
+ *   severalNumbers: boolean,
  *   applications: SiteApplication[]
  * }} RegistrationServiceSite
  */
@@ -319,12 +322,12 @@ const latestOf = (applications) =>
     applications[0]
   )
 
-/** The statuses of applications that were refused or withdrawn, in lower case. */
-const closedStatuses = new Set(['rejected', 'withdrawn'])
-
-/** @param {RegistrationServiceSiteRow} row */
-const isOnClosedApplication = ({ applicationStatus }) =>
-  closedStatuses.has(applicationStatus.toLowerCase())
+/**
+ * @param {RegistrationServiceSiteRow} row
+ * @param {'approved' | 'withdrawn' | 'rejected'} status
+ */
+const isOnApplicationWithStatus = ({ applicationStatus }, status) =>
+  applicationStatus.toLowerCase() === status
 
 /**
  * Which application a site's copy is on. The registration service may give an
@@ -335,6 +338,60 @@ const isOnClosedApplication = ({ applicationStatus }) =>
  */
 const applicationOf = ({ year, applicationReference }) =>
   `${year}|${applicationReference ?? ''}`
+
+/** @param {RegistrationServiceSiteRow} row */
+const registrationYearOf = (row) => `${registrationOf(row)}#${row.year}`
+
+/**
+ * A test of whether a row is on the kind of application being looked for.
+ * @typedef {(row: RegistrationServiceSiteRow) => boolean} ApplicationKind
+ */
+
+/**
+ * The application of a kind that each registration lists last in each year.
+ *
+ * @param {RegistrationServiceSiteRow[]} rows
+ * @param {ApplicationKind} isOfKind
+ * @returns {ApplicationKind} whether a row is on that application
+ */
+const newestApplicationOf = (rows, isOfKind) => {
+  /** @type {Map<string, string | null>} */
+  const newestReferences = new Map(
+    rows
+      .filter(isOfKind)
+      .map((row) => [registrationYearOf(row), row.applicationReference])
+  )
+  return (row) =>
+    isOfKind(row) &&
+    newestReferences.get(registrationYearOf(row)) === row.applicationReference
+}
+
+/** @type {ApplicationKind} */
+const isLive = (row) => !isOnApplicationWithStatus(row, 'withdrawn')
+
+/** @type {ApplicationKind} */
+const isGranted = (row) =>
+  isOnApplicationWithStatus(row, 'approved') &&
+  Boolean(row.accreditationNumber?.trim())
+
+/**
+ * The rows on the applications a summary log can use, for each registration
+ * and year. That is the granted accreditation the registration service serves,
+ * which is its newest approved application with an accreditation number, and
+ * the newest application that was not withdrawn, unless it was refused.
+ *
+ * @param {RegistrationServiceSiteRow[]} rows
+ * @returns {RegistrationServiceSiteRow[]}
+ */
+const rowsOnUsableApplications = (rows) => {
+  const isOnLiveApplication = newestApplicationOf(rows, isLive)
+  const isOnGrantedApplication = newestApplicationOf(rows, isGranted)
+  return rows.filter(
+    (row) =>
+      isOnGrantedApplication(row) ||
+      (isOnLiveApplication(row) && !isOnApplicationWithStatus(row, 'rejected'))
+  )
+}
 
 /**
  * A registration service row with its place in the list.
@@ -447,15 +504,29 @@ const collapseApplications = (rows) => {
       if (collapsed) {
         collapsed.applications.push(copy)
       } else {
-        sites.push({ ...site, orsId: null, applications: [copy] })
+        sites.push({
+          ...site,
+          orsId: null,
+          severalNumbers: false,
+          applications: [copy]
+        })
       }
       sitesByKey.set(key, sites)
     }
   }
-  return [...sitesByKey.values()].flat().map((site) => ({
-    ...site,
-    orsId: latestOf(site.applications).orsId
-  }))
+  return [...sitesByKey.values()].flat().map((site) => {
+    const latest = latestOf(site.applications)
+    const latestNumbers = new Set(
+      site.applications
+        .filter(({ year }) => year === latest.year)
+        .map(({ orsId }) => orsId)
+    )
+    return {
+      ...site,
+      orsId: latest.orsId,
+      severalNumbers: latestNumbers.size > 1
+    }
+  })
 }
 
 /**
@@ -728,9 +799,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
 export const matchOverseasSites = (reExRows, registrationServiceRows) => {
   const reEx = byRegistration(reExRows, numberOf)
   const registrationService = byRegistration(
-    collapseApplications(
-      registrationServiceRows.filter((row) => !isOnClosedApplication(row))
-    ),
+    collapseApplications(rowsOnUsableApplications(registrationServiceRows)),
     numbersHeldBy
   )
 
