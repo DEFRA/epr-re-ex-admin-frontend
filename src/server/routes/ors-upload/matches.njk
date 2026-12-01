@@ -34,7 +34,7 @@
         <h1 class="govuk-heading-xl">{{ pageTitle }}</h1>
 
         {% if groups %}
-          <p class="govuk-body" data-testid="matching-summary">Two sites in a registration match when their destination country and reprocessor name agree, and each address field and the packaging waste category agree too wherever both sides hold them. The ORS ID plays no part in matching, and decides only which group a pair shows under. Anything marked "Check" needs a person to judge it.</p>
+          <p class="govuk-body" data-testid="matching-summary">Two sites in a registration match when their destination country and reprocessor name agree, and each address field and the packaging waste category agree too wherever both sides hold them. Sites that have held an ORS ID in common also match when only an address field or the packaging waste category differs. Otherwise the ORS ID decides only which group a pair shows under. Anything marked "Check" needs a person to judge it.</p>
 
           {% set matchingRules %}
             <ul class="govuk-list govuk-list--bullet">
@@ -42,6 +42,7 @@
               <li>A company's legal form, such as Ltd or GmbH, and the accents on letters are ignored.</li>
               <li>A name can also match on a former name it gives, as in "Acme (formerly Beta)", but only when address line 1 or the town agrees as well.</li>
               <li>The registration service often leaves address fields blank, so an address field one side leaves blank never stops a match.</li>
+              <li>Sites that have held an ORS ID in common match even when an address field or the packaging waste category both sides hold differs, as long as the name and country agree. A site that agrees with another wherever both hold a field matches that one first.</li>
               <li>Re-ex's sites are read for {{ year }}. The registration service's are read from the applications a summary log can use in each registration and year. Those are the newest approved application with an accreditation number, and the newest application that was not withdrawn unless it was rejected.</li>
               <li>A registration with no such application is left out, because its sites will get the right ORS ID when it next applies.</li>
               <li>A registration service site has the same ORS ID as re-ex if any of its applications carries it. Otherwise it shows the ORS ID on its latest application.</li>
@@ -59,6 +60,7 @@
               attributes: { "data-testid": "marks" },
               rows: [
                 { key: { text: "Check: former name" }, value: { text: "The sites match only on a former name one of them gives." } },
+                { key: { text: "Check: address differs" }, value: { text: "The sites have held an ORS ID in common and agree on name and country, but differ on an address field or the packaging waste category. It names each field that differs, giving each side's value, re-ex's first, so a person can judge whether they are one site." } },
                 { key: { text: "Check: several candidates" }, value: { text: "A site in the pair could also have paired with another site, so a person must judge whether it paired with the right one." } },
                 { key: { text: "Check: several ORS IDs" }, value: { text: "The registration service site has different ORS IDs on applications in the same year. A summary log could use any of them, so a person must check each one." } },
                 { key: { text: "Check: None" }, value: { text: "The registration service site has no ORS ID." } },

@@ -75,13 +75,15 @@ import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
 
 /**
  * Two sites paired as the same site. A person should check the pair when a
- * blank field let a site be the same as several on the other side, or when
- * the sites share only a former name.
+ * blank field let a site be the same as several on the other side, when the
+ * sites share only a former name, or when they have held a number in common
+ * and differ on fields both hold.
  * @typedef {{
  *   reEx: OverseasSiteRow,
  *   registrationService: RegistrationServiceSite,
  *   severalCandidates: boolean,
- *   formerName: boolean
+ *   formerName: boolean,
+ *   differences: FieldComparedWhenBothHeld[]
  * }} SitePair
  */
 
@@ -306,6 +308,25 @@ const sameSiteUnder = (a, b) => {
  * @param {Comparable} b
  */
 const isSameSite = (a, b) => sameSiteUnder(a, b) !== null
+
+/**
+ * @param {Difference} difference
+ * @returns {difference is FieldComparedWhenBothHeld}
+ */
+const isFieldComparedWhenBothHeld = (difference) =>
+  /** @type {readonly Difference[]} */ (fieldsComparedWhenBothHeld).includes(
+    difference
+  )
+
+/**
+ * Whether two sites would be the same site but for fields both hold that
+ * differ, so only their address or packaging waste category tells them apart.
+ *
+ * @param {Comparable} a
+ * @param {Comparable} b
+ */
+const differsOnlyOnFieldsBothHold = (a, b) =>
+  comparisonOf(a, b).differences.every(isFieldComparedWhenBothHeld)
 
 /**
  * Whether two sites have held a number in common on any application. A site
@@ -807,7 +828,8 @@ const severalCandidatesIn = (reExSites, registrationServiceSites) => {
  * Pairs the sites of one registration that are the same site. Where several
  * sites could pair, sites that share a number pair first. A blank field lets a
  * site be the same as several on the other side, so a site moves to another
- * partner when that lets one more site pair.
+ * partner when that lets one more site pair. Sites left over that have held a
+ * number in common pair last when only fields both hold differ.
  *
  * @param {KeyedSite<OverseasSiteRow>[]} reExSites
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
@@ -815,8 +837,8 @@ const severalCandidatesIn = (reExSites, registrationServiceSites) => {
 const pairSitesIn = (reExSites, registrationServiceSites) => {
   /** @type {Map<KeyedSite<OverseasSiteRow>, KeyedSite<RegistrationServiceSite>>} */
   const pairs = new Map()
-  /** @param {boolean} keepsNumber */
-  const pairWhere = (keepsNumber) => {
+  /** @param {(r: KeyedSite<OverseasSiteRow>, s: KeyedSite<RegistrationServiceSite>) => boolean} canPair */
+  const pairWhere = (canPair) => {
     const paired = new Set(pairs.values())
     const candidates = registrationServiceSites.filter((s) => !paired.has(s))
     /** @type {Map<KeyedSite<RegistrationServiceSite>, KeyedSite<OverseasSiteRow>>} */
@@ -828,11 +850,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
      */
     const findPartner = (r, tried) =>
       candidates.some((s) => {
-        if (
-          tried.has(s) ||
-          !isSameSite(r.key, s.key) ||
-          sharesNumber(r, s) !== keepsNumber
-        ) {
+        if (tried.has(s) || !canPair(r, s)) {
           return false
         }
         tried.add(s)
@@ -848,15 +866,19 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
       findPartner(r, new Set())
     }
   }
-  pairWhere(true)
-  pairWhere(false)
+  pairWhere((r, s) => isSameSite(r.key, s.key) && sharesNumber(r, s))
+  pairWhere((r, s) => isSameSite(r.key, s.key) && !sharesNumber(r, s))
+  pairWhere(
+    (r, s) => sharesNumber(r, s) && differsOnlyOnFieldsBothHold(r.key, s.key)
+  )
   return pairs
 }
 
 /**
  * Matches re-ex's overseas sites to the registration service's within each
  * registration, where the registration service's numbers are unique. Sites
- * pair only when they are the same site, whatever their numbers. Every
+ * pair when they are the same site, whatever their numbers, or when they have
+ * held a number in common and differ only on fields both hold. Every
  * site left unpaired lists the sites on the other side a person should compare
  * it with. Only applications a summary log can use count, and a registration
  * with none of them is left out, since its sites will get the right number
@@ -901,12 +923,14 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
       registrationServiceSites
     )
     for (const [r, s] of pairs) {
+      const { sharedName, differences } = comparisonOf(r.key, s.key)
       /** @type {SitePair} */
       const pair = {
         reEx: r.site,
         registrationService: s.site,
         severalCandidates: hasSeveralCandidates(r, s),
-        formerName: sameSiteUnder(r.key, s.key) === 'former'
+        formerName: sharedName === 'former',
+        differences: differences.filter(isFieldComparedWhenBothHeld)
       }
       if (renumbered.has(r)) {
         matches.differentNumber.push(renumberedPair(r, s, pair))

@@ -204,16 +204,29 @@ const candidatesHead = { text: 'Check' }
 
 /** @param {SitePair} pair */
 const candidatesText = ({
-  severalCandidates,
+  reEx,
   registrationService,
-  formerName
+  severalCandidates,
+  formerName,
+  differences
 }) => {
   const checks = [
     ...(severalCandidates ? ['several candidates'] : []),
     ...(registrationService.severalNumbers ? ['several ORS IDs'] : []),
-    ...(formerName ? ['former name'] : [])
+    ...(formerName ? ['former name'] : []),
+    ...(differences.length ? ['address differs'] : [])
   ]
-  return checks.length ? `Check: ${checks.join(', ')}` : '-'
+  if (!checks.length) {
+    return '-'
+  }
+  return [
+    `Check: ${checks.join(', ')}`,
+    ...(differences.length
+      ? [
+          `Differs: ${differencesText([reEx, registrationService], differences)}`
+        ]
+      : [])
+  ].join('. ')
 }
 
 /** @param {RegistrationServiceSite} site */
