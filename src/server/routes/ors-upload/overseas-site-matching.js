@@ -1,4 +1,4 @@
-import { countryKeyOf, nameKeyOf, normalise } from './site-comparison-keys.js'
+import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
 
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
@@ -33,7 +33,12 @@ import { countryKeyOf, nameKeyOf, normalise } from './site-comparison-keys.js'
  */
 
 /**
- * @typedef {'noConflictingDetails' | 'sameName' | 'sameAddressLine1'} NearMatchReason
+ * @typedef {'noConflictingDetails'
+ *   | 'noConflictingDetailsUnderFormerName'
+ *   | 'sameName'
+ *   | 'sameFormerName'
+ *   | 'sameAddressLine1'
+ * } NearMatchReason
  */
 
 /**
@@ -47,12 +52,14 @@ import { countryKeyOf, nameKeyOf, normalise } from './site-comparison-keys.js'
  */
 
 /**
- * Two sites paired as the same site. A blank field can let a site be the same
- * as several on the other side, and then a person should check the pair.
+ * Two sites paired as the same site. A person should check the pair when a
+ * blank field let a site be the same as several on the other side, or when
+ * the sites share only a former name.
  * @typedef {{
  *   reEx: OverseasSiteRow,
  *   registrationService: RegistrationServiceSite,
- *   severalCandidates: boolean
+ *   severalCandidates: boolean,
+ *   formerName: boolean
  * }} SitePair
  */
 
@@ -115,8 +122,9 @@ import { countryKeyOf, nameKeyOf, normalise } from './site-comparison-keys.js'
  *   overseasReprocessorName: OverseasSiteRow['overseasReprocessorName'],
  *   addressLine1: OverseasSiteRow['addressLine1'],
  *   countryKey: string,
- *   nameKey: string,
+ *   nameKeys: string[],
  *   line1Key: string,
+ *   townKey: string,
  *   keysComparedWhenBothHeld: string[],
  *   detailsKey: string | null
  * }} Comparable
@@ -144,55 +152,103 @@ const fieldsComparedWhenBothHeld = /** @type {const} */ ([
 
 /**
  * What a site is compared on. Its details key is what the copies of one
- * registration service site share across applications. A site with neither a
- * name nor an address line 1 has no details to share.
+ * registration service site share across applications, and it uses the
+ * site's current name, not a former one. A site with neither a name nor an
+ * address line 1 has no details to share.
  *
  * @param {OverseasSiteRow} site
  * @returns {Comparable}
  */
 const comparable = (site) => {
   const countryKey = countryKeyOf(site.destinationCountry)
-  const nameKey = nameKeyOf(site.overseasReprocessorName)
+  const nameKeys = nameKeysOf(site.overseasReprocessorName)
+  const [currentNameKey] = nameKeys
   const line1Key = normalise(site.addressLine1)
   return {
     orsId: site.orsId ?? null,
     overseasReprocessorName: site.overseasReprocessorName,
     addressLine1: site.addressLine1,
     countryKey,
-    nameKey,
+    nameKeys,
     line1Key,
+    townKey: normalise(site.cityOrTown),
     keysComparedWhenBothHeld: fieldsComparedWhenBothHeld.map((field) =>
       normalise(site[field])
     ),
     detailsKey:
-      nameKey || line1Key ? [countryKey, nameKey, line1Key].join('|') : null
+      currentNameKey || line1Key
+        ? [countryKey, currentNameKey, line1Key].join('|')
+        : null
   }
 }
 
 /**
- * Whether a re-ex site and a registration service site are the same site. They
- * must both hold the name and the country, and agree on them. The registration
- * service often leaves address fields blank, so any other field tells them
- * apart only when both hold it.
+ * How two sites share a name: under the current name of both, or only under a
+ * former name one of them gives.
  *
  * @param {Comparable} a
  * @param {Comparable} b
+ * @returns {'current' | 'former' | null}
  */
-const isSameSite = (a, b) =>
-  a.nameKey !== '' &&
-  a.countryKey !== '' &&
-  a.nameKey === b.nameKey &&
-  a.countryKey === b.countryKey &&
-  a.keysComparedWhenBothHeld.every((key, field) => {
-    const other = b.keysComparedWhenBothHeld[field]
-    return key === '' || other === '' || key === other
-  })
+const sharedNameOf = (a, b) => {
+  const [currentKey] = a.nameKeys
+  if (currentKey !== '' && currentKey === b.nameKeys[0]) {
+    return 'current'
+  }
+  return a.nameKeys.some((key) => key !== '' && b.nameKeys.includes(key))
+    ? 'former'
+    : null
+}
+
+/**
+ * @param {string} key
+ * @param {string} other
+ */
+const bothHeldAndAgree = (key, other) => key !== '' && key === other
+
+/**
+ * Whether a re-ex site and a registration service site are the same site,
+ * and how they share a name. They must both hold the name and the country, and
+ * agree on them. A former name is weaker evidence, so a pair under one also
+ * needs address line 1 or the town held on both and agreeing. The
+ * registration service often leaves address fields blank, so any other field
+ * tells them apart only when both hold it.
+ *
+ * @param {Comparable} a
+ * @param {Comparable} b
+ * @returns {'current' | 'former' | null}
+ */
+const sameSiteUnder = (a, b) => {
+  const sharedName = sharedNameOf(a, b)
+  const corroborated =
+    sharedName === 'current' ||
+    bothHeldAndAgree(a.line1Key, b.line1Key) ||
+    bothHeldAndAgree(a.townKey, b.townKey)
+  const noConflicts =
+    bothHeldAndAgree(a.countryKey, b.countryKey) &&
+    a.keysComparedWhenBothHeld.every((key, field) => {
+      const other = b.keysComparedWhenBothHeld[field]
+      return key === '' || other === '' || key === other
+    })
+  return corroborated && noConflicts ? sharedName : null
+}
+
+/**
+ * @param {Comparable} a
+ * @param {Comparable} b
+ */
+const isSameSite = (a, b) => sameSiteUnder(a, b) !== null
 
 /** @type {[NearMatchReason, (a: Comparable, b: Comparable) => boolean][]} */
 const nearMatchTests = [
-  ['noConflictingDetails', isSameSite],
-  ['sameName', (a, b) => a.nameKey !== '' && a.nameKey === b.nameKey],
-  ['sameAddressLine1', (a, b) => a.line1Key !== '' && a.line1Key === b.line1Key]
+  ['noConflictingDetails', (a, b) => sameSiteUnder(a, b) === 'current'],
+  [
+    'noConflictingDetailsUnderFormerName',
+    (a, b) => sameSiteUnder(a, b) === 'former'
+  ],
+  ['sameName', (a, b) => sharedNameOf(a, b) === 'current'],
+  ['sameFormerName', (a, b) => sharedNameOf(a, b) === 'former'],
+  ['sameAddressLine1', (a, b) => bothHeldAndAgree(a.line1Key, b.line1Key)]
 ]
 
 /**
@@ -710,7 +766,8 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
       const pair = {
         reEx: r.site,
         registrationService: s.site,
-        severalCandidates: hasSeveralCandidates(r, s)
+        severalCandidates: hasSeveralCandidates(r, s),
+        formerName: sameSiteUnder(r.key, s.key) === 'former'
       }
       if (renumbered.has(r)) {
         matches.differentNumber.push(renumberedPair(r, s, pair))

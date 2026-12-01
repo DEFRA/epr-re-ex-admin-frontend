@@ -99,10 +99,32 @@ export const companySuffixes = [
  * Legal forms that start a company's name, as whole words.
  * @type {string[]}
  */
-export const companyPrefixes = ['PT']
+export const companyPrefixes = [
+  'PT',
+  'Công ty',
+  'Công ty cổ phần',
+  'Công ty TNHH'
+]
 
 /**
- * Removes the accents from Latin letters. A mark on a letter of another
+ * Latin letters that carry no accent to strip, under the letters they are
+ * spelled with when written without accents.
+ * @type {Record<string, string>}
+ */
+const plainSpellings = {
+  đ: 'd',
+  ø: 'o',
+  ł: 'l',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  þ: 'th',
+  ı: 'i'
+}
+
+/**
+ * Removes the accents from Latin letters, and spells the Latin letters that
+ * have none to strip in plain letters. A mark on a letter of another
  * script, such as a Japanese voicing mark or the breve of Cyrillic "й", makes
  * a different letter, so it stays.
  *
@@ -115,6 +137,7 @@ const foldAccents = (value) =>
     .replaceAll(/(\p{Script=Latin})[\u0300-\u036f]+/gu, '$1')
     .normalize('NFC')
     .toLowerCase()
+    .replaceAll(/[đøłßæœþı]/gu, (letter) => plainSpellings[letter])
 
 /**
  * The words of a value. An apostrophe joins the letters either side of it, as
@@ -159,7 +182,9 @@ export const countryKeyOf = (country) => {
 const suffixWords = companySuffixes
   .map((suffix) => wordsOf(suffix))
   .toSorted((a, b) => b.length - a.length)
-const prefixWords = companyPrefixes.map((prefix) => wordsOf(prefix))
+const prefixWords = companyPrefixes
+  .map((prefix) => wordsOf(prefix))
+  .toSorted((a, b) => b.length - a.length)
 
 /**
  * Whether a form sits at this word of a name and leaves at least one word of
@@ -202,3 +227,31 @@ const withoutCompanyForms = (words) => {
  * @returns {string}
  */
 export const nameKeyOf = (name) => withoutCompanyForms(wordsOf(name)).join('')
+
+/**
+ * A bracketed clause at the end of a name that gives the company's former
+ * name, as in "Acme (formerly Beta)" or "Acme (f/k/a Beta)".
+ */
+const formerNameClause =
+  /\(\s*(?:(?:formerly|previously)(?:\s+known\s+as)?|f[./]?k[./]?a\.?)(?![\p{L}\p{N}])([^()]*)\)\s*$/iu
+
+/**
+ * The keys a name is known by. The first is its current name, blank when it
+ * has none, and the next is any former name it gives in a closing clause such
+ * as "(formerly Beta)".
+ *
+ * @param {string | null | undefined} name
+ * @returns {string[]}
+ */
+export const nameKeysOf = (name) => {
+  const fullName = name ?? ''
+  const formerName = formerNameClause.exec(fullName)
+  if (!formerName) {
+    return [nameKeyOf(fullName)]
+  }
+  const currentKey = nameKeyOf(fullName.slice(0, formerName.index))
+  const formerKey = nameKeyOf(formerName[1])
+  return formerKey && formerKey !== currentKey
+    ? [currentKey, formerKey]
+    : [currentKey]
+}

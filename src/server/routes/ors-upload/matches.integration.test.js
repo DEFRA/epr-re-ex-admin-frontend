@@ -384,6 +384,60 @@ describe('overseas sites matches integration', () => {
     ).toEqual([['002', 'Check: several candidates']])
   })
 
+  test('Should mark a pair made on a former name, alongside any other mark', async () => {
+    stubBackend({
+      reEx: [
+        reExSite(
+          '001',
+          'Acme Recycling (formerly Bengal Steelworks)',
+          '12 Mill Road'
+        ),
+        reExSite(
+          '003',
+          'Ganges Metals (formerly Indus Recycling)',
+          '3 River Street'
+        )
+      ],
+      registrationService: [
+        registrationServiceSite('001', 'Bengal Steelworks', ''),
+        registrationServiceSite('005', 'Bengal Steelworks', '12 Mill Road'),
+        registrationServiceSite('003', 'Indus Recycling', '3 River Street')
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(
+      tableRows($, 'same-number').map((row) => [row[2], row.at(-1)])
+    ).toEqual([
+      ['001', 'Check: several candidates, former name'],
+      ['003', 'Check: former name']
+    ])
+  })
+
+  test('Should say a near match shares only a former name', async () => {
+    stubBackend({
+      reEx: [
+        reExSite(
+          '003',
+          'Ganges Metals (formerly Indus Recycling)',
+          '3 River Street'
+        )
+      ],
+      registrationService: [
+        registrationServiceSite('003', 'Indus Recycling', '', {
+          cityOrTown: null
+        })
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(tableRows($, 're-ex-only').map((row) => row.at(-1))).toEqual([
+      'Check: ORS ID 003, Indus Recycling, - (same former name)'
+    ])
+  })
+
   test('Should say which renumbered sites must move in order, as a chain or a swap, and which are blocked', async () => {
     stubBackend({
       reEx: [

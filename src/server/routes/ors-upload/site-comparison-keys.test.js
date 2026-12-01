@@ -4,6 +4,7 @@ import {
   countryAliases,
   countryKeyOf,
   nameKeyOf,
+  nameKeysOf,
   normalise
 } from './site-comparison-keys.js'
 
@@ -20,6 +21,28 @@ describe('site comparison keys', () => {
       expect(normalise(composed)).toBe('turkiye')
       expect(normalise(decomposed)).toBe('turkiye')
     })
+
+    test('Should ignore the accents of a Vietnamese name, however many a letter carries', () => {
+      expect(normalise('Công ty cổ phần Nhựa Đà Nẵng')).toBe(
+        normalise('Cong ty co phan Nhua Da Nang')
+      )
+    })
+
+    test.each([
+      ['Đông', 'dong'],
+      ['Østfold', 'ostfold'],
+      ['Łódź', 'lodz'],
+      ['Straße', 'strasse'],
+      ['Æble', 'aeble'],
+      ['Œuvre', 'oeuvre'],
+      ['Þór', 'thor'],
+      ['Kırşehir', 'kirsehir']
+    ])(
+      'Should spell %s as %s, since its letter has no accent to strip',
+      (value, spelling) => {
+        expect(normalise(value)).toBe(spelling)
+      }
+    )
 
     test('Should keep marks that change a letter rather than accent it, such as Japanese voicing marks', () => {
       expect(normalise('ガワ')).not.toBe(normalise('カワ'))
@@ -136,7 +159,11 @@ describe('site comparison keys', () => {
       'Bengal Steelworks JSC',
       'Bengal Steelworks GmbH & Co. KG',
       'Bengal Steelworks Ltda',
-      'Bengal Steelworks s.r.o.'
+      'Bengal Steelworks s.r.o.',
+      'Công ty Bengal Steelworks',
+      'Công ty cổ phần Bengal Steelworks',
+      'CÔNG TY TNHH Bengal Steelworks',
+      'Cong ty TNHH Bengal Steelworks'
     ])('Should treat %s as the same name without its company form', (name) => {
       expect(nameKeyOf(name)).toBe(nameKeyOf('Bengal Steelworks'))
     })
@@ -168,6 +195,78 @@ describe('site comparison keys', () => {
 
     test('Should treat a missing name as blank', () => {
       expect(nameKeyOf(null)).toBe('')
+    })
+  })
+
+  describe('nameKeysOf', () => {
+    test.each([
+      'Acme Recycling (formerly Bengal Steelworks Ltd)',
+      'Acme Recycling (Formerly known as Bengal Steelworks)',
+      'Acme Recycling (previously Bengal Steelworks)',
+      'Acme Recycling (previously known as Bengal Steelworks)',
+      'Acme Recycling (f/k/a Bengal Steelworks)',
+      'Acme Recycling (F.K.A. Bengal Steelworks)',
+      'Acme Recycling (fka Bengal Steelworks)',
+      'Acme Recycling Ltd ( formerly Bengal Steelworks ) '
+    ])(
+      'Should give %s a key for its current name and its former name',
+      (name) => {
+        expect(nameKeysOf(name)).toEqual([
+          nameKeyOf('Acme Recycling'),
+          nameKeyOf('Bengal Steelworks')
+        ])
+      }
+    )
+
+    test('Should give a name with no former name its one key', () => {
+      expect(nameKeysOf('Bengal Steelworks Ltd')).toEqual([
+        nameKeyOf('Bengal Steelworks')
+      ])
+    })
+
+    test('Should read a former name only from a bracketed clause at the end', () => {
+      expect(nameKeysOf('Acme Recycling, formerly Bengal Steelworks')).toEqual([
+        nameKeyOf('Acme Recycling formerly Bengal Steelworks')
+      ])
+      expect(
+        nameKeysOf('Acme Recycling (formerly Bengal Steelworks) Ltd')
+      ).toEqual([nameKeyOf('Acme Recycling formerly Bengal Steelworks')])
+    })
+
+    test('Should keep a bracketed clause that names no former name', () => {
+      expect(nameKeysOf('Acme Recycling (India)')).toEqual([
+        'acmerecyclingindia'
+      ])
+    })
+
+    test('Should give one key when the current and former names agree', () => {
+      expect(
+        nameKeysOf('Acme Recycling (formerly Acme Recycling Ltd)')
+      ).toEqual(['acmerecycling'])
+    })
+
+    test('Should keep a blank current name first, so the former name never stands for it', () => {
+      expect(nameKeysOf('(formerly Bengal Steelworks)')).toEqual([
+        '',
+        'bengalsteelworks'
+      ])
+    })
+
+    test.each([
+      'Acme Recycling (formerly )',
+      'Acme Recycling (formerly known as )'
+    ])('Should ignore a blank former name in %s', (name) => {
+      expect(nameKeysOf(name)).toEqual(['acmerecycling'])
+    })
+
+    test('Should not read a word that only starts with a marker as the marker', () => {
+      expect(nameKeysOf('Acme Recycling (Previouslyowned Steel)')).toEqual([
+        'acmerecyclingpreviouslyownedsteel'
+      ])
+    })
+
+    test('Should give a missing name a blank key', () => {
+      expect(nameKeysOf(null)).toEqual([''])
     })
   })
 
