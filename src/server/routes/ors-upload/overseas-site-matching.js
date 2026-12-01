@@ -212,17 +212,55 @@ const siteOf = (row, rowIndex) => {
  * @param {SiteApplication[]} applications
  */
 const latestOf = (applications) =>
-  applications.reduce((latest, application) =>
-    application.year >= latest.year ? application : latest
+  applications.reduce(
+    (latest, application) =>
+      application.year >= latest.year ? application : latest,
+    applications[0]
   )
+
+/** The statuses of applications that were refused or withdrawn. */
+const closedStatuses = new Set(['Rejected', 'Withdrawn'])
+
+/**
+ * Which application a site's copy is on. The registration service may give an
+ * application no reference, so copies with none are taken to be on one
+ * application per year.
+ *
+ * @param {Pick<SiteApplication, 'year' | 'applicationReference'>} application
+ */
+const applicationOf = ({ year, applicationReference }) =>
+  `${year}|${applicationReference ?? ''}`
+
+/**
+ * The site a copy belongs to, among the sites that share its details. An
+ * application holds each site once, so a site already on the copy's
+ * application is another site. A site that has held the copy's number comes
+ * first.
+ *
+ * @param {RegistrationServiceSite[]} sites
+ * @param {SiteApplication} copy
+ */
+const siteOfCopy = (sites, copy) => {
+  const candidates = sites.filter(
+    (site) =>
+      !site.applications.some(
+        (application) => applicationOf(application) === applicationOf(copy)
+      )
+  )
+  return (
+    candidates.find(
+      (site) => copy.orsId !== null && numbersHeldBy(site).includes(copy.orsId)
+    ) ?? candidates.at(0)
+  )
+}
 
 /**
  * @param {RegistrationServiceSiteRow[]} rows
  * @returns {RegistrationServiceSite[]}
  */
 const collapseApplications = (rows) => {
-  /** @type {Map<string, RegistrationServiceSite>} */
-  const sites = new Map()
+  /** @type {Map<string, RegistrationServiceSite[]>} */
+  const sitesByKey = new Map()
   for (const [rowIndex, row] of rows.entries()) {
     const {
       year,
@@ -234,14 +272,8 @@ const collapseApplications = (rows) => {
       selected,
       ...site
     } = row
-    const key = siteOf(row, rowIndex)
-    /** @type {RegistrationServiceSite} */
-    const collapsed = sites.get(key) ?? {
-      ...site,
-      orsId: null,
-      applications: []
-    }
-    collapsed.applications.push({
+    /** @type {SiteApplication} */
+    const copy = {
       year,
       orsId: orsId ?? null,
       applicationReference,
@@ -249,10 +281,18 @@ const collapseApplications = (rows) => {
       accreditationNumber: accreditationNumber ?? null,
       siteId,
       selected
-    })
-    sites.set(key, collapsed)
+    }
+    const key = siteOf(row, rowIndex)
+    const sites = sitesByKey.get(key) ?? []
+    const collapsed = siteOfCopy(sites, copy)
+    if (collapsed) {
+      collapsed.applications.push(copy)
+    } else {
+      sites.push({ ...site, orsId: null, applications: [copy] })
+    }
+    sitesByKey.set(key, sites)
   }
-  return [...sites.values()].map((site) => ({
+  return [...sitesByKey.values()].flat().map((site) => ({
     ...site,
     orsId: latestOf(site.applications).orsId
   }))
@@ -317,14 +357,21 @@ const byRegistration = (sites, numbersOf) => {
 const numberMovesIn = (renumbered) => {
   /** @type {Map<string | null, string>} */
   const moves = new Map()
+  /**
+   * @param {string[]} numbers
+   * @param {string} movesTo
+   */
+  const moveAll = (numbers, movesTo) => {
+    for (const number of numbers) {
+      if (!moves.has(number)) {
+        moves.set(number, movesTo)
+      }
+    }
+  }
   for (const [reExSite, partner] of renumbered) {
     const movesTo = reExSite.key.orsId
     if (movesTo !== null) {
-      for (const number of partner.numbers) {
-        if (!moves.has(number)) {
-          moves.set(number, movesTo)
-        }
-      }
+      moveAll(partner.numbers, movesTo)
     }
   }
   return moves
@@ -459,7 +506,9 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
  * registration, where the registration service's numbers are unique. Sites
  * pair only when their details are the same, whatever their numbers. Every
  * site left unpaired lists the sites on the other side a person should compare
- * it with.
+ * it with. Only applications a summary log can use count, and a registration
+ * with none of them is left out, since its sites will get the right number
+ * when it applies.
  *
  * @param {OverseasSiteRow[]} reExRows
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
@@ -468,7 +517,11 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
 export const matchOverseasSites = (reExRows, registrationServiceRows) => {
   const reEx = byRegistration(reExRows, numberOf)
   const registrationService = byRegistration(
-    collapseApplications(registrationServiceRows),
+    collapseApplications(
+      registrationServiceRows.filter(
+        ({ applicationStatus }) => !closedStatuses.has(applicationStatus)
+      )
+    ),
     numbersHeldBy
   )
 
@@ -480,12 +533,11 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     registrationServiceOnly: []
   }
 
-  const registrations = [
-    ...new Set([...reEx.keys(), ...registrationService.keys()])
-  ].sort((a, b) => a.localeCompare(b))
-  for (const registration of registrations) {
+  const registrations = [...registrationService].sort(([a], [b]) =>
+    a.localeCompare(b)
+  )
+  for (const [registration, registrationServiceSites] of registrations) {
     const reExSites = reEx.get(registration) ?? []
-    const registrationServiceSites = registrationService.get(registration) ?? []
 
     const pairs = pairSitesIn(reExSites, registrationServiceSites)
     const unpairedReExSites = () => reExSites.filter((site) => !pairs.has(site))

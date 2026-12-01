@@ -20,7 +20,7 @@ import { matchOverseasSites } from './overseas-site-matching.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering } from './overseas-site-matching.js'
+ * @import { NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication } from './overseas-site-matching.js'
  */
 
 const logger = createLogger()
@@ -96,14 +96,13 @@ const siteHead = [
 
 const applicationsHead = { text: 'Applications' }
 
+/** @param {SiteApplication} application */
+const applicationText = ({ year, applicationStatus, orsId, selected }) =>
+  `${year} ${applicationStatus}, ORS ID ${orsIdText(orsId)}${selected ? '' : ' (deselected)'}`
+
 /** @param {RegistrationServiceSite} site */
 const applicationsText = (site) =>
-  site.applications
-    .map(
-      ({ year, applicationStatus, selected }) =>
-        `${year} ${applicationStatus}${selected ? '' : ' (deselected)'}`
-    )
-    .join(', ')
+  site.applications.map(applicationText).join('; ')
 
 /** @param {OverseasSiteMatches['sameNumber']} pairs */
 const sameNumberGroup = (pairs) => ({
@@ -145,10 +144,13 @@ const numberReturnText = (numberReturn) => {
   }
 }
 
+/** @param {OverseasSiteRow} site */
+const needsNumberText = (site) => `${siteText(site)} (needs ${site.orsId})`
+
 /** @param {OverseasSiteRow[]} reExSites */
 const numberNeededByText = (reExSites) =>
   reExSites.length
-    ? `${renumberingLabels.clash}: ${reExSites.map((site) => `${siteText(site)} (needs ${site.orsId})`).join('; ')}`
+    ? `${renumberingLabels.clash}: ${reExSites.map(needsNumberText).join('; ')}`
     : '-'
 
 /** @param {OverseasSiteMatches['differentNumber']} pairs */

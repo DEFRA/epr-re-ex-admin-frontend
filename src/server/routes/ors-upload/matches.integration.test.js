@@ -198,7 +198,7 @@ describe('overseas sites matches integration', () => {
         'Bengal Steelworks',
         'India',
         '12 Mill Road',
-        '2027 Approved'
+        '2027 Approved, ORS ID 001'
       ]
     ])
     expect(tableRows($, 'different-number')).toEqual([
@@ -210,7 +210,7 @@ describe('overseas sites matches integration', () => {
         'Ganges Metals',
         'India',
         '3 River Street',
-        '2027 Approved',
+        '2027 Approved, ORS ID 007',
         'Clash: Volga Fibres, 5 Quay Road (keeps it)'
       ],
       [
@@ -221,7 +221,7 @@ describe('overseas sites matches integration', () => {
         'Andes Paper',
         'India',
         '1 Calle Uno',
-        '2027 Submitted',
+        '2027 Submitted, ORS ID None',
         '-'
       ],
       [
@@ -232,7 +232,7 @@ describe('overseas sites matches integration', () => {
         'Mekong Glass',
         'India',
         '6 Bay Road',
-        '2027 Approved',
+        '2027 Approved, ORS ID 008',
         '-'
       ]
     ])
@@ -264,7 +264,7 @@ describe('overseas sites matches integration', () => {
         'Volga Fibres',
         'India',
         '5 Quay Road',
-        '2027 Approved',
+        '2027 Approved, ORS ID 002',
         '-',
         'Clash: Ganges Metals, 3 River Street (needs 002)'
       ],
@@ -275,7 +275,7 @@ describe('overseas sites matches integration', () => {
         'Delta Steel',
         'India',
         '9 Dock Road',
-        '2027 Started (deselected)',
+        '2027 Started, ORS ID 003 (deselected)',
         '-',
         '-'
       ],
@@ -286,7 +286,7 @@ describe('overseas sites matches integration', () => {
         'Kaveri Plastics',
         'India',
         '10 Canal Road',
-        '2027 Approved',
+        '2027 Approved, ORS ID 009',
         'Check: ORS ID 005, Kaveri Plastics, 8 Canal Road (same name)',
         '-'
       ],
@@ -297,7 +297,7 @@ describe('overseas sites matches integration', () => {
         'Yangtze Paper',
         'India',
         '2 Hill Road',
-        '2027 Approved',
+        '2027 Approved, ORS ID None',
         '-',
         '-'
       ]

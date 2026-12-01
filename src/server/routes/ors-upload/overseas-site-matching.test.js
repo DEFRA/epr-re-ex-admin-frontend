@@ -460,6 +460,103 @@ describe('matchOverseasSites', () => {
     ])
   })
 
+  test('Should keep apart two sites with the same details on one application, since an application holds each site once, and add a later copy to the one sharing its number', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' }), reExSite({ orsId: '002' })],
+      [
+        registrationServiceSite({ siteId: 1, orsId: '001' }),
+        registrationServiceSite({ siteId: 2, orsId: '002' }),
+        registrationServiceSite({
+          siteId: 7,
+          year: 2028,
+          applicationReference: null,
+          orsId: '002'
+        })
+      ]
+    )
+
+    expect(
+      matches.sameNumber.map(({ reEx, registrationService }) => [
+        reEx.orsId,
+        registrationService.applications.map(({ siteId }) => siteId)
+      ])
+    ).toEqual([
+      ['001', [1]],
+      ['002', [2, 7]]
+    ])
+    expect(matches.differentNumber).toEqual([])
+    expect(matches.reExOnly).toEqual([])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should leave out applications that were refused or withdrawn, since no summary log will use their sites, but keep sites that were deselected or are still in progress', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' }), reExSite({ orsId: '002', ...gangesMetals })],
+      [
+        registrationServiceSite({
+          orsId: '001',
+          applicationStatus: 'Rejected'
+        }),
+        registrationServiceSite({
+          orsId: '004',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          selected: false
+        }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationStatus: 'Withdrawn',
+          ...gangesMetals
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.differentNumber).toEqual([
+      expect.objectContaining({
+        reEx: expect.objectContaining({ orsId: '001' }),
+        registrationService: expect.objectContaining({
+          orsId: '004',
+          applications: [
+            expect.objectContaining({
+              applicationStatus: 'Started',
+              selected: false
+            })
+          ]
+        })
+      })
+    ])
+    expect(matches.reExOnly).toEqual([
+      expect.objectContaining({
+        site: expect.objectContaining({ orsId: '002' })
+      })
+    ])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should leave out a registration whose every application was refused or withdrawn', () => {
+    const otherRegistration = { registrationNumber: 'R26ER5000490002ST' }
+    const matches = matchOverseasSites(
+      [reExSite(), reExSite(otherRegistration)],
+      [
+        registrationServiceSite(),
+        registrationServiceSite({
+          ...otherRegistration,
+          applicationStatus: 'Withdrawn'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        reEx: expect.objectContaining({
+          registrationNumber: 'R26ER5000490001ST'
+        })
+      })
+    ])
+    expect(matches.reExOnly).toEqual([])
+  })
+
   test('Should collapse a site renumbered between applications into one, with the number on its latest application', () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '002' })],
@@ -906,7 +1003,10 @@ describe('matchOverseasSites', () => {
     }
     const matches = matchOverseasSites(
       [reExSite(), reExSite({ ...otherRegistration, ...indusRecycling })],
-      [registrationServiceSite({ ...otherRegistration })]
+      [
+        registrationServiceSite({ ...otherRegistration }),
+        registrationServiceSite({ orsId: '009', ...volgaFibres })
+      ]
     )
 
     expect(matches.sameNumber).toEqual([])
@@ -923,10 +1023,10 @@ describe('matchOverseasSites', () => {
         nearMatches: []
       }
     ])
-    expect(matches.registrationServiceOnly).toHaveLength(1)
+    expect(matches.registrationServiceOnly).toHaveLength(2)
   })
 
-  test('Should list a registered-only exporter, which the registration service holds nothing for, as re-ex only', () => {
+  test('Should leave out a registered-only exporter, which the registration service holds nothing for, since its sites will get the right number when it applies', () => {
     const matches = matchOverseasSites(
       [
         reExSite({ orsId: '001' }),
@@ -935,12 +1035,7 @@ describe('matchOverseasSites', () => {
       []
     )
 
-    expect(
-      matches.reExOnly.map(({ site, nearMatches }) => [site.orsId, nearMatches])
-    ).toEqual([
-      ['001', []],
-      ['002', []]
-    ])
+    expect(matches.reExOnly).toEqual([])
   })
 
   test('Should list every site of a registration re-ex holds no sites for as registration service only, those with no number last', () => {
