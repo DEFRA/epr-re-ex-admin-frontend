@@ -1,14 +1,18 @@
 {% extends 'layout.njk' %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
 {% from "govuk/components/table/macro.njk" import govukTable %}
 
 {% macro groupTable(group) %}
   {% if group.rows.length %}
-    {{ govukTable({
-      attributes: { "data-testid": group.id },
-      head: group.head,
-      rows: group.rows
+    {{ govukDetails({
+      summaryText: "Show sites",
+      html: govukTable({
+        attributes: { "data-testid": group.id },
+        head: group.head,
+        rows: group.rows
+      })
     }) }}
   {% else %}
     {{ govukInsetText({ text: group.emptyText }) }}
