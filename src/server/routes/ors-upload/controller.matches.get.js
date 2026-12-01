@@ -142,6 +142,15 @@ const nearMatchReasonText = (reason, [reEx]) =>
     : nearMatchReasons[reason]
 
 /**
+ * A sentence naming each difference, or none when there are none.
+ *
+ * @param {ComparedSites} sites
+ * @param {Difference[]} differences
+ */
+const differsSentences = (sites, differences) =>
+  differences.length ? [`Differs: ${differencesText(sites, differences)}`] : []
+
+/**
  * @param {NearMatch} nearMatch
  * @param {ComparedSites} sites
  */
@@ -153,9 +162,7 @@ const nearMatchText = ({ reason, site, differences, pairedWith }, sites) =>
           `Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
         ]
       : []),
-    ...(differences.length
-      ? [`Differs: ${differencesText(sites, differences)}`]
-      : [])
+    ...differsSentences(sites, differences)
   ].join('. ')
 
 /**
@@ -221,11 +228,7 @@ const candidatesText = ({
   }
   return [
     `Check: ${checks.join(', ')}`,
-    ...(differences.length
-      ? [
-          `Differs: ${differencesText([reEx, registrationService], differences)}`
-        ]
-      : [])
+    ...differsSentences([reEx, registrationService], differences)
   ].join('. ')
 }
 

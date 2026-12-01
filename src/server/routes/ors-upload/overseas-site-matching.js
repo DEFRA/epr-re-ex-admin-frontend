@@ -799,27 +799,43 @@ const renumberedPairsIn = (holders, numberMoves) => {
 }
 
 /**
- * Whether either site of a pair is the same site as more than one site on the
- * other side of its registration.
+ * A test of whether a re-ex site and a registration service site can pair.
+ * @callback CanPair
+ * @param {KeyedSite<OverseasSiteRow>} r
+ * @param {KeyedSite<RegistrationServiceSite>} s
+ * @returns {boolean}
+ */
+
+/** @type {CanPair} */
+const areSameSite = (r, s) => isSameSite(r.key, s.key)
+
+/** @type {CanPair} */
+const pairDespiteDifferences = (r, s) =>
+  sharesNumber(r, s) && differsOnlyOnFieldsBothHold(r.key, s.key)
+
+/** @type {CanPair} */
+const canPairAtAll = (r, s) => areSameSite(r, s) || pairDespiteDifferences(r, s)
+
+/**
+ * Whether either site of a pair could have paired with more than one site on
+ * the other side of its registration. A pair of the same site counts only
+ * other sites that are the same site, since those pair first.
  *
  * @param {KeyedSite<OverseasSiteRow>[]} reExSites
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
  */
 const severalCandidatesIn = (reExSites, registrationServiceSites) => {
   /**
-   * @param {Comparable} site
-   * @param {KeyedSite<unknown>[]} others
-   */
-  const candidatesOf = (site, others) =>
-    others.filter((other) => isSameSite(site, other.key)).length
-
-  /**
    * @param {KeyedSite<OverseasSiteRow>} reExSite
    * @param {KeyedSite<RegistrationServiceSite>} partner
    */
-  return (reExSite, partner) =>
-    candidatesOf(reExSite.key, registrationServiceSites) > 1 ||
-    candidatesOf(partner.key, reExSites) > 1
+  return (reExSite, partner) => {
+    const canPair = areSameSite(reExSite, partner) ? areSameSite : canPairAtAll
+    return (
+      registrationServiceSites.filter((s) => canPair(reExSite, s)).length > 1 ||
+      reExSites.filter((r) => canPair(r, partner)).length > 1
+    )
+  }
 }
 
 /**
@@ -835,7 +851,7 @@ const severalCandidatesIn = (reExSites, registrationServiceSites) => {
 const pairSitesIn = (reExSites, registrationServiceSites) => {
   /** @type {Map<KeyedSite<OverseasSiteRow>, KeyedSite<RegistrationServiceSite>>} */
   const pairs = new Map()
-  /** @param {(r: KeyedSite<OverseasSiteRow>, s: KeyedSite<RegistrationServiceSite>) => boolean} canPair */
+  /** @param {CanPair} canPair */
   const pairWhere = (canPair) => {
     const paired = new Set(pairs.values())
     const candidates = registrationServiceSites.filter((s) => !paired.has(s))
@@ -864,11 +880,9 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
       findPartner(r, new Set())
     }
   }
-  pairWhere((r, s) => isSameSite(r.key, s.key) && sharesNumber(r, s))
-  pairWhere((r, s) => isSameSite(r.key, s.key) && !sharesNumber(r, s))
-  pairWhere(
-    (r, s) => sharesNumber(r, s) && differsOnlyOnFieldsBothHold(r.key, s.key)
-  )
+  pairWhere((r, s) => areSameSite(r, s) && sharesNumber(r, s))
+  pairWhere((r, s) => areSameSite(r, s) && !sharesNumber(r, s))
+  pairWhere(pairDespiteDifferences)
   return pairs
 }
 

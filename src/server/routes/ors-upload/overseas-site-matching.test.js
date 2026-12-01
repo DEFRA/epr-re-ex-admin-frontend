@@ -571,6 +571,51 @@ describe('matchOverseasSites', () => {
     ])
   })
 
+  test('Should mark a pair whose address differs as having several candidates when another site that has held its number differs only on its address too', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001', addressLine1: '12 Mill Road' })],
+      [
+        registrationServiceSite({ orsId: '001', addressLine1: '14 Mill Road' }),
+        registrationServiceSite({
+          year: 2027,
+          orsId: '001',
+          addressLine1: '16 Mill Road'
+        }),
+        registrationServiceSite({
+          year: 2028,
+          orsId: '004',
+          addressLine1: '16 Mill Road'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        severalCandidates: true,
+        differences: ['addressLine1']
+      })
+    ])
+    expect(matches.registrationServiceOnly).toHaveLength(1)
+  })
+
+  test('Should not mark a pair that agrees on every field held as having several candidates for a site that has held its number but whose address differs', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ siteId: 1, orsId: '001' }),
+        registrationServiceSite({
+          siteId: 2,
+          orsId: '001',
+          cityOrTown: 'Howrah'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({ severalCandidates: false, differences: [] })
+    ])
+  })
+
   test('Should flag a clash with a site paired despite its differing address, since it keeps the number it shares', () => {
     const matches = matchOverseasSites(
       [
