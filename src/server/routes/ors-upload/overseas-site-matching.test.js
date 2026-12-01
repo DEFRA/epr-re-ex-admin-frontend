@@ -122,7 +122,7 @@ describe('matchOverseasSites', () => {
     })
   })
 
-  test('Should ignore case, whitespace, punctuation and the postcode', () => {
+  test('Should ignore case, whitespace, punctuation and a field one side leaves blank', () => {
     const matches = matchOverseasSites(
       [reExSite()],
       [
@@ -259,6 +259,57 @@ describe('matchOverseasSites', () => {
         reEx: expect.objectContaining({ orsId: '005' }),
         registrationService: expect.objectContaining({ orsId: '001' }),
         renumbering: 'free'
+      }
+    ])
+  })
+
+  test('Should move a site with a blank field to another candidate when that lets a second site pair', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001', addressLine1: null }),
+        reExSite({ orsId: '002', addressLine1: '12 Mill Road' })
+      ],
+      [
+        registrationServiceSite({ siteId: 1, orsId: '003' }),
+        registrationServiceSite({
+          siteId: 2,
+          orsId: '004',
+          addressLine1: '4 Port Lane'
+        })
+      ]
+    )
+
+    expect(
+      matches.differentNumber.map(({ reEx, registrationService }) => [
+        reEx.orsId,
+        registrationService.orsId
+      ])
+    ).toEqual([
+      ['001', '004'],
+      ['002', '003']
+    ])
+    expect(matches.reExOnly).toEqual([])
+  })
+
+  test('Should keep the first pair when its site has no other candidate to move to', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001', addressLine1: null }),
+        reExSite({ orsId: '002' })
+      ],
+      [registrationServiceSite({ orsId: '003' })]
+    )
+
+    expect(
+      matches.differentNumber.map(({ reEx, registrationService }) => [
+        reEx.orsId,
+        registrationService.orsId
+      ])
+    ).toEqual([['001', '003']])
+    expect(matches.reExOnly).toEqual([
+      {
+        site: expect.objectContaining({ orsId: '002' }),
+        nearMatches: [expect.objectContaining({ reason: 'sameDetails' })]
       }
     ])
   })

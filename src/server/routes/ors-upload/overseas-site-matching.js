@@ -572,7 +572,9 @@ const renumberedPairsIn = (holders, numberMoves) => {
 
 /**
  * Pairs the sites of one registration that are the same site. Where several
- * sites could pair, sites that share a number pair first.
+ * sites could pair, sites that share a number pair first. A blank field lets a
+ * site be the same as several on the other side, so a site moves to another
+ * partner when that lets one more site pair.
  *
  * @param {KeyedSite<OverseasSiteRow>[]} reExSites
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
@@ -580,17 +582,37 @@ const renumberedPairsIn = (holders, numberMoves) => {
 const pairSitesIn = (reExSites, registrationServiceSites) => {
   /** @type {Map<KeyedSite<OverseasSiteRow>, KeyedSite<RegistrationServiceSite>>} */
   const pairs = new Map()
-  const unpaired = new Set(registrationServiceSites)
   /** @param {boolean} keepsNumber */
   const pairWhere = (keepsNumber) => {
+    const paired = new Set(pairs.values())
+    const candidates = registrationServiceSites.filter((s) => !paired.has(s))
+    /** @type {Map<KeyedSite<RegistrationServiceSite>, KeyedSite<OverseasSiteRow>>} */
+    const partnerOf = new Map()
+    /**
+     * @param {KeyedSite<OverseasSiteRow>} r
+     * @param {Set<KeyedSite<RegistrationServiceSite>>} tried
+     * @returns {boolean}
+     */
+    const findPartner = (r, tried) =>
+      candidates.some((s) => {
+        if (
+          tried.has(s) ||
+          !isSameSite(r.key, s.key) ||
+          sharesNumber(r, s) !== keepsNumber
+        ) {
+          return false
+        }
+        tried.add(s)
+        const holder = partnerOf.get(s)
+        if (holder && !findPartner(holder, tried)) {
+          return false
+        }
+        partnerOf.set(s, r)
+        pairs.set(r, s)
+        return true
+      })
     for (const r of reExSites.filter((site) => !pairs.has(site))) {
-      const partner = [...unpaired].find(
-        (s) => isSameSite(r.key, s.key) && sharesNumber(r, s) === keepsNumber
-      )
-      if (partner) {
-        pairs.set(r, partner)
-        unpaired.delete(partner)
-      }
+      findPartner(r, new Set())
     }
   }
   pairWhere(true)
