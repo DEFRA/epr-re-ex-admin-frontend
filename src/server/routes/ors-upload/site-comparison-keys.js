@@ -229,11 +229,24 @@ const withoutCompanyForms = (words) => {
 export const nameKeyOf = (name) => withoutCompanyForms(wordsOf(name)).join('')
 
 /**
- * A bracketed clause at the end of a name that gives the company's former
- * name, as in "Acme (formerly Beta)" or "Acme (f/k/a Beta)".
+ * Words that open a bracketed clause giving a company's former name, as in
+ * "Acme (formerly Beta)". "f/k/a" and "F.K.A." read as "fka".
+ * @type {string[]}
  */
-const formerNameClause =
-  /\(\s*(?:(?:formerly|previously)(?:\s+known\s+as)?|f[./]?k[./]?a\.?)(?![\p{L}\p{N}])([^()]*)\)\s*$/iu
+export const formerNameMarkers = [
+  'formerly',
+  'formerly known as',
+  'previously',
+  'previously known as',
+  'fka'
+]
+
+const markerWords = formerNameMarkers
+  .map((marker) => wordsOf(marker))
+  .toSorted((a, b) => b.length - a.length)
+
+/** The bracketed clause that ends a name, if it ends in one. */
+const closingClause = /\(([^()]*)\)\s*$/u
 
 /**
  * The keys a name is known by. The first is its current name, blank when it
@@ -244,13 +257,18 @@ const formerNameClause =
  * @returns {string[]}
  */
 export const nameKeysOf = (name) => {
-  const fullName = name ?? ''
-  const formerName = formerNameClause.exec(fullName)
-  if (!formerName) {
-    return [nameKeyOf(fullName)]
+  const clause = closingClause.exec(name ?? '')
+  const clauseWords = wordsOf(clause?.[1])
+  const marker = markerWords.find((form) =>
+    form.every((word, i) => clauseWords[i] === word)
+  )
+  if (!clause || !marker) {
+    return [nameKeyOf(name)]
   }
-  const currentKey = nameKeyOf(fullName.slice(0, formerName.index))
-  const formerKey = nameKeyOf(formerName[1])
+  const currentKey = nameKeyOf(clause.input.slice(0, clause.index))
+  const formerKey = withoutCompanyForms(clauseWords.slice(marker.length)).join(
+    ''
+  )
   return formerKey && formerKey !== currentKey
     ? [currentKey, formerKey]
     : [currentKey]
