@@ -254,7 +254,7 @@ describe('overseas sites matches integration', () => {
         'Indus Recycling',
         'India',
         '4 Port Lane',
-        'Check: ORS ID 003, Delta Steel, 9 Dock Road (same ORS ID). Differs: name ("Indus Recycling" / "Delta Steel"), address line 1 ("4 Port Lane" / "9 Dock Road")',
+        'Check: ORS ID 003, Delta Steel, 9 Dock Road (has held the same ORS ID). Differs: name ("Indus Recycling" / "Delta Steel"), address line 1 ("4 Port Lane" / "9 Dock Road")',
         'Check: ORS ID 003 also held by Delta Steel, 9 Dock Road. A different site, or the same site with differing details?'
       ],
       [
@@ -277,7 +277,7 @@ describe('overseas sites matches integration', () => {
         'India',
         '5 Quay Road',
         '2027 Approved, ORS ID 002',
-        'Check: ORS ID 002, Ganges Metals, 3 River Street (same ORS ID). Differs: name ("Ganges Metals" / "Volga Fibres"), address line 1 ("3 River Street" / "5 Quay Road")',
+        'Check: ORS ID 002, Ganges Metals, 3 River Street (has held the same ORS ID). Differs: name ("Ganges Metals" / "Volga Fibres"), address line 1 ("3 River Street" / "5 Quay Road")',
         'Clash: Ganges Metals, 3 River Street (needs 002)',
         '-'
       ],
@@ -289,7 +289,7 @@ describe('overseas sites matches integration', () => {
         'India',
         '9 Dock Road',
         '2027 Started, ORS ID 003 (deselected)',
-        'Check: ORS ID 003, Indus Recycling, 4 Port Lane (same ORS ID). Differs: name ("Indus Recycling" / "Delta Steel"), address line 1 ("4 Port Lane" / "9 Dock Road")',
+        'Check: ORS ID 003, Indus Recycling, 4 Port Lane (has held the same ORS ID). Differs: name ("Indus Recycling" / "Delta Steel"), address line 1 ("4 Port Lane" / "9 Dock Road")',
         '-',
         'Check: ORS ID 003 also held by Indus Recycling, 4 Port Lane. A different site, or the same site with differing details?'
       ],

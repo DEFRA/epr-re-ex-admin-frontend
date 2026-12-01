@@ -58,7 +58,7 @@ const nearMatchReasons = {
   sameName: 'same name',
   sameFormerName: 'same former name',
   sameAddressLine1: 'same address line 1',
-  sameOrsId: 'same ORS ID'
+  sameOrsId: 'has held the same ORS ID'
 }
 
 /** @type {Record<Exclude<Difference, 'formerNameOnly'>, string>} */
@@ -81,8 +81,7 @@ const siteText = (site) =>
   `${toDisplayValue(site.overseasReprocessorName)}, ${toDisplayValue(site.addressLine1)}`
 
 /**
- * A value exactly as a service holds it, so a reader can see a difference in
- * case, spacing or punctuation.
+ * A value exactly as a service holds it, or blank for one it does not hold.
  *
  * @param {string | null | undefined} value
  */

@@ -306,12 +306,13 @@ const sameSiteUnder = (a, b) => {
 const isSameSite = (a, b) => sameSiteUnder(a, b) !== null
 
 /**
- * Whether two sites have held a number in common on any application.
+ * Whether two sites have held a number in common on any application. A site
+ * with no number shares none.
  *
  * @param {KeyedSite<unknown>} a
  * @param {KeyedSite<unknown>} b
  */
-const haveHeldANumberInCommon = (a, b) =>
+const sharesNumber = (a, b) =>
   a.numbers.some((number) => b.numbers.includes(number))
 
 /** @type {[NearMatchReason, (a: KeyedSite<unknown>, b: KeyedSite<unknown>) => boolean][]} */
@@ -327,7 +328,7 @@ const nearMatchTests = [
     'sameAddressLine1',
     (a, b) => bothHeldAndAgree(a.key.line1Key, b.key.line1Key)
   ],
-  ['sameOrsId', haveHeldANumberInCommon]
+  ['sameOrsId', sharesNumber]
 ]
 
 /**
@@ -351,17 +352,6 @@ const nearMatchesOf = (site, others) =>
         ]
       : []
   })
-
-/**
- * Whether a registration service site has held the re-ex site's number on any
- * application. A re-ex site with no number shares none.
- *
- * @param {KeyedSite<OverseasSiteRow>} reExSite
- * @param {KeyedSite<RegistrationServiceSite>} registrationServiceSite
- */
-const sharesNumber = (reExSite, registrationServiceSite) =>
-  reExSite.key.orsId !== null &&
-  registrationServiceSite.numbers.includes(reExSite.key.orsId)
 
 /** @param {OverseasSiteRow} site */
 const registrationOf = (site) => `${site.orgId}|${site.registrationNumber}`
