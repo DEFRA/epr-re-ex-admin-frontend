@@ -785,8 +785,9 @@ describe('matchOverseasSites', () => {
       [reExSite({ orsId: '001' }), reExSite({ orsId: '002', ...gangesMetals })],
       [
         registrationServiceSite({
-          orsId: '001',
-          applicationStatus: 'Rejected'
+          orsId: '002',
+          applicationStatus: 'Withdrawn',
+          ...gangesMetals
         }),
         registrationServiceSite({
           orsId: '004',
@@ -795,9 +796,10 @@ describe('matchOverseasSites', () => {
           selected: false
         }),
         registrationServiceSite({
-          orsId: '002',
-          applicationStatus: 'Withdrawn',
-          ...gangesMetals
+          orsId: '001',
+          year: 2028,
+          applicationReference: 'APP-3',
+          applicationStatus: 'Rejected'
         })
       ]
     )
@@ -878,7 +880,7 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test('Should count only the application listed last in a year when a registration has two live applications that year, since that is the one a summary log uses', () => {
+  test('Should count only the application listed last in a year when a registration has two live applications that year', () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '001' })],
       [
