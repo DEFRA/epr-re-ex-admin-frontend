@@ -305,16 +305,33 @@ describe('overseas sites matches integration', () => {
       .map((details) => ({
         open: $(details).attr('open') !== undefined,
         heading: $(details).prevAll('h2, h3').first().text().trim(),
+        summary: $(details).find('summary').text().trim(),
         tables: $(details).find('table').length
       }))
 
     expect(disclosures).toEqual([
-      { open: false, heading: 'Same site, same ORS ID (1)', tables: 1 },
-      { open: false, heading: 'Same site, different ORS ID (2)', tables: 1 },
-      { open: false, heading: 'In re-ex only (3)', tables: 1 },
+      {
+        open: false,
+        heading: 'Same site, same ORS ID (1)',
+        summary: 'Show the sites matched with the same ORS ID',
+        tables: 1
+      },
+      {
+        open: false,
+        heading: 'Same site, different ORS ID (2)',
+        summary: 'Show the sites matched with a different ORS ID',
+        tables: 1
+      },
+      {
+        open: false,
+        heading: 'In re-ex only (3)',
+        summary: 'Show the re-ex sites with no match',
+        tables: 1
+      },
       {
         open: false,
         heading: 'In the registration service only (3)',
+        summary: 'Show the registration service sites with no match',
         tables: 1
       }
     ])
@@ -370,7 +387,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect($('table')).toHaveLength(0)
+    expect($('table, details')).toHaveLength(0)
     expect(
       $('.govuk-inset-text')
         .toArray()

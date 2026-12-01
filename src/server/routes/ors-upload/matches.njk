@@ -7,7 +7,7 @@
 {% macro groupTable(group) %}
   {% if group.rows.length %}
     {{ govukDetails({
-      summaryText: "Show sites",
+      summaryText: group.showText,
       html: govukTable({
         attributes: { "data-testid": group.id },
         head: group.head,
