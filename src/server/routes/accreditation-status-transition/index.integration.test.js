@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import * as cheerio from 'cheerio'
 import { config } from '#config/config.js'
 import { statusCodes } from '#server/common/constants/status-codes.js'
@@ -432,25 +432,30 @@ describe('accreditation-status-transition', () => {
       expect(legends).toContain('Valid to')
     })
 
-    test('confirm page pre-populates valid to with 31 December of the current year, leaving valid from empty', async () => {
-      vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
+    test.each(['2026-11-30T12:00:00Z', '2027-01-01T12:00:00Z'])(
+      'confirm page opened at %s pre-populates valid to with 31 December 2026, leaving valid from empty',
+      async (now) => {
+        vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) })
+        onTestFinished(() => {
+          vi.useRealTimers()
+        })
+        vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
 
-      const { result } = await server.inject({
-        method: 'GET',
-        url: confirmUrl,
-        auth: writeAuth
-      })
+        const { result } = await server.inject({
+          method: 'GET',
+          url: confirmUrl,
+          auth: writeAuth
+        })
 
-      const $ = cheerio.load(result)
-      expect($('input[name="validTo-day"]').val()).toBe('31')
-      expect($('input[name="validTo-month"]').val()).toBe('12')
-      expect($('input[name="validTo-year"]').val()).toBe(
-        String(new Date().getFullYear())
-      )
-      expect($('input[name="validFrom-day"]').val()).toBe('')
-      expect($('input[name="validFrom-month"]').val()).toBe('')
-      expect($('input[name="validFrom-year"]').val()).toBe('')
-    })
+        const $ = cheerio.load(result)
+        expect($('input[name="validTo-day"]').val()).toBe('31')
+        expect($('input[name="validTo-month"]').val()).toBe('12')
+        expect($('input[name="validTo-year"]').val()).toBe('2026')
+        expect($('input[name="validFrom-day"]').val()).toBe('')
+        expect($('input[name="validFrom-month"]').val()).toBe('')
+        expect($('input[name="validFrom-year"]').val()).toBe('')
+      }
+    )
 
     test('a cleared valid to is not silently repopulated with the default on re-render', async () => {
       vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
