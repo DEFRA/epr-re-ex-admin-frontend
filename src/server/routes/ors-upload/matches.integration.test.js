@@ -384,6 +384,59 @@ describe('overseas sites matches integration', () => {
     ).toEqual([['002', 'Check: several candidates']])
   })
 
+  test('Should ask a person to check a site that the applications a summary log can use give several ORS IDs', async () => {
+    const granted = { accreditationNumber: 'A27ER5000490001ST' }
+    const live = { applicationReference: 'APP-2', applicationStatus: 'Started' }
+    stubBackend({
+      reEx: [
+        reExSite('001', 'Bengal Steelworks', '12 Mill Road'),
+        reExSite('002', 'Bengal Steelworks', '14 Mill Road'),
+        reExSite('003', 'Indus Recycling', '4 Port Lane')
+      ],
+      registrationService: [
+        registrationServiceSite('001', 'Bengal Steelworks', '', granted),
+        registrationServiceSite('004', 'Bengal Steelworks', '14 Mill Road', {
+          ...granted,
+          siteId: 2
+        }),
+        registrationServiceSite('003', 'Indus Recycling', '4 Port Lane', {
+          ...granted,
+          siteId: 3
+        }),
+        registrationServiceSite('007', 'Volga Fibres', '5 Quay Road', {
+          ...granted,
+          siteId: 4
+        }),
+        registrationServiceSite('005', 'Bengal Steelworks', '', live),
+        registrationServiceSite('002', 'Bengal Steelworks', '14 Mill Road', {
+          ...live,
+          siteId: 2
+        }),
+        registrationServiceSite('003', 'Indus Recycling', '4 Port Lane', {
+          ...live,
+          siteId: 3
+        }),
+        registrationServiceSite('008', 'Volga Fibres', '5 Quay Road', {
+          ...live,
+          siteId: 4
+        })
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    const checks = (/** @type {string} */ id) =>
+      tableRows($, id).map((row) => [row[2], row.at(-1)])
+    expect(checks('same-number')).toEqual([
+      ['001', 'Check: several candidates, several ORS IDs'],
+      ['002', 'Check: several candidates, several ORS IDs'],
+      ['003', '-']
+    ])
+    expect(
+      tableRows($, 'registration-service-only').map((row) => row[2])
+    ).toEqual(['Check: 008 (several ORS IDs)'])
+  })
+
   test('Should say which renumbered sites must move in order, as a chain or a swap, and which are blocked', async () => {
     stubBackend({
       reEx: [

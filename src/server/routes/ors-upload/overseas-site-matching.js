@@ -24,8 +24,11 @@
 /**
  * One site the registration service holds under a registration, with every
  * application it appears on. Its ORS ID is the one on its latest application.
+ * A summary log can use any application in the latest year, so when those
+ * applications give the site different ORS IDs, a person should check them.
  * @typedef {SiteDetails & {
  *   orsId: string | null,
+ *   severalNumbers: boolean,
  *   applications: SiteApplication[]
  * }} RegistrationServiceSite
  */
@@ -447,15 +450,29 @@ const collapseApplications = (rows) => {
       if (collapsed) {
         collapsed.applications.push(copy)
       } else {
-        sites.push({ ...site, orsId: null, applications: [copy] })
+        sites.push({
+          ...site,
+          orsId: null,
+          severalNumbers: false,
+          applications: [copy]
+        })
       }
       sitesByKey.set(key, sites)
     }
   }
-  return [...sitesByKey.values()].flat().map((site) => ({
-    ...site,
-    orsId: latestOf(site.applications).orsId
-  }))
+  return [...sitesByKey.values()].flat().map((site) => {
+    const latest = latestOf(site.applications)
+    const latestNumbers = new Set(
+      site.applications
+        .filter(({ year }) => year === latest.year)
+        .map(({ orsId }) => orsId)
+    )
+    return {
+      ...site,
+      orsId: latest.orsId,
+      severalNumbers: latestNumbers.size > 1
+    }
+  })
 }
 
 /**

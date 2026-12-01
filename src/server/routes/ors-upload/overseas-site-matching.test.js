@@ -96,6 +96,7 @@ describe('matchOverseasSites', () => {
             registrationNumber: 'R26ER5000490001ST',
             packagingWasteCategory: 'steel',
             orsId: '001',
+            severalNumbers: false,
             overseasReprocessorName: 'Bengal Steelworks',
             formattedAddress: '12 Mill Road, Kolkata, India',
             destinationCountry: 'India',
@@ -969,7 +970,7 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test('Should show the number on the live application for a site that the approved application in the same year numbers differently', () => {
+  test('Should show the number on the live application, and mark that the site holds several numbers, when the approved application in the same year numbers it differently', () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '005' })],
       [
@@ -986,9 +987,45 @@ describe('matchOverseasSites', () => {
     expect(
       matches.sameNumber.map(({ registrationService }) => [
         registrationService.orsId,
-        registrationService.applications.map(({ orsId }) => orsId)
+        registrationService.applications.map(({ orsId }) => orsId),
+        registrationService.severalNumbers
       ])
-    ).toEqual([['005', ['001', '005']]])
+    ).toEqual([['005', ['001', '005'], true]])
+  })
+
+  test('Should not mark a site as holding several numbers when its applications in its latest year agree, whatever earlier years held', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '005' })],
+      [
+        registrationServiceSite({ year: 2026, orsId: '001' }),
+        registrationServiceSite({ orsId: '005' }),
+        registrationServiceSite({
+          orsId: '005',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          accreditationNumber: null
+        })
+      ]
+    )
+
+    expect(
+      matches.sameNumber.map(({ registrationService }) => [
+        registrationService.applications.map(({ year, orsId }) => [
+          year,
+          orsId
+        ]),
+        registrationService.severalNumbers
+      ])
+    ).toEqual([
+      [
+        [
+          [2026, '001'],
+          [2027, '005'],
+          [2027, '005']
+        ],
+        false
+      ]
+    ])
   })
 
   test('Should count the approved application when a newer one in the same year was refused', () => {
