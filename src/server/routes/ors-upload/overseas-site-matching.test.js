@@ -495,7 +495,7 @@ describe('matchOverseasSites', () => {
         }),
         nearMatches: [
           {
-            reason: 'sameNumber',
+            reason: 'sameAddressLine1',
             orsId: '001',
             overseasReprocessorName: 'Bengal Steelworks',
             addressLine1: '12 Mill Road'
@@ -506,7 +506,7 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test('Should never pair on the number alone, such as an operator-added site that took a number re-ex had given another site', () => {
+  test("Should never pair or flag sites on the number alone, since both services number each registration's sites from 001", () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '003' })],
       [registrationServiceSite({ orsId: '003', ...indusRecycling })]
@@ -514,55 +514,61 @@ describe('matchOverseasSites', () => {
 
     expect(matches.sameNumber).toEqual([])
     expect(matches.reExOnly).toEqual([
-      {
-        site: expect.objectContaining({ orsId: '003' }),
-        nearMatches: [
-          {
-            reason: 'sameNumber',
-            orsId: '003',
-            overseasReprocessorName: 'Indus Recycling',
-            addressLine1: '4 Port Lane'
-          }
-        ]
-      }
+      { site: expect.objectContaining({ orsId: '003' }), nearMatches: [] }
     ])
     expect(matches.registrationServiceOnly).toEqual([
       {
         site: expect.objectContaining({ orsId: '003' }),
-        nearMatches: [
-          {
-            reason: 'sameNumber',
-            orsId: '003',
-            overseasReprocessorName: 'Bengal Steelworks',
-            addressLine1: '12 Mill Road'
-          }
-        ],
+        nearMatches: [],
         numberNeededBy: []
       }
     ])
   })
 
-  test('Should leave a registration service site with no number unpaired, flagged against the site with the same details', () => {
+  test("Should pair a registration service site with no number with the re-ex site whose details it shares, as needing re-ex's number", () => {
     const matches = matchOverseasSites(
       [reExSite()],
       [registrationServiceSite({ orsId: null })]
     )
 
     expect(matches.sameNumber).toEqual([])
-    expect(matches.differentNumber).toEqual([])
-    expect(matches.reExOnly).toEqual([
+    expect(matches.differentNumber).toEqual([
       {
-        site: expect.objectContaining({ orsId: '001' }),
-        nearMatches: [
-          {
-            reason: 'sameDetails',
-            orsId: null,
-            overseasReprocessorName: 'Bengal Steelworks',
-            addressLine1: '12 Mill Road'
-          }
-        ]
+        reEx: expect.objectContaining({ orsId: '001' }),
+        registrationService: expect.objectContaining({ orsId: null }),
+        renumbering: 'free'
       }
     ])
+    expect(matches.reExOnly).toEqual([])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should pair sites that both have no number as needing a number, not as keeping one', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: null })],
+      [registrationServiceSite({ orsId: null })]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(numberReturns(matches)).toEqual([{ renumbering: 'free' }])
+  })
+
+  test("Should pair the copy keeping the number and leave the copy with no number unpaired, when both share the re-ex site's details", () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ siteId: 1, orsId: null }),
+        registrationServiceSite({ siteId: 2, orsId: '001' })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      {
+        reEx: expect.objectContaining({ orsId: '001' }),
+        registrationService: expect.objectContaining({ orsId: '001' })
+      }
+    ])
+    expect(matches.differentNumber).toEqual([])
     expect(matches.registrationServiceOnly).toEqual([
       {
         site: expect.objectContaining({ orsId: null }),
@@ -575,6 +581,74 @@ describe('matchOverseasSites', () => {
           }
         ],
         numberNeededBy: []
+      }
+    ])
+  })
+
+  test('Should flag a clash when a site with no number needs back a number another site keeps', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ orsId: null }),
+        registrationServiceSite({ orsId: '001', ...indusRecycling })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      {
+        renumbering: 'clash',
+        holder: expect.objectContaining(indusRecycling)
+      }
+    ])
+    expect(matches.registrationServiceOnly).toEqual([
+      {
+        site: expect.objectContaining(indusRecycling),
+        nearMatches: [],
+        numberNeededBy: [expect.objectContaining({ orsId: '001' })]
+      }
+    ])
+  })
+
+  test('Should mark a chain, never a swap, when a site with no number needs back a number whose holder moves on, since it has no number to pass round', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001' }),
+        reExSite({ orsId: '002', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ orsId: null }),
+        registrationServiceSite({ orsId: '001', ...indusRecycling })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      {
+        renumbering: 'chain',
+        holder: expect.objectContaining(indusRecycling),
+        holderMovesTo: '002'
+      },
+      { renumbering: 'free' }
+    ])
+  })
+
+  test('Should mark a chain when a site with no number needs back a number held by a site that moves to a free number', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001' }),
+        reExSite({ orsId: '002', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ orsId: '002' }),
+        registrationServiceSite({ orsId: null, ...indusRecycling })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      { renumbering: 'free' },
+      {
+        renumbering: 'chain',
+        holder: expect.objectContaining({ orsId: '002' }),
+        holderMovesTo: '001'
       }
     ])
   })

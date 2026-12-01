@@ -50,7 +50,6 @@ const fetchRegistrationServiceSites = (request) =>
 /** @type {Record<NearMatchReason, string>} */
 const nearMatchReasons = {
   sameDetails: 'same details',
-  sameNumber: 'same ORS ID',
   sameName: 'same name',
   sameAddressLine1: 'same address line 1'
 }
@@ -166,7 +165,7 @@ const differentNumberGroup = (pairs) => ({
   ],
   rows: pairs.map((pair) => [
     ...registrationCells(pair.reEx),
-    ...cells([pair.reEx.orsId, pair.registrationService.orsId]),
+    ...cells([pair.reEx.orsId, orsIdText(pair.registrationService.orsId)]),
     ...siteCells(pair.reEx),
     { text: applicationsText(pair.registrationService) },
     { text: numberReturnText(pair) }

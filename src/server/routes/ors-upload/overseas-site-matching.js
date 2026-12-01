@@ -23,7 +23,7 @@
  */
 
 /**
- * @typedef {'sameDetails' | 'sameNumber' | 'sameName' | 'sameAddressLine1'} NearMatchReason
+ * @typedef {'sameDetails' | 'sameName' | 'sameAddressLine1'} NearMatchReason
  */
 
 /**
@@ -143,7 +143,6 @@ const nearMatchTests = [
     'sameDetails',
     (a, b) => a.detailsKey !== null && a.detailsKey === b.detailsKey
   ],
-  ['sameNumber', (a, b) => a.orsId !== null && a.orsId === b.orsId],
   ['sameName', (a, b) => a.nameKey !== '' && a.nameKey === b.nameKey],
   ['sameAddressLine1', (a, b) => a.line1Key !== '' && a.line1Key === b.line1Key]
 ]
@@ -170,6 +169,14 @@ const nearMatchesOf = (site, others) =>
         ]
       : []
   })
+
+/**
+ * Two sites with no number do not share one.
+ *
+ * @param {Comparable} a
+ * @param {Comparable} b
+ */
+const sharesNumber = (a, b) => a.orsId !== null && a.orsId === b.orsId
 
 /** @param {OverseasSiteRow} site */
 const registrationOf = (site) => `${site.orgId}|${site.registrationNumber}`
@@ -243,7 +250,7 @@ const byRegistration = (sites) => {
 /**
  * The re-ex number each registration service number moves to. A site paired
  * with a re-ex site that has no number has nothing to move to, so it keeps its
- * own.
+ * own. A site with no number frees none by taking re-ex's.
  *
  * @param {Map<KeyedSite<OverseasSiteRow>, KeyedSite<RegistrationServiceSite>>} renumbered - re-ex site to its partner
  * @returns {Map<string | null, string>}
@@ -251,7 +258,7 @@ const byRegistration = (sites) => {
 const numberMovesIn = (renumbered) =>
   new Map(
     [...renumbered].flatMap(([reExSite, partner]) =>
-      reExSite.key.orsId === null
+      reExSite.key.orsId === null || partner.key.orsId === null
         ? []
         : [[partner.key.orsId, reExSite.key.orsId]]
     )
@@ -282,10 +289,11 @@ const renumberedPairsIn = (
   registrationServiceSites
 ) => {
   /** @type {Map<string | null, RegistrationServiceSite>} */
-  const holders = new Map(
-    [...renumbered.values()].map(({ key, site }) => [key.orsId, site])
-  )
-  for (const { key, site } of registrationServiceSites) {
+  const holders = new Map()
+  for (const { key, site } of [
+    ...renumbered.values(),
+    ...registrationServiceSites
+  ]) {
     if (key.orsId !== null && !holders.has(key.orsId)) {
       holders.set(key.orsId, site)
     }
@@ -347,9 +355,8 @@ const renumberedPairsIn = (
 }
 
 /**
- * Pairs the sites of one registration on their details, first where the
- * numbers agree and then where they differ. A registration service site with
- * no number never pairs.
+ * Pairs the sites of one registration on their details. Where several sites
+ * share the same details, sites that share a number pair first.
  *
  * @param {KeyedSite<OverseasSiteRow>[]} reExSites
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
@@ -357,9 +364,7 @@ const renumberedPairsIn = (
 const pairSitesIn = (reExSites, registrationServiceSites) => {
   /** @type {Map<KeyedSite<OverseasSiteRow>, KeyedSite<RegistrationServiceSite>>} */
   const pairs = new Map()
-  const unpaired = new Set(
-    registrationServiceSites.filter(({ key }) => key.orsId !== null)
-  )
+  const unpaired = new Set(registrationServiceSites)
   /** @param {boolean} keepsNumber */
   const pairWhere = (keepsNumber) => {
     for (const r of reExSites.filter((site) => !pairs.has(site))) {
@@ -367,7 +372,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
         ({ key }) =>
           r.key.detailsKey !== null &&
           key.detailsKey === r.key.detailsKey &&
-          (key.orsId === r.key.orsId) === keepsNumber
+          sharesNumber(key, r.key) === keepsNumber
       )
       if (partner) {
         pairs.set(r, partner)
@@ -383,10 +388,9 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
 /**
  * Matches re-ex's overseas sites to the registration service's within each
  * registration, where the registration service's numbers are unique. Sites
- * pair only when their details are the same, keeping the number where they
- * can, and a registration service site with no number never pairs. Every site
- * left unpaired lists the sites on the other side a person should compare it
- * with.
+ * pair only when their details are the same, whatever their numbers. Every
+ * site left unpaired lists the sites on the other side a person should compare
+ * it with.
  *
  * @param {OverseasSiteRow[]} reExRows
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
@@ -417,7 +421,7 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     const unpairedReExSites = () => reExSites.filter((site) => !pairs.has(site))
 
     const renumbered = new Map(
-      [...pairs].filter(([r, s]) => r.key.orsId !== s.key.orsId)
+      [...pairs].filter(([r, s]) => !sharesNumber(r.key, s.key))
     )
     const numberMoves = numberMovesIn(renumbered)
     const renumberedPair = renumberedPairsIn(
