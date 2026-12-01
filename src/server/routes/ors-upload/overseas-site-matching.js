@@ -31,7 +31,7 @@
  */
 
 /**
- * @typedef {'sameDetails' | 'sameName' | 'sameAddressLine1'} NearMatchReason
+ * @typedef {'noConflictingDetails' | 'sameName' | 'sameAddressLine1'} NearMatchReason
  */
 
 /**
@@ -45,7 +45,13 @@
  */
 
 /**
- * @typedef {{ reEx: OverseasSiteRow, registrationService: RegistrationServiceSite }} SitePair
+ * Two sites paired as the same site. A blank field can let a site be the same
+ * as several on the other side, and then a person should check the pair.
+ * @typedef {{
+ *   reEx: OverseasSiteRow,
+ *   registrationService: RegistrationServiceSite,
+ *   severalCandidates: boolean
+ * }} SitePair
  */
 
 /**
@@ -109,7 +115,7 @@
  *   countryKey: string,
  *   nameKey: string,
  *   line1Key: string,
- *   addressKeys: string[],
+ *   keysComparedWhenBothHeld: string[],
  *   detailsKey: string | null
  * }} Comparable
  */
@@ -124,13 +130,18 @@
 const normalise = (value) =>
   (value ?? '').toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, '')
 
-/** The address fields that tell two sites apart only when both hold them. */
-const addressFields = /** @type {const} */ ([
+/**
+ * The fields that tell two sites apart only when both hold them. The
+ * registration service holds no postcode or region today, so for now only the
+ * others can tell sites apart.
+ */
+const fieldsComparedWhenBothHeld = /** @type {const} */ ([
   'addressLine1',
   'addressLine2',
   'cityOrTown',
   'stateProvinceOrRegion',
-  'postcode'
+  'postcode',
+  'packagingWasteCategory'
 ])
 
 /**
@@ -152,7 +163,9 @@ const comparable = (site) => {
     countryKey,
     nameKey,
     line1Key,
-    addressKeys: addressFields.map((field) => normalise(site[field])),
+    keysComparedWhenBothHeld: fieldsComparedWhenBothHeld.map((field) =>
+      normalise(site[field])
+    ),
     detailsKey:
       nameKey || line1Key ? [countryKey, nameKey, line1Key].join('|') : null
   }
@@ -161,7 +174,7 @@ const comparable = (site) => {
 /**
  * Whether a re-ex site and a registration service site are the same site. They
  * must both hold the name and the country, and agree on them. The registration
- * service often leaves address fields blank, so an address field tells them
+ * service often leaves address fields blank, so any other field tells them
  * apart only when both hold it.
  *
  * @param {Comparable} a
@@ -172,14 +185,14 @@ const isSameSite = (a, b) =>
   a.countryKey !== '' &&
   a.nameKey === b.nameKey &&
   a.countryKey === b.countryKey &&
-  a.addressKeys.every(
-    (key, field) =>
-      key === '' || b.addressKeys[field] === '' || key === b.addressKeys[field]
-  )
+  a.keysComparedWhenBothHeld.every((key, field) => {
+    const other = b.keysComparedWhenBothHeld[field]
+    return key === '' || other === '' || key === other
+  })
 
 /** @type {[NearMatchReason, (a: Comparable, b: Comparable) => boolean][]} */
 const nearMatchTests = [
-  ['sameDetails', isSameSite],
+  ['noConflictingDetails', isSameSite],
   ['sameName', (a, b) => a.nameKey !== '' && a.nameKey === b.nameKey],
   ['sameAddressLine1', (a, b) => a.line1Key !== '' && a.line1Key === b.line1Key]
 ]
@@ -500,12 +513,14 @@ const numberMovesIn = (renumbered, holders) => {
  * @callback RenumberedPairBuilder
  * @param {KeyedSite<OverseasSiteRow>} reExSite
  * @param {KeyedSite<RegistrationServiceSite>} partner
+ * @param {SitePair} pair - the two sites as a pair
  * @returns {RenumberedPair}
  */
 
 /**
- * Builds each renumbered pair in a registration, with how it takes re-ex's
- * number back, found by following the sites that hold each number in turn.
+ * Builds each renumbered pair in a registration from its sites as a pair,
+ * adding how it takes re-ex's number back, found by following the sites that
+ * hold each number in turn.
  *
  * @param {Map<string | null, RegistrationServiceSite>} holders - from holdersIn
  * @param {Map<string | null, string>} numberMoves - from numberMovesIn
@@ -563,11 +578,34 @@ const renumberedPairsIn = (holders, numberMoves) => {
       : { renumbering: 'blocked', ...end }
   }
 
-  return (reExSite, partner) => ({
-    reEx: reExSite.site,
-    registrationService: partner.site,
+  return (reExSite, partner, pair) => ({
+    ...pair,
     ...numberReturnOf(reExSite, partner)
   })
+}
+
+/**
+ * Whether either site of a pair is the same site as more than one site on the
+ * other side of its registration.
+ *
+ * @param {KeyedSite<OverseasSiteRow>[]} reExSites
+ * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
+ */
+const severalCandidatesIn = (reExSites, registrationServiceSites) => {
+  /**
+   * @param {Comparable} site
+   * @param {KeyedSite<unknown>[]} others
+   */
+  const candidatesOf = (site, others) =>
+    others.filter((other) => isSameSite(site, other.key)).length
+
+  /**
+   * @param {KeyedSite<OverseasSiteRow>} reExSite
+   * @param {KeyedSite<RegistrationServiceSite>} partner
+   */
+  return (reExSite, partner) =>
+    candidatesOf(reExSite.key, registrationServiceSites) > 1 ||
+    candidatesOf(partner.key, reExSites) > 1
 }
 
 /**
@@ -665,11 +703,21 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     const holders = holdersIn(renumbered, registrationServiceSites)
     const numberMoves = numberMovesIn(renumbered, holders)
     const renumberedPair = renumberedPairsIn(holders, numberMoves)
+    const hasSeveralCandidates = severalCandidatesIn(
+      reExSites,
+      registrationServiceSites
+    )
     for (const [r, s] of pairs) {
+      /** @type {SitePair} */
+      const pair = {
+        reEx: r.site,
+        registrationService: s.site,
+        severalCandidates: hasSeveralCandidates(r, s)
+      }
       if (renumbered.has(r)) {
-        matches.differentNumber.push(renumberedPair(r, s))
+        matches.differentNumber.push(renumberedPair(r, s, pair))
       } else {
-        matches.sameNumber.push({ reEx: r.site, registrationService: s.site })
+        matches.sameNumber.push(pair)
       }
     }
 

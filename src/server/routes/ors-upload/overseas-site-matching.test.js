@@ -76,7 +76,8 @@ const volgaFibres = {
  */
 const numberReturns = (matches) =>
   matches.differentNumber.map(
-    ({ reEx, registrationService, ...numberReturn }) => numberReturn
+    ({ reEx, registrationService, severalCandidates, ...numberReturn }) =>
+      numberReturn
   )
 
 describe('matchOverseasSites', () => {
@@ -113,7 +114,8 @@ describe('matchOverseasSites', () => {
                 selected: true
               }
             ]
-          }
+          },
+          severalCandidates: false
         }
       ],
       differentNumber: [],
@@ -175,7 +177,8 @@ describe('matchOverseasSites', () => {
     ['addressLine2', 'Unit 4', 'Unit 5'],
     ['cityOrTown', 'Kolkata', 'Howrah'],
     ['stateProvinceOrRegion', 'Bengal', 'Odisha'],
-    ['postcode', '700001', '700002']
+    ['postcode', '700001', '700002'],
+    ['packagingWasteCategory', 'steel', 'aluminium']
   ])(
     'Should never pair sites whose %s differs when both hold it',
     (field, reExValue, registrationServiceValue) => {
@@ -227,14 +230,17 @@ describe('matchOverseasSites', () => {
     expect(matches.sameNumber).toEqual([
       {
         reEx: expect.objectContaining({ orsId: '002' }),
-        registrationService: expect.objectContaining({ orsId: '002' })
+        registrationService: expect.objectContaining({ orsId: '002' }),
+        severalCandidates: true
       }
     ])
     expect(matches.differentNumber).toEqual([])
     expect(matches.registrationServiceOnly).toEqual([
       {
         site: expect.objectContaining({ orsId: '001' }),
-        nearMatches: [expect.objectContaining({ reason: 'sameDetails' })],
+        nearMatches: [
+          expect.objectContaining({ reason: 'noConflictingDetails' })
+        ],
         numberNeededBy: []
       }
     ])
@@ -258,6 +264,7 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '005' }),
         registrationService: expect.objectContaining({ orsId: '001' }),
+        severalCandidates: true,
         renumbering: 'free'
       }
     ])
@@ -309,8 +316,90 @@ describe('matchOverseasSites', () => {
     expect(matches.reExOnly).toEqual([
       {
         site: expect.objectContaining({ orsId: '002' }),
-        nearMatches: [expect.objectContaining({ reason: 'sameDetails' })]
+        nearMatches: [
+          expect.objectContaining({ reason: 'noConflictingDetails' })
+        ]
       }
+    ])
+  })
+
+  test('Should keep the pair that shares the number even when another site matches its partner on more fields', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001', addressLine1: null }),
+        reExSite({ orsId: '002' })
+      ],
+      [
+        registrationServiceSite({ siteId: 1, orsId: '001' }),
+        registrationServiceSite({
+          siteId: 2,
+          orsId: '003',
+          addressLine1: '4 Port Lane'
+        })
+      ]
+    )
+
+    expect(
+      matches.sameNumber.map(({ reEx, registrationService }) => [
+        reEx.orsId,
+        registrationService.orsId
+      ])
+    ).toEqual([['001', '001']])
+    expect(matches.reExOnly.map(({ site }) => site.orsId)).toEqual(['002'])
+    expect(
+      matches.registrationServiceOnly.map(({ site }) => site.orsId)
+    ).toEqual(['003'])
+  })
+
+  test('Should mark a pair whose sites each had one possible partner as having one candidate', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' }), reExSite({ orsId: '002', ...gangesMetals })],
+      [
+        registrationServiceSite({ orsId: '001' }),
+        registrationServiceSite({ orsId: '002', ...gangesMetals })
+      ]
+    )
+
+    expect(
+      matches.sameNumber.map(({ severalCandidates }) => severalCandidates)
+    ).toEqual([false, false])
+  })
+
+  test('Should mark a pair as having several candidates when its registration service site could pair with another re-ex site', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001', cityOrTown: 'Kolkata' }),
+        reExSite({ orsId: '002', cityOrTown: 'Howrah' })
+      ],
+      [
+        registrationServiceSite({
+          orsId: '001',
+          addressLine1: null,
+          cityOrTown: null
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({ severalCandidates: true })
+    ])
+  })
+
+  test('Should mark a pair as having several candidates when its re-ex site could pair with another registration service site', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '005', addressLine1: null })],
+      [
+        registrationServiceSite({ siteId: 1, orsId: '001' }),
+        registrationServiceSite({
+          siteId: 2,
+          orsId: '002',
+          addressLine1: '4 Port Lane'
+        })
+      ]
+    )
+
+    expect(matches.differentNumber).toEqual([
+      expect.objectContaining({ severalCandidates: true })
     ])
   })
 
@@ -337,6 +426,7 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: '004' }),
+        severalCandidates: false,
         renumbering: 'free'
       }
     ])
@@ -357,6 +447,7 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: '004' }),
+        severalCandidates: false,
         renumbering: 'clash',
         holder: expect.objectContaining({
           orsId: '001',
@@ -578,7 +669,8 @@ describe('matchOverseasSites', () => {
     expect(matches.sameNumber).toEqual([
       {
         reEx: expect.objectContaining({ orsId: '002' }),
-        registrationService: expect.objectContaining({ orsId: '002' })
+        registrationService: expect.objectContaining({ orsId: '002' }),
+        severalCandidates: true
       }
     ])
     expect(matches.differentNumber).toEqual([])
@@ -587,7 +679,7 @@ describe('matchOverseasSites', () => {
         site: expect.objectContaining({ orsId: '001' }),
         nearMatches: [
           {
-            reason: 'sameDetails',
+            reason: 'noConflictingDetails',
             orsId: '002',
             overseasReprocessorName: 'Bengal Steelworks',
             addressLine1: '12 Mill Road'
@@ -1078,6 +1170,7 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: null }),
+        severalCandidates: false,
         renumbering: 'free'
       }
     ])
@@ -1112,7 +1205,8 @@ describe('matchOverseasSites', () => {
             expect.objectContaining({ siteId: 1 }),
             expect.objectContaining({ siteId: 2 })
           ]
-        })
+        }),
+        severalCandidates: false
       }
     ])
     expect(matches.differentNumber).toEqual([])
