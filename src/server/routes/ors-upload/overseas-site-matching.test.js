@@ -618,6 +618,28 @@ describe('matchOverseasSites', () => {
     ])
   })
 
+  test("Should take a site's latest application from its own registration's order, whatever another registration lists first", () => {
+    const otherRegistration = { registrationNumber: 'R26ER5000490002ST' }
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '005' })],
+      [
+        registrationServiceSite({
+          ...otherRegistration,
+          applicationReference: null
+        }),
+        registrationServiceSite({ orsId: '001' }),
+        registrationServiceSite({ applicationReference: null, orsId: '005' })
+      ]
+    )
+
+    expect(
+      matches.sameNumber.map(({ registrationService }) => [
+        registrationService.orsId,
+        registrationService.applications.map(({ orsId }) => orsId)
+      ])
+    ).toEqual([['005', ['001', '005']]])
+  })
+
   test('Should collapse a site renumbered between applications into one, with the number on its latest application', () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '002' })],
@@ -735,6 +757,34 @@ describe('matchOverseasSites', () => {
         holderMovesTo: '002'
       },
       { renumbering: 'free' }
+    ])
+  })
+
+  test('Should mark a chain as blocked, not a swap, when it reaches a number the first site held only before another site took it', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001' }),
+        reExSite({ orsId: '003', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ year: 2027, orsId: '003' }),
+        registrationServiceSite({ year: 2028, orsId: '005' }),
+        registrationServiceSite({
+          year: 2028,
+          orsId: '001',
+          ...indusRecycling
+        }),
+        registrationServiceSite({ year: 2028, orsId: '003', ...gangesMetals })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      {
+        renumbering: 'blocked',
+        keptBy: expect.objectContaining(gangesMetals),
+        keptNumber: '003'
+      },
+      { renumbering: 'clash', holder: expect.objectContaining(gangesMetals) }
     ])
   })
 

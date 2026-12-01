@@ -16,9 +16,15 @@
  */
 
 /**
+ * What a registration service row says of the site itself, apart from the
+ * application it is on.
+ * @typedef {Omit<RegistrationServiceSiteRow, keyof SiteApplication>} SiteDetails
+ */
+
+/**
  * One site the registration service holds under a registration, with every
  * application it appears on. Its ORS ID is the one on its latest application.
- * @typedef {Omit<RegistrationServiceSiteRow, keyof SiteApplication> & {
+ * @typedef {SiteDetails & {
  *   orsId: string | null,
  *   applications: SiteApplication[]
  * }} RegistrationServiceSite
@@ -236,20 +242,25 @@ const applicationOf = ({ year, applicationReference }) =>
   `${year}|${applicationReference ?? ''}`
 
 /**
- * The rows of each application, the applications in the order the
- * registration service first lists them.
+ * A registration service row with its place in the list.
+ * @typedef {{ row: RegistrationServiceSiteRow, rowIndex: number }} ListedRow
+ */
+
+/**
+ * The rows of each application in each registration, the applications in the
+ * order the registration service first lists them.
  *
  * @param {RegistrationServiceSiteRow[]} rows
+ * @returns {ListedRow[][]}
  */
 const rowsByApplication = (rows) => {
-  /** @type {Map<string, { row: RegistrationServiceSiteRow, rowIndex: number }[]>} */
+  /** @type {Map<string, ListedRow[]>} */
   const applications = new Map()
   for (const [rowIndex, row] of rows.entries()) {
-    const application = applicationOf(row)
-    applications.set(application, [
-      ...(applications.get(application) ?? []),
-      { row, rowIndex }
-    ])
+    const application = `${registrationOf(row)}#${applicationOf(row)}`
+    const listedRows = applications.get(application) ?? []
+    listedRows.push({ row, rowIndex })
+    applications.set(application, listedRows)
   }
   return [...applications.values()]
 }
@@ -286,6 +297,7 @@ const siteOfCopy = (sites, copy) => {
  * Splits a row into the site and its copy on the row's application.
  *
  * @param {RegistrationServiceSiteRow} row
+ * @returns {{ site: SiteDetails, copy: SiteApplication }}
  */
 const copyOf = (row) => {
   const {
@@ -474,7 +486,7 @@ const numberMovesIn = (renumbered, holders) => {
 const renumberedPairsIn = (holders, numberMoves) => {
   /**
    * Follows the sites holding each number from `number` until the numbers run
-   * free, come back to one of the `start` numbers, or reach a site that keeps
+   * free, come back to a number the `start` site holds, or reach a site that keeps
    * its number. A loop that misses `start` needs re-ex to give two sites one
    * number, and ends the chain.
    *
@@ -514,7 +526,10 @@ const renumberedPairsIn = (holders, numberMoves) => {
     if (holderMovesTo === undefined) {
       return { renumbering: 'clash', holder }
     }
-    const end = endOfChain(partner.numbers, holderMovesTo)
+    const end = endOfChain(
+      partner.numbers.filter((number) => holders.get(number) === partner.site),
+      holderMovesTo
+    )
     return typeof end === 'string'
       ? { renumbering: end, holder, holderMovesTo }
       : { renumbering: 'blocked', ...end }
