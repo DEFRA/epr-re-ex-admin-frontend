@@ -96,6 +96,7 @@ describe('matchOverseasSites', () => {
             registrationNumber: 'R26ER5000490001ST',
             packagingWasteCategory: 'steel',
             orsId: '001',
+            severalNumbers: false,
             overseasReprocessorName: 'Bengal Steelworks',
             formattedAddress: '12 Mill Road, Kolkata, India',
             destinationCountry: 'India',
@@ -785,8 +786,9 @@ describe('matchOverseasSites', () => {
       [reExSite({ orsId: '001' }), reExSite({ orsId: '002', ...gangesMetals })],
       [
         registrationServiceSite({
-          orsId: '001',
-          applicationStatus: 'Rejected'
+          orsId: '002',
+          applicationStatus: 'Withdrawn',
+          ...gangesMetals
         }),
         registrationServiceSite({
           orsId: '004',
@@ -795,9 +797,10 @@ describe('matchOverseasSites', () => {
           selected: false
         }),
         registrationServiceSite({
-          orsId: '002',
-          applicationStatus: 'Withdrawn',
-          ...gangesMetals
+          orsId: '001',
+          year: 2028,
+          applicationReference: 'APP-3',
+          applicationStatus: 'Rejected'
         })
       ]
     )
@@ -863,6 +866,7 @@ describe('matchOverseasSites', () => {
         }),
         registrationServiceSite({
           orsId: '003',
+          year: 2028,
           applicationReference: 'APP-2',
           ...indusRecycling
         })
@@ -877,17 +881,238 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test("Should take a site's latest application from its own registration's order, whatever another registration lists first", () => {
+  test('Should count only the application listed last in a year when a registration has two live applications that year and neither was approved', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({
+          orsId: '001',
+          applicationStatus: 'Submitted',
+          accreditationNumber: null
+        }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          ...gangesMetals
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.differentNumber).toEqual([])
+    expect(matches.reExOnly.map(({ site }) => site.orsId)).toEqual(['001'])
+    expect(matches.registrationServiceOnly).toEqual([
+      expect.objectContaining({
+        site: expect.objectContaining({
+          orsId: '002',
+          applications: [
+            expect.objectContaining({ applicationReference: 'APP-2' })
+          ]
+        })
+      })
+    ])
+  })
+
+  test('Should count the live application when a withdrawn application is listed after it in the same year', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ orsId: '001' }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Withdrawn',
+          ...gangesMetals
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        registrationService: expect.objectContaining({
+          orsId: '001',
+          applications: [
+            expect.objectContaining({ applicationReference: 'APP-1' })
+          ]
+        })
+      })
+    ])
+    expect(matches.reExOnly).toEqual([])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should count both the approved application and a newer live one in the same year, since a summary log can use either', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ orsId: '001' }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          accreditationNumber: null,
+          ...gangesMetals
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        registrationService: expect.objectContaining({ orsId: '001' })
+      })
+    ])
+    expect(matches.reExOnly).toEqual([])
+    expect(matches.registrationServiceOnly).toEqual([
+      expect.objectContaining({
+        site: expect.objectContaining({ orsId: '002' })
+      })
+    ])
+  })
+
+  test('Should show the number on the live application, and mark that the site holds several numbers, when the approved application in the same year numbers it differently', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '005' })],
+      [
+        registrationServiceSite({ orsId: '001' }),
+        registrationServiceSite({
+          orsId: '005',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          accreditationNumber: null
+        })
+      ]
+    )
+
+    expect(
+      matches.sameNumber.map(({ registrationService }) => [
+        registrationService.orsId,
+        registrationService.applications.map(({ orsId }) => orsId),
+        registrationService.severalNumbers
+      ])
+    ).toEqual([['005', ['001', '005'], true]])
+  })
+
+  test('Should not mark a site as holding several numbers when its applications in its latest year agree, whatever earlier years held', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '005' })],
+      [
+        registrationServiceSite({ year: 2026, orsId: '001' }),
+        registrationServiceSite({ orsId: '005' }),
+        registrationServiceSite({
+          orsId: '005',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          accreditationNumber: null
+        })
+      ]
+    )
+
+    expect(
+      matches.sameNumber.map(({ registrationService }) => [
+        registrationService.applications.map(({ year, orsId }) => [
+          year,
+          orsId
+        ]),
+        registrationService.severalNumbers
+      ])
+    ).toEqual([
+      [
+        [
+          [2026, '001'],
+          [2027, '005'],
+          [2027, '005']
+        ],
+        false
+      ]
+    ])
+  })
+
+  test('Should count the approved application when a newer one in the same year was refused', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ orsId: '001' }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Rejected',
+          accreditationNumber: null,
+          ...gangesMetals
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        registrationService: expect.objectContaining({
+          orsId: '001',
+          applications: [
+            expect.objectContaining({ applicationReference: 'APP-1' })
+          ]
+        })
+      })
+    ])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should count an approved application that is no longer live only when it has an accreditation number', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ orsId: '001', accreditationNumber: ' ' }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          accreditationNumber: null,
+          ...gangesMetals
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.reExOnly.map(({ site }) => site.orsId)).toEqual(['001'])
+    expect(
+      matches.registrationServiceOnly.map(({ site }) => site.orsId)
+    ).toEqual(['002'])
+  })
+
+  test('Should count only the approved application listed last when a year has two, besides the live one', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ orsId: '001' }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationReference: 'APP-2',
+          ...gangesMetals
+        }),
+        registrationServiceSite({
+          orsId: '003',
+          applicationReference: 'APP-3',
+          applicationStatus: 'Started',
+          accreditationNumber: null,
+          ...indusRecycling
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.reExOnly.map(({ site }) => site.orsId)).toEqual(['001'])
+    expect(
+      matches.registrationServiceOnly.map(({ site }) => site.orsId)
+    ).toEqual(['002', '003'])
+  })
+
+  test("Should take a registration's live application from its own order, whatever another registration lists last", () => {
     const otherRegistration = { registrationNumber: 'R26ER5000490002ST' }
     const matches = matchOverseasSites(
       [reExSite({ orsId: '005' })],
       [
-        registrationServiceSite({
-          ...otherRegistration,
-          applicationReference: null
-        }),
         registrationServiceSite({ orsId: '001' }),
-        registrationServiceSite({ applicationReference: null, orsId: '005' })
+        registrationServiceSite({ applicationReference: null, orsId: '005' }),
+        registrationServiceSite({ ...otherRegistration })
       ]
     )
 
@@ -896,7 +1121,7 @@ describe('matchOverseasSites', () => {
         registrationService.orsId,
         registrationService.applications.map(({ orsId }) => orsId)
       ])
-    ).toEqual([['005', ['001', '005']]])
+    ).toEqual([['005', ['005']]])
   })
 
   test('Should collapse a site renumbered between applications into one, with the number on its latest application', () => {
