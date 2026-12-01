@@ -147,6 +147,122 @@ describe('matchOverseasSites', () => {
     expect(matches.sameNumber).toHaveLength(1)
   })
 
+  test('Should pair sites when the registration service leaves an address field blank', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ addressLine2: 'Unit 4', stateProvinceOrRegion: 'Bengal' })],
+      [registrationServiceSite({ addressLine1: null, addressLine2: '' })]
+    )
+
+    expect(matches.sameNumber).toHaveLength(1)
+  })
+
+  test('Should pair sites when re-ex leaves an address field blank', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ addressLine1: null, cityOrTown: '' })],
+      [
+        registrationServiceSite({
+          addressLine2: 'Unit 4',
+          stateProvinceOrRegion: 'Bengal'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toHaveLength(1)
+  })
+
+  test.each([
+    ['addressLine1', '12 Mill Road', '14 Mill Road'],
+    ['addressLine2', 'Unit 4', 'Unit 5'],
+    ['cityOrTown', 'Kolkata', 'Howrah'],
+    ['stateProvinceOrRegion', 'Bengal', 'Odisha'],
+    ['postcode', '700001', '700002']
+  ])(
+    'Should never pair sites whose %s differs when both hold it',
+    (field, reExValue, registrationServiceValue) => {
+      const matches = matchOverseasSites(
+        [reExSite({ [field]: reExValue })],
+        [registrationServiceSite({ [field]: registrationServiceValue })]
+      )
+
+      expect(matches.sameNumber).toEqual([])
+      expect(matches.differentNumber).toEqual([])
+      expect(matches.reExOnly).toEqual([
+        {
+          site: expect.objectContaining({ [field]: reExValue }),
+          nearMatches: [expect.objectContaining({ reason: 'sameName' })]
+        }
+      ])
+    }
+  )
+
+  test.each([
+    ['name', { overseasReprocessorName: null }],
+    ['country', { destinationCountry: null }]
+  ])(
+    'Should never pair sites when the %s is blank on one side, whatever the address',
+    (_, blank) => {
+      const matches = matchOverseasSites(
+        [reExSite()],
+        [registrationServiceSite(blank)]
+      )
+
+      expect(matches.sameNumber).toEqual([])
+      expect(matches.differentNumber).toEqual([])
+    }
+  )
+
+  test('Should pair with the candidate that shares the number when a blank field leaves two candidates', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '002' })],
+      [
+        registrationServiceSite({
+          siteId: 1,
+          orsId: '001',
+          addressLine1: null
+        }),
+        registrationServiceSite({ siteId: 2, orsId: '002' })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      {
+        reEx: expect.objectContaining({ orsId: '002' }),
+        registrationService: expect.objectContaining({ orsId: '002' })
+      }
+    ])
+    expect(matches.differentNumber).toEqual([])
+    expect(matches.registrationServiceOnly).toEqual([
+      {
+        site: expect.objectContaining({ orsId: '001' }),
+        nearMatches: [expect.objectContaining({ reason: 'sameDetails' })],
+        numberNeededBy: []
+      }
+    ])
+  })
+
+  test('Should pair as needing a different number when a blank field leaves two candidates and neither shares the number', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '005' })],
+      [
+        registrationServiceSite({
+          siteId: 1,
+          orsId: '001',
+          addressLine1: null
+        }),
+        registrationServiceSite({ siteId: 2, orsId: '002' })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.differentNumber).toEqual([
+      {
+        reEx: expect.objectContaining({ orsId: '005' }),
+        registrationService: expect.objectContaining({ orsId: '001' }),
+        renumbering: 'free'
+      }
+    ])
+  })
+
   test('Should never pair or flag sites on details that have neither a name nor an address line 1', () => {
     const noDetails = { overseasReprocessorName: null, addressLine1: null }
     const matches = matchOverseasSites(

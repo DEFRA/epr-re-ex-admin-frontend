@@ -106,8 +106,10 @@
  *   orsId: string | null,
  *   overseasReprocessorName: OverseasSiteRow['overseasReprocessorName'],
  *   addressLine1: OverseasSiteRow['addressLine1'],
+ *   countryKey: string,
  *   nameKey: string,
  *   line1Key: string,
+ *   addressKeys: string[],
  *   detailsKey: string | null
  * }} Comparable
  */
@@ -122,36 +124,62 @@
 const normalise = (value) =>
   (value ?? '').toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, '')
 
+/** The address fields that tell two sites apart only when both hold them. */
+const addressFields = /** @type {const} */ ([
+  'addressLine1',
+  'addressLine2',
+  'cityOrTown',
+  'stateProvinceOrRegion',
+  'postcode'
+])
+
 /**
- * The details two sites must share to be the same site. The registration
- * service holds no postcode, so the postcode is not one of them. A site with
- * neither a name nor an address line 1 has no details to share.
+ * What a site is compared on. Its details key is what the copies of one
+ * registration service site share across applications. A site with neither a
+ * name nor an address line 1 has no details to share.
  *
  * @param {OverseasSiteRow} site
  * @returns {Comparable}
  */
 const comparable = (site) => {
+  const countryKey = normalise(site.destinationCountry)
   const nameKey = normalise(site.overseasReprocessorName)
   const line1Key = normalise(site.addressLine1)
   return {
     orsId: site.orsId ?? null,
     overseasReprocessorName: site.overseasReprocessorName,
     addressLine1: site.addressLine1,
+    countryKey,
     nameKey,
     line1Key,
+    addressKeys: addressFields.map((field) => normalise(site[field])),
     detailsKey:
-      nameKey || line1Key
-        ? [normalise(site.destinationCountry), nameKey, line1Key].join('|')
-        : null
+      nameKey || line1Key ? [countryKey, nameKey, line1Key].join('|') : null
   }
 }
 
+/**
+ * Whether a re-ex site and a registration service site are the same site. They
+ * must both hold the name and the country, and agree on them. The registration
+ * service often leaves address fields blank, so an address field tells them
+ * apart only when both hold it.
+ *
+ * @param {Comparable} a
+ * @param {Comparable} b
+ */
+const isSameSite = (a, b) =>
+  a.nameKey !== '' &&
+  a.countryKey !== '' &&
+  a.nameKey === b.nameKey &&
+  a.countryKey === b.countryKey &&
+  a.addressKeys.every(
+    (key, field) =>
+      key === '' || b.addressKeys[field] === '' || key === b.addressKeys[field]
+  )
+
 /** @type {[NearMatchReason, (a: Comparable, b: Comparable) => boolean][]} */
 const nearMatchTests = [
-  [
-    'sameDetails',
-    (a, b) => a.detailsKey !== null && a.detailsKey === b.detailsKey
-  ],
+  ['sameDetails', isSameSite],
   ['sameName', (a, b) => a.nameKey !== '' && a.nameKey === b.nameKey],
   ['sameAddressLine1', (a, b) => a.line1Key !== '' && a.line1Key === b.line1Key]
 ]
@@ -543,8 +571,8 @@ const renumberedPairsIn = (holders, numberMoves) => {
 }
 
 /**
- * Pairs the sites of one registration on their details. Where several sites
- * share the same details, sites that share a number pair first.
+ * Pairs the sites of one registration that are the same site. Where several
+ * sites could pair, sites that share a number pair first.
  *
  * @param {KeyedSite<OverseasSiteRow>[]} reExSites
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
@@ -557,10 +585,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
   const pairWhere = (keepsNumber) => {
     for (const r of reExSites.filter((site) => !pairs.has(site))) {
       const partner = [...unpaired].find(
-        (s) =>
-          r.key.detailsKey !== null &&
-          s.key.detailsKey === r.key.detailsKey &&
-          sharesNumber(r, s) === keepsNumber
+        (s) => isSameSite(r.key, s.key) && sharesNumber(r, s) === keepsNumber
       )
       if (partner) {
         pairs.set(r, partner)
@@ -576,7 +601,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
 /**
  * Matches re-ex's overseas sites to the registration service's within each
  * registration, where the registration service's numbers are unique. Sites
- * pair only when their details are the same, whatever their numbers. Every
+ * pair only when they are the same site, whatever their numbers. Every
  * site left unpaired lists the sites on the other side a person should compare
  * it with. Only applications a summary log can use count, and a registration
  * with none of them is left out, since its sites will get the right number
