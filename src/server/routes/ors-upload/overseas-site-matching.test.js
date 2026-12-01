@@ -1587,7 +1587,7 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test("Should never pair sites on the number alone, since both services number each registration's sites from 001", () => {
+  test("Should never pair sites on the number alone, since both services number each registration's sites from 001, but flag the clash on it", () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '003' })],
       [registrationServiceSite({ orsId: '003', ...indusRecycling })]
@@ -1595,14 +1595,6 @@ describe('matchOverseasSites', () => {
 
     expect(matches.sameNumber).toEqual([])
     expect(matches.differentNumber).toEqual([])
-  })
-
-  test('Should flag a clash when a re-ex-only site has a number that a registration service site keeps', () => {
-    const matches = matchOverseasSites(
-      [reExSite({ orsId: '003' })],
-      [registrationServiceSite({ orsId: '003', ...indusRecycling })]
-    )
-
     expect(matches.reExOnly).toEqual([
       {
         site: expect.objectContaining({ orsId: '003' }),
