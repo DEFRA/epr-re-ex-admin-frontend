@@ -20,7 +20,7 @@ import { matchOverseasSites } from './overseas-site-matching.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication } from './overseas-site-matching.js'
+ * @import { NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
  */
 
 const logger = createLogger()
@@ -49,7 +49,7 @@ const fetchRegistrationServiceSites = (request) =>
 
 /** @type {Record<NearMatchReason, string>} */
 const nearMatchReasons = {
-  sameDetails: 'same details',
+  noConflictingDetails: 'no conflicting details',
   sameName: 'same name',
   sameAddressLine1: 'same address line 1'
 }
@@ -96,6 +96,12 @@ const siteHead = [
 
 const applicationsHead = { text: 'Applications' }
 
+const candidatesHead = { text: 'Check' }
+
+/** @param {SitePair} pair */
+const candidatesText = ({ severalCandidates }) =>
+  severalCandidates ? 'Check: several candidates' : '-'
+
 /** @param {SiteApplication} application */
 const applicationText = ({ year, applicationStatus, orsId, selected }) =>
   `${year} ${applicationStatus}, ORS ID ${orsIdText(orsId)}${selected ? '' : ' (deselected)'}`
@@ -113,13 +119,15 @@ const sameNumberGroup = (pairs) => ({
     ...registrationHead,
     { text: 'ORS ID' },
     ...siteHead,
-    applicationsHead
+    applicationsHead,
+    candidatesHead
   ],
-  rows: pairs.map(({ reEx, registrationService }) => [
-    ...registrationCells(reEx),
-    ...cells([reEx.orsId]),
-    ...siteCells(reEx),
-    { text: applicationsText(registrationService) }
+  rows: pairs.map((pair) => [
+    ...registrationCells(pair.reEx),
+    ...cells([pair.reEx.orsId]),
+    ...siteCells(pair.reEx),
+    { text: applicationsText(pair.registrationService) },
+    { text: candidatesText(pair) }
   ])
 })
 
@@ -165,14 +173,16 @@ const differentNumberGroup = (pairs) => ({
     { text: 'Registration service ORS ID' },
     ...siteHead,
     applicationsHead,
-    { text: 'Re-ex ORS ID already held by' }
+    { text: 'Re-ex ORS ID already held by' },
+    candidatesHead
   ],
   rows: pairs.map((pair) => [
     ...registrationCells(pair.reEx),
     ...cells([pair.reEx.orsId, orsIdText(pair.registrationService.orsId)]),
     ...siteCells(pair.reEx),
     { text: applicationsText(pair.registrationService) },
-    { text: numberReturnText(pair) }
+    { text: numberReturnText(pair) },
+    { text: candidatesText(pair) }
   ])
 })
 

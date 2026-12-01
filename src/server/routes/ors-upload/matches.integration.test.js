@@ -204,7 +204,8 @@ describe('overseas sites matches integration', () => {
         'Bengal Steelworks',
         'India',
         '12 Mill Road',
-        '2027 Approved, ORS ID 001'
+        '2027 Approved, ORS ID 001',
+        '-'
       ]
     ])
     expect(tableRows($, 'different-number')).toEqual([
@@ -217,7 +218,8 @@ describe('overseas sites matches integration', () => {
         'India',
         '3 River Street',
         '2027 Approved, ORS ID 007',
-        'Clash: Volga Fibres, 5 Quay Road (keeps it)'
+        'Clash: Volga Fibres, 5 Quay Road (keeps it)',
+        '-'
       ],
       [
         '500049',
@@ -228,6 +230,7 @@ describe('overseas sites matches integration', () => {
         'India',
         '1 Calle Uno',
         '2027 Submitted, ORS ID None',
+        '-',
         '-'
       ],
       [
@@ -239,6 +242,7 @@ describe('overseas sites matches integration', () => {
         'India',
         '6 Bay Road',
         '2027 Approved, ORS ID 008',
+        '-',
         '-'
       ]
     ])
@@ -353,6 +357,33 @@ describe('overseas sites matches integration', () => {
     expect($('table')).toHaveLength(4)
   })
 
+  test('Should ask a person to check a pair whose site could have paired with another', async () => {
+    stubBackend({
+      reEx: [
+        reExSite('001', 'Bengal Steelworks', '12 Mill Road'),
+        reExSite('002', 'Bengal Steelworks', '14 Mill Road'),
+        reExSite('003', 'Ganges Metals', '3 River Street')
+      ],
+      registrationService: [
+        registrationServiceSite('001', 'Bengal Steelworks', ''),
+        registrationServiceSite('005', 'Bengal Steelworks', '14 Mill Road'),
+        registrationServiceSite('003', 'Ganges Metals', '3 River Street')
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(
+      tableRows($, 'same-number').map((row) => [row[2], row.at(-1)])
+    ).toEqual([
+      ['001', 'Check: several candidates'],
+      ['003', '-']
+    ])
+    expect(
+      tableRows($, 'different-number').map((row) => [row[2], row.at(-1)])
+    ).toEqual([['002', 'Check: several candidates']])
+  })
+
   test('Should say which renumbered sites must move in order, as a chain or a swap, and which are blocked', async () => {
     stubBackend({
       reEx: [
@@ -376,7 +407,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect(tableRows($, 'different-number').map((row) => row.at(-1))).toEqual([
+    expect(tableRows($, 'different-number').map((row) => row.at(-2))).toEqual([
       'Chain: Ganges Metals, 3 River Street (moves to 002)',
       '-',
       'Swap: Andes Paper, 1 Calle Uno (moves to 004)',
