@@ -99,7 +99,9 @@ const sitesInEveryGroup = {
     }),
     registrationServiceSite(null, 'Andes Paper', '1 Calle Uno', {
       applicationStatus: 'Submitted'
-    })
+    }),
+    registrationServiceSite('009', 'Kaveri Plastics', '10 Canal Road'),
+    registrationServiceSite(null, 'Yangtze Paper', '2 Hill Road')
   ]
 }
 
@@ -202,7 +204,7 @@ describe('overseas sites matches integration', () => {
         'Bengal Steelworks',
         'India',
         '12 Mill Road',
-        '2027 Approved'
+        '2027 Approved, ORS ID 001'
       ]
     ])
     expect(tableRows($, 'different-number')).toEqual([
@@ -214,8 +216,19 @@ describe('overseas sites matches integration', () => {
         'Ganges Metals',
         'India',
         '3 River Street',
-        '2027 Approved',
+        '2027 Approved, ORS ID 007',
         'Clash: Volga Fibres, 5 Quay Road (keeps it)'
+      ],
+      [
+        '500049',
+        'R26ER5000490001ST',
+        '004',
+        'None',
+        'Andes Paper',
+        'India',
+        '1 Calle Uno',
+        '2027 Submitted, ORS ID None',
+        '-'
       ],
       [
         '500049',
@@ -225,7 +238,7 @@ describe('overseas sites matches integration', () => {
         'Mekong Glass',
         'India',
         '6 Bay Road',
-        '2027 Approved',
+        '2027 Approved, ORS ID 008',
         '-'
       ]
     ])
@@ -237,16 +250,7 @@ describe('overseas sites matches integration', () => {
         'Indus Recycling',
         'India',
         '4 Port Lane',
-        'Check: ORS ID 003, Delta Steel, 9 Dock Road (same ORS ID)'
-      ],
-      [
-        '500049',
-        'R26ER5000490001ST',
-        '004',
-        'Andes Paper',
-        'India',
-        '1 Calle Uno',
-        'Check: ORS ID None, Andes Paper, 1 Calle Uno (same details)'
+        '-'
       ],
       [
         '500049',
@@ -255,7 +259,7 @@ describe('overseas sites matches integration', () => {
         'Kaveri Plastics',
         'India',
         '8 Canal Road',
-        '-'
+        'Check: ORS ID 009, Kaveri Plastics, 10 Canal Road (same name)'
       ]
     ])
     expect(tableRows($, 'registration-service-only')).toEqual([
@@ -266,9 +270,9 @@ describe('overseas sites matches integration', () => {
         'Volga Fibres',
         'India',
         '5 Quay Road',
-        '2027 Approved',
-        'Check: ORS ID 002, Ganges Metals, 3 River Street (same ORS ID)',
-        'Clash: Ganges Metals, 3 River Street'
+        '2027 Approved, ORS ID 002',
+        '-',
+        'Clash: Ganges Metals, 3 River Street (needs 002)'
       ],
       [
         '500049',
@@ -277,19 +281,30 @@ describe('overseas sites matches integration', () => {
         'Delta Steel',
         'India',
         '9 Dock Road',
-        '2027 Started (deselected)',
-        'Check: ORS ID 003, Indus Recycling, 4 Port Lane (same ORS ID)',
+        '2027 Started, ORS ID 003 (deselected)',
+        '-',
+        '-'
+      ],
+      [
+        '500049',
+        'R26ER5000490001ST',
+        '009',
+        'Kaveri Plastics',
+        'India',
+        '10 Canal Road',
+        '2027 Approved, ORS ID 009',
+        'Check: ORS ID 005, Kaveri Plastics, 8 Canal Road (same name)',
         '-'
       ],
       [
         '500049',
         'R26ER5000490001ST',
         'Check: None',
-        'Andes Paper',
+        'Yangtze Paper',
         'India',
-        '1 Calle Uno',
-        '2027 Submitted',
-        'Check: ORS ID 004, Andes Paper, 1 Calle Uno (same details)',
+        '2 Hill Road',
+        '2027 Approved, ORS ID None',
+        '-',
         '-'
       ]
     ])
@@ -318,19 +333,19 @@ describe('overseas sites matches integration', () => {
       },
       {
         open: false,
-        heading: 'Same site, different ORS ID (2)',
+        heading: 'Same site, different ORS ID (3)',
         summary: 'Show the sites matched with a different ORS ID',
         tables: 1
       },
       {
         open: false,
-        heading: 'In re-ex only (3)',
+        heading: 'In re-ex only (2)',
         summary: 'Show the re-ex sites with no match',
         tables: 1
       },
       {
         open: false,
-        heading: 'In the registration service only (3)',
+        heading: 'In the registration service only (4)',
         summary: 'Show the registration service sites with no match',
         tables: 1
       }

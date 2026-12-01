@@ -105,6 +105,7 @@ describe('matchOverseasSites', () => {
             applications: [
               {
                 year: 2027,
+                orsId: '001',
                 applicationReference: 'APP-1',
                 applicationStatus: 'Approved',
                 accreditationNumber: 'A27ER5000490001ST',
@@ -401,20 +402,22 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test('Should prefer the pairing that keeps the number when two sites share the details', () => {
+  test('Should prefer the pairing that keeps the number when two re-ex sites share the details', () => {
     const matches = matchOverseasSites(
-      [reExSite({ orsId: '002' })],
-      [
-        registrationServiceSite({ siteId: 1, orsId: '005' }),
-        registrationServiceSite({ siteId: 2, orsId: '002' })
-      ]
+      [reExSite({ orsId: '001' }), reExSite({ orsId: '002' })],
+      [registrationServiceSite({ orsId: '002' })]
     )
 
-    expect(matches.sameNumber).toHaveLength(1)
-    expect(matches.differentNumber).toEqual([])
-    expect(matches.registrationServiceOnly).toEqual([
+    expect(matches.sameNumber).toEqual([
       {
-        site: expect.objectContaining({ orsId: '005' }),
+        reEx: expect.objectContaining({ orsId: '002' }),
+        registrationService: expect.objectContaining({ orsId: '002' })
+      }
+    ])
+    expect(matches.differentNumber).toEqual([])
+    expect(matches.reExOnly).toEqual([
+      {
+        site: expect.objectContaining({ orsId: '001' }),
         nearMatches: [
           {
             reason: 'sameDetails',
@@ -422,8 +425,7 @@ describe('matchOverseasSites', () => {
             overseasReprocessorName: 'Bengal Steelworks',
             addressLine1: '12 Mill Road'
           }
-        ],
-        numberNeededBy: []
+        ]
       }
     ])
   })
@@ -448,12 +450,246 @@ describe('matchOverseasSites', () => {
       expect.objectContaining({ year: 2027, siteId: 1 }),
       {
         year: 2028,
+        orsId: '001',
         applicationReference: null,
         applicationStatus: 'Started',
         accreditationNumber: null,
         siteId: 7,
         selected: true
       }
+    ])
+  })
+
+  test('Should keep apart two sites with the same details on one application, since an application holds each site once, and add a later copy to the one sharing its number', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' }), reExSite({ orsId: '002' })],
+      [
+        registrationServiceSite({ siteId: 1, orsId: '001' }),
+        registrationServiceSite({ siteId: 2, orsId: '002' }),
+        registrationServiceSite({
+          siteId: 7,
+          year: 2028,
+          applicationReference: null,
+          orsId: '002'
+        })
+      ]
+    )
+
+    expect(
+      matches.sameNumber.map(({ reEx, registrationService }) => [
+        reEx.orsId,
+        registrationService.applications.map(({ siteId }) => siteId)
+      ])
+    ).toEqual([
+      ['001', [1]],
+      ['002', [2, 7]]
+    ])
+    expect(matches.differentNumber).toEqual([])
+    expect(matches.reExOnly).toEqual([])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should leave out applications that were refused or withdrawn, since no summary log will use their sites, but keep sites that were deselected or are still in progress', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' }), reExSite({ orsId: '002', ...gangesMetals })],
+      [
+        registrationServiceSite({
+          orsId: '001',
+          applicationStatus: 'Rejected'
+        }),
+        registrationServiceSite({
+          orsId: '004',
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          selected: false
+        }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationStatus: 'Withdrawn',
+          ...gangesMetals
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.differentNumber).toEqual([
+      expect.objectContaining({
+        reEx: expect.objectContaining({ orsId: '001' }),
+        registrationService: expect.objectContaining({
+          orsId: '004',
+          applications: [
+            expect.objectContaining({
+              applicationStatus: 'Started',
+              selected: false
+            })
+          ]
+        })
+      })
+    ])
+    expect(matches.reExOnly).toEqual([
+      expect.objectContaining({
+        site: expect.objectContaining({ orsId: '002' })
+      })
+    ])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should leave out a registration whose every application was refused or withdrawn', () => {
+    const otherRegistration = { registrationNumber: 'R26ER5000490002ST' }
+    const matches = matchOverseasSites(
+      [reExSite(), reExSite(otherRegistration)],
+      [
+        registrationServiceSite(),
+        registrationServiceSite({
+          ...otherRegistration,
+          applicationStatus: 'Withdrawn'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        reEx: expect.objectContaining({
+          registrationNumber: 'R26ER5000490001ST'
+        })
+      })
+    ])
+    expect(matches.reExOnly).toEqual([])
+  })
+
+  test('Should collapse a site renumbered between applications into one, with the number on its latest application', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '002' })],
+      [
+        registrationServiceSite({ siteId: 7, year: 2028, orsId: '003' }),
+        registrationServiceSite({ siteId: 1, year: 2027, orsId: '001' })
+      ]
+    )
+
+    expect(matches.differentNumber).toEqual([
+      expect.objectContaining({
+        registrationService: expect.objectContaining({
+          orsId: '003',
+          applications: [
+            expect.objectContaining({ year: 2028, orsId: '003' }),
+            expect.objectContaining({ year: 2027, orsId: '001' })
+          ]
+        })
+      })
+    ])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test("Should count a site as keeping re-ex's number when any of its applications carries it", () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ year: 2027, orsId: '001' }),
+        registrationServiceSite({ year: 2028, orsId: '004' })
+      ]
+    )
+
+    expect(matches.sameNumber).toHaveLength(1)
+    expect(matches.differentNumber).toEqual([])
+  })
+
+  test('Should flag a clash with a site that held the number on an earlier application', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ orsId: '005' }),
+        registrationServiceSite({
+          year: 2027,
+          orsId: '001',
+          ...indusRecycling
+        }),
+        registrationServiceSite({ year: 2028, orsId: '006', ...indusRecycling })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      {
+        renumbering: 'clash',
+        holder: expect.objectContaining(indusRecycling)
+      }
+    ])
+    expect(matches.registrationServiceOnly).toEqual([
+      {
+        site: expect.objectContaining({ orsId: '006' }),
+        nearMatches: [],
+        numberNeededBy: [expect.objectContaining({ orsId: '001' })]
+      }
+    ])
+  })
+
+  test('Should mark a chain when the site holding the number on an earlier application moves to a free number', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001' }),
+        reExSite({ orsId: '002', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ orsId: '005' }),
+        registrationServiceSite({
+          year: 2027,
+          orsId: '001',
+          ...indusRecycling
+        }),
+        registrationServiceSite({ year: 2028, orsId: '003', ...indusRecycling })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      {
+        renumbering: 'chain',
+        holder: expect.objectContaining(indusRecycling),
+        holderMovesTo: '002'
+      },
+      { renumbering: 'free' }
+    ])
+  })
+
+  test('Should mark a swap when the numbers come back round to any number the first site has held', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001' }),
+        reExSite({ orsId: '002', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ year: 2027, orsId: '004' }),
+        registrationServiceSite({ year: 2028, orsId: '002' }),
+        registrationServiceSite({ orsId: '001', ...indusRecycling })
+      ]
+    )
+
+    expect(
+      matches.differentNumber.map(({ renumbering }) => renumbering)
+    ).toEqual(['swap', 'swap'])
+  })
+
+  test('Should collapse sites with neither a name nor an address line 1 only where their numbers agree, having nothing else to go on', () => {
+    const noDetails = { overseasReprocessorName: null, addressLine1: null }
+    const matches = matchOverseasSites(
+      [],
+      [
+        registrationServiceSite({ year: 2027, orsId: '001', ...noDetails }),
+        registrationServiceSite({ year: 2028, orsId: '001', ...noDetails }),
+        registrationServiceSite({ year: 2028, orsId: '002', ...noDetails }),
+        registrationServiceSite({ year: 2027, orsId: null, ...noDetails }),
+        registrationServiceSite({ year: 2028, orsId: null, ...noDetails })
+      ]
+    )
+
+    expect(
+      matches.registrationServiceOnly.map(({ site }) => [
+        site.orsId,
+        site.applications.length
+      ])
+    ).toEqual([
+      ['001', 2],
+      ['002', 1],
+      [null, 1],
+      [null, 1]
     ])
   })
 
@@ -495,7 +731,7 @@ describe('matchOverseasSites', () => {
         }),
         nearMatches: [
           {
-            reason: 'sameNumber',
+            reason: 'sameAddressLine1',
             orsId: '001',
             overseasReprocessorName: 'Bengal Steelworks',
             addressLine1: '12 Mill Road'
@@ -506,7 +742,7 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test('Should never pair on the number alone, such as an operator-added site that took a number re-ex had given another site', () => {
+  test("Should never pair or flag sites on the number alone, since both services number each registration's sites from 001", () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '003' })],
       [registrationServiceSite({ orsId: '003', ...indusRecycling })]
@@ -514,69 +750,173 @@ describe('matchOverseasSites', () => {
 
     expect(matches.sameNumber).toEqual([])
     expect(matches.reExOnly).toEqual([
-      {
-        site: expect.objectContaining({ orsId: '003' }),
-        nearMatches: [
-          {
-            reason: 'sameNumber',
-            orsId: '003',
-            overseasReprocessorName: 'Indus Recycling',
-            addressLine1: '4 Port Lane'
-          }
-        ]
-      }
+      { site: expect.objectContaining({ orsId: '003' }), nearMatches: [] }
     ])
     expect(matches.registrationServiceOnly).toEqual([
       {
         site: expect.objectContaining({ orsId: '003' }),
-        nearMatches: [
-          {
-            reason: 'sameNumber',
-            orsId: '003',
-            overseasReprocessorName: 'Bengal Steelworks',
-            addressLine1: '12 Mill Road'
-          }
-        ],
+        nearMatches: [],
         numberNeededBy: []
       }
     ])
   })
 
-  test('Should leave a registration service site with no number unpaired, flagged against the site with the same details', () => {
+  test("Should pair a registration service site with no number with the re-ex site whose details it shares, as needing re-ex's number", () => {
     const matches = matchOverseasSites(
       [reExSite()],
       [registrationServiceSite({ orsId: null })]
     )
 
     expect(matches.sameNumber).toEqual([])
-    expect(matches.differentNumber).toEqual([])
-    expect(matches.reExOnly).toEqual([
+    expect(matches.differentNumber).toEqual([
       {
-        site: expect.objectContaining({ orsId: '001' }),
-        nearMatches: [
-          {
-            reason: 'sameDetails',
-            orsId: null,
-            overseasReprocessorName: 'Bengal Steelworks',
-            addressLine1: '12 Mill Road'
-          }
-        ]
+        reEx: expect.objectContaining({ orsId: '001' }),
+        registrationService: expect.objectContaining({ orsId: null }),
+        renumbering: 'free'
+      }
+    ])
+    expect(matches.reExOnly).toEqual([])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should pair sites that both have no number as needing a number, not as keeping one', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: null })],
+      [registrationServiceSite({ orsId: null })]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(numberReturns(matches)).toEqual([{ renumbering: 'free' }])
+  })
+
+  test("Should collapse a copy with no number into the copy with re-ex's number, so the site keeps it", () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ siteId: 1, year: 2027, orsId: '001' }),
+        registrationServiceSite({ siteId: 2, year: 2028, orsId: null })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      {
+        reEx: expect.objectContaining({ orsId: '001' }),
+        registrationService: expect.objectContaining({
+          applications: [
+            expect.objectContaining({ siteId: 1 }),
+            expect.objectContaining({ siteId: 2 })
+          ]
+        })
+      }
+    ])
+    expect(matches.differentNumber).toEqual([])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should flag a clash when a site with no number needs back a number another site keeps', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ orsId: null }),
+        registrationServiceSite({ orsId: '001', ...indusRecycling })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      {
+        renumbering: 'clash',
+        holder: expect.objectContaining(indusRecycling)
       }
     ])
     expect(matches.registrationServiceOnly).toEqual([
       {
-        site: expect.objectContaining({ orsId: null }),
-        nearMatches: [
-          {
-            reason: 'sameDetails',
-            orsId: '001',
-            overseasReprocessorName: 'Bengal Steelworks',
-            addressLine1: '12 Mill Road'
-          }
-        ],
-        numberNeededBy: []
+        site: expect.objectContaining(indusRecycling),
+        nearMatches: [],
+        numberNeededBy: [expect.objectContaining({ orsId: '001' })]
       }
     ])
+  })
+
+  test('Should mark a chain, never a swap, when a site with no number needs back a number whose holder moves on, since it has no number to pass round', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001' }),
+        reExSite({ orsId: '002', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ orsId: null }),
+        registrationServiceSite({ orsId: '001', ...indusRecycling })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      {
+        renumbering: 'chain',
+        holder: expect.objectContaining(indusRecycling),
+        holderMovesTo: '002'
+      },
+      { renumbering: 'free' }
+    ])
+  })
+
+  test('Should mark a site with no number as blocked when its chain ends at a site keeping a number it held on an earlier application', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001' }),
+        reExSite({ orsId: '002', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ orsId: null }),
+        registrationServiceSite({ orsId: '001', ...indusRecycling }),
+        registrationServiceSite({ year: 2027, orsId: '002', ...volgaFibres }),
+        registrationServiceSite({ year: 2028, orsId: '007', ...volgaFibres })
+      ]
+    )
+
+    expect(numberReturns(matches)).toEqual([
+      {
+        renumbering: 'blocked',
+        keptBy: expect.objectContaining(volgaFibres),
+        keptNumber: '002'
+      },
+      {
+        renumbering: 'clash',
+        holder: expect.objectContaining(volgaFibres)
+      }
+    ])
+  })
+
+  test('Should follow the move of the site it names as holding a number, when two sites have held that number', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001', ...gangesMetals }),
+        reExSite({ orsId: '002' }),
+        reExSite({ orsId: '003', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ orsId: '005', ...gangesMetals }),
+        registrationServiceSite({ year: 2027, orsId: '001' }),
+        registrationServiceSite({ year: 2028, orsId: '008' }),
+        registrationServiceSite({
+          year: 2027,
+          orsId: '001',
+          ...indusRecycling
+        }),
+        registrationServiceSite({ year: 2028, orsId: '009', ...indusRecycling })
+      ]
+    )
+
+    const [toGanges] = matches.differentNumber
+    expect(toGanges).toEqual(
+      expect.objectContaining({ reEx: expect.objectContaining(gangesMetals) })
+    )
+    expect(toGanges.renumbering).toBe('chain')
+    expect(
+      toGanges.renumbering === 'chain' && [
+        toGanges.holder.overseasReprocessorName,
+        toGanges.holderMovesTo
+      ]
+    ).toEqual(['Bengal Steelworks', '002'])
   })
 
   test('Should flag a site whose name or first address line alone was kept for a person', () => {
@@ -663,7 +1003,10 @@ describe('matchOverseasSites', () => {
     }
     const matches = matchOverseasSites(
       [reExSite(), reExSite({ ...otherRegistration, ...indusRecycling })],
-      [registrationServiceSite({ ...otherRegistration })]
+      [
+        registrationServiceSite({ ...otherRegistration }),
+        registrationServiceSite({ orsId: '009', ...volgaFibres })
+      ]
     )
 
     expect(matches.sameNumber).toEqual([])
@@ -680,10 +1023,10 @@ describe('matchOverseasSites', () => {
         nearMatches: []
       }
     ])
-    expect(matches.registrationServiceOnly).toHaveLength(1)
+    expect(matches.registrationServiceOnly).toHaveLength(2)
   })
 
-  test('Should list a registered-only exporter, which the registration service holds nothing for, as re-ex only', () => {
+  test('Should leave out a registered-only exporter, which the registration service holds nothing for, since its sites will get the right number when it applies', () => {
     const matches = matchOverseasSites(
       [
         reExSite({ orsId: '001' }),
@@ -692,21 +1035,16 @@ describe('matchOverseasSites', () => {
       []
     )
 
-    expect(
-      matches.reExOnly.map(({ site, nearMatches }) => [site.orsId, nearMatches])
-    ).toEqual([
-      ['001', []],
-      ['002', []]
-    ])
+    expect(matches.reExOnly).toEqual([])
   })
 
   test('Should list every site of a registration re-ex holds no sites for as registration service only, those with no number last', () => {
     const matches = matchOverseasSites(
       [],
       [
-        registrationServiceSite({ orsId: null, ...indusRecycling }),
+        registrationServiceSite({ orsId: null, ...gangesMetals }),
         registrationServiceSite({ orsId: '002' }),
-        registrationServiceSite({ orsId: null }),
+        registrationServiceSite({ orsId: null, ...volgaFibres }),
         registrationServiceSite({ orsId: '001', ...indusRecycling })
       ]
     )
