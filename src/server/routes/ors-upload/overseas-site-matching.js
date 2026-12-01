@@ -254,20 +254,20 @@ const siteOf = (row, rowIndex) => {
 }
 
 /**
- * The application from the latest year.
+ * The application from the latest year, and the last listed within a year.
  *
  * @param {SiteApplication[]} applications
  */
 const latestOf = (applications) =>
   applications.reduce(
     (latest, application) =>
-      application.year > latest.year ? application : latest,
+      application.year >= latest.year ? application : latest,
     applications[0]
   )
 
 /**
  * @param {RegistrationServiceSiteRow} row
- * @param {'withdrawn' | 'rejected'} status
+ * @param {'approved' | 'withdrawn' | 'rejected'} status
  */
 const isOnApplicationWithStatus = ({ applicationStatus }, status) =>
   applicationStatus.toLowerCase() === status
@@ -286,30 +286,53 @@ const applicationOf = ({ year, applicationReference }) =>
 const registrationYearOf = (row) => `${registrationOf(row)}#${row.year}`
 
 /**
- * The rows on the application a summary log can use, for each registration and
- * year. The registration service takes the newest application that was not
- * withdrawn as the live one, and lists a registration's applications oldest
- * first within a year. No summary log uses a live application that was
- * refused.
+ * A test of whether a row is on the kind of application being looked for.
+ * @typedef {(row: RegistrationServiceSiteRow) => boolean} ApplicationKind
+ */
+
+/**
+ * The application of a kind that each registration lists last in each year.
+ *
+ * @param {RegistrationServiceSiteRow[]} rows
+ * @param {ApplicationKind} isOfKind
+ * @returns {ApplicationKind} whether a row is on that application
+ */
+const newestApplicationOf = (rows, isOfKind) => {
+  /** @type {Map<string, string | null>} */
+  const newestReferences = new Map(
+    rows
+      .filter(isOfKind)
+      .map((row) => [registrationYearOf(row), row.applicationReference])
+  )
+  return (row) =>
+    isOfKind(row) &&
+    newestReferences.get(registrationYearOf(row)) === row.applicationReference
+}
+
+/** @type {ApplicationKind} */
+const isLive = (row) => !isOnApplicationWithStatus(row, 'withdrawn')
+
+/** @type {ApplicationKind} */
+const isGranted = (row) =>
+  isOnApplicationWithStatus(row, 'approved') &&
+  Boolean(row.accreditationNumber?.trim())
+
+/**
+ * The rows on the applications a summary log can use, for each registration
+ * and year. That is the granted accreditation the registration service serves,
+ * which is its newest approved application with an accreditation number, and
+ * the newest application that was not withdrawn, unless it was refused.
  *
  * @param {RegistrationServiceSiteRow[]} rows
  * @returns {RegistrationServiceSiteRow[]}
  */
-const rowsOnLiveApplications = (rows) => {
-  const notWithdrawn = rows.filter(
-    (row) => !isOnApplicationWithStatus(row, 'withdrawn')
-  )
-  /** @type {Map<string, string | null>} */
-  const liveApplicationReferences = new Map(
-    notWithdrawn.map((row) => [
-      registrationYearOf(row),
-      row.applicationReference
-    ])
-  )
-  return notWithdrawn.filter(
+const rowsOnUsableApplications = (rows) => {
+  const isOnLiveApplication = newestApplicationOf(rows, isLive)
+  const isOnGrantedApplication = newestApplicationOf(rows, isGranted)
+  return rows.filter(
     (row) =>
-      liveApplicationReferences.get(registrationYearOf(row)) ===
-        row.applicationReference && !isOnApplicationWithStatus(row, 'rejected')
+      isOnGrantedApplication(row) ||
+      (isOnLiveApplication(row) && !isOnApplicationWithStatus(row, 'rejected'))
   )
 }
 
@@ -705,7 +728,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
 export const matchOverseasSites = (reExRows, registrationServiceRows) => {
   const reEx = byRegistration(reExRows, numberOf)
   const registrationService = byRegistration(
-    collapseApplications(rowsOnLiveApplications(registrationServiceRows)),
+    collapseApplications(rowsOnUsableApplications(registrationServiceRows)),
     numbersHeldBy
   )
 
