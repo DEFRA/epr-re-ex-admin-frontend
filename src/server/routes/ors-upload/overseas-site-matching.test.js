@@ -577,7 +577,9 @@ describe('matchOverseasSites', () => {
       [
         registrationServiceSite({ year: 2027, orsId: '001', ...noDetails }),
         registrationServiceSite({ year: 2028, orsId: '001', ...noDetails }),
-        registrationServiceSite({ year: 2028, orsId: '002', ...noDetails })
+        registrationServiceSite({ year: 2028, orsId: '002', ...noDetails }),
+        registrationServiceSite({ year: 2027, orsId: null, ...noDetails }),
+        registrationServiceSite({ year: 2028, orsId: null, ...noDetails })
       ]
     )
 
@@ -588,7 +590,9 @@ describe('matchOverseasSites', () => {
       ])
     ).toEqual([
       ['001', 2],
-      ['002', 1]
+      ['002', 1],
+      [null, 1],
+      [null, 1]
     ])
   })
 
@@ -758,26 +762,64 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test('Should mark a chain when a site with no number needs back a number held by a site that moves to a free number', () => {
+  test('Should mark a site with no number as blocked when its chain ends at a site keeping a number it held on an earlier application', () => {
     const matches = matchOverseasSites(
       [
         reExSite({ orsId: '001' }),
         reExSite({ orsId: '002', ...indusRecycling })
       ],
       [
-        registrationServiceSite({ orsId: '002' }),
-        registrationServiceSite({ orsId: null, ...indusRecycling })
+        registrationServiceSite({ orsId: null }),
+        registrationServiceSite({ orsId: '001', ...indusRecycling }),
+        registrationServiceSite({ year: 2027, orsId: '002', ...volgaFibres }),
+        registrationServiceSite({ year: 2028, orsId: '007', ...volgaFibres })
       ]
     )
 
     expect(numberReturns(matches)).toEqual([
-      { renumbering: 'free' },
       {
-        renumbering: 'chain',
-        holder: expect.objectContaining({ orsId: '002' }),
-        holderMovesTo: '001'
+        renumbering: 'blocked',
+        keptBy: expect.objectContaining(volgaFibres),
+        keptNumber: '002'
+      },
+      {
+        renumbering: 'clash',
+        holder: expect.objectContaining(volgaFibres)
       }
     ])
+  })
+
+  test('Should follow the move of the site it names as holding a number, when two sites have held that number', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({ orsId: '001', ...gangesMetals }),
+        reExSite({ orsId: '002' }),
+        reExSite({ orsId: '003', ...indusRecycling })
+      ],
+      [
+        registrationServiceSite({ orsId: '005', ...gangesMetals }),
+        registrationServiceSite({ year: 2027, orsId: '001' }),
+        registrationServiceSite({ year: 2028, orsId: '008' }),
+        registrationServiceSite({
+          year: 2027,
+          orsId: '001',
+          ...indusRecycling
+        }),
+        registrationServiceSite({ year: 2028, orsId: '009', ...indusRecycling })
+      ]
+    )
+
+    const [toGanges] = matches.differentNumber
+    expect(toGanges).toEqual(
+      expect.objectContaining({ reEx: expect.objectContaining(gangesMetals) })
+    )
+    expect(toGanges.renumbering).toBe('chain')
+    expect(
+      toGanges.renumbering === 'chain' && [
+        toGanges.holder.overseasReprocessorName,
+        toGanges.holderMovesTo
+      ]
+    ).toEqual(['Bengal Steelworks', '002'])
   })
 
   test('Should flag a site whose name or first address line alone was kept for a person', () => {

@@ -266,7 +266,7 @@ describe('overseas sites matches integration', () => {
         '5 Quay Road',
         '2027 Approved',
         '-',
-        'Clash: Ganges Metals, 3 River Street'
+        'Clash: Ganges Metals, 3 River Street (needs 002)'
       ],
       [
         '500049',

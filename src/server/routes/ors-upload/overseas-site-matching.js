@@ -190,15 +190,20 @@ const registrationOf = (site) => `${site.orgId}|${site.registrationNumber}`
 /**
  * The site's copy that one application holds is the same site as another's
  * when their details are the same, whatever their numbers. A copy with no
- * details to compare is the same site only as a copy with its number.
+ * details to compare is the same site only as a copy with its number, and a
+ * copy with neither is a site of its own.
  *
  * @param {RegistrationServiceSiteRow} row
+ * @param {number} rowIndex
  */
-const siteOf = (row) => {
+const siteOf = (row, rowIndex) => {
   const { detailsKey } = comparable(row)
-  return detailsKey === null
+  if (detailsKey !== null) {
+    return `${registrationOf(row)}#details#${detailsKey}`
+  }
+  return row.orsId
     ? `${registrationOf(row)}#number#${row.orsId}`
-    : `${registrationOf(row)}#details#${detailsKey}`
+    : `${registrationOf(row)}#row#${rowIndex}`
 }
 
 /**
@@ -218,7 +223,7 @@ const latestOf = (applications) =>
 const collapseApplications = (rows) => {
   /** @type {Map<string, RegistrationServiceSite>} */
   const sites = new Map()
-  for (const row of rows) {
+  for (const [rowIndex, row] of rows.entries()) {
     const {
       year,
       orsId,
@@ -229,7 +234,7 @@ const collapseApplications = (rows) => {
       selected,
       ...site
     } = row
-    const key = siteOf(row)
+    const key = siteOf(row, rowIndex)
     /** @type {RegistrationServiceSite} */
     const collapsed = sites.get(key) ?? {
       ...site,
@@ -254,15 +259,15 @@ const collapseApplications = (rows) => {
 }
 
 /**
- * @param {OverseasSiteRow} site
- * @returns {string[]}
+ * Every number a site has held.
+ * @template S
+ * @typedef {(site: S) => string[]} NumbersHeld
  */
+
+/** @type {NumbersHeld<OverseasSiteRow>} */
 const numberOf = (site) => (site.orsId ? [site.orsId] : [])
 
-/**
- * @param {RegistrationServiceSite} site
- * @returns {string[]}
- */
+/** @type {NumbersHeld<RegistrationServiceSite>} */
 const numbersHeldBy = (site) => [
   ...new Set(site.applications.flatMap(numberOf))
 ]
@@ -280,7 +285,7 @@ const byOrsId = (a, b) =>
 /**
  * @template {OverseasSiteRow} S
  * @param {S[]} sites
- * @param {(site: S) => string[]} numbersOf - every number the site has held
+ * @param {NumbersHeld<S>} numbersOf
  * @returns {Map<string, KeyedSite<S>[]>}
  */
 const byRegistration = (sites, numbersOf) => {
@@ -302,20 +307,28 @@ const byRegistration = (sites, numbersOf) => {
 /**
  * The re-ex number each registration service number moves to. A site gives up
  * every number it has held when it takes re-ex's. A site paired with a re-ex
- * site that has no number has nothing to move to, so it keeps its own.
+ * site that has no number has nothing to move to, so it keeps its own. Where
+ * two renumbered sites have held one number, the first holds it, as in
+ * renumberedPairsIn, so the number moves with that site.
  *
  * @param {Map<KeyedSite<OverseasSiteRow>, KeyedSite<RegistrationServiceSite>>} renumbered - re-ex site to its partner
  * @returns {Map<string | null, string>}
  */
-const numberMovesIn = (renumbered) =>
-  new Map(
-    [...renumbered].flatMap(([reExSite, partner]) => {
-      const movesTo = reExSite.key.orsId
-      return movesTo === null
-        ? []
-        : partner.numbers.map((number) => [number, movesTo])
-    })
-  )
+const numberMovesIn = (renumbered) => {
+  /** @type {Map<string | null, string>} */
+  const moves = new Map()
+  for (const [reExSite, partner] of renumbered) {
+    const movesTo = reExSite.key.orsId
+    if (movesTo !== null) {
+      for (const number of partner.numbers) {
+        if (!moves.has(number)) {
+          moves.set(number, movesTo)
+        }
+      }
+    }
+  }
+  return moves
+}
 
 /**
  * @callback RenumberedPairBuilder

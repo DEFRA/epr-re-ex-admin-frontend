@@ -148,7 +148,7 @@ const numberReturnText = (numberReturn) => {
 /** @param {OverseasSiteRow[]} reExSites */
 const numberNeededByText = (reExSites) =>
   reExSites.length
-    ? `${renumberingLabels.clash}: ${reExSites.map(siteText).join('; ')}`
+    ? `${renumberingLabels.clash}: ${reExSites.map((site) => `${siteText(site)} (needs ${site.orsId})`).join('; ')}`
     : '-'
 
 /** @param {OverseasSiteMatches['differentNumber']} pairs */
