@@ -6,6 +6,7 @@
 /**
  * @typedef {{
  *   year: number,
+ *   orsId: string | null,
  *   applicationReference: string | null,
  *   applicationStatus: string,
  *   accreditationNumber: string | null,
@@ -16,8 +17,9 @@
 
 /**
  * One site the registration service holds under a registration, with every
- * application it appears on.
+ * application it appears on. Its ORS ID is the one on its latest application.
  * @typedef {Omit<RegistrationServiceSiteRow, keyof SiteApplication> & {
+ *   orsId: string | null,
  *   applications: SiteApplication[]
  * }} RegistrationServiceSite
  */
@@ -106,7 +108,8 @@
 
 /**
  * @template S
- * @typedef {{ site: S, key: Comparable }} KeyedSite
+ * A site with what it is compared on, and every number it has held.
+ * @typedef {{ site: S, key: Comparable, numbers: string[] }} KeyedSite
  */
 
 /** @param {string | null | undefined} value */
@@ -171,20 +174,44 @@ const nearMatchesOf = (site, others) =>
   })
 
 /**
- * Two sites with no number do not share one.
+ * Whether a registration service site has held the re-ex site's number on any
+ * application. A re-ex site with no number shares none.
  *
- * @param {Comparable} a
- * @param {Comparable} b
+ * @param {KeyedSite<OverseasSiteRow>} reExSite
+ * @param {KeyedSite<RegistrationServiceSite>} registrationServiceSite
  */
-const sharesNumber = (a, b) => a.orsId !== null && a.orsId === b.orsId
+const sharesNumber = (reExSite, registrationServiceSite) =>
+  reExSite.key.orsId !== null &&
+  registrationServiceSite.numbers.includes(reExSite.key.orsId)
 
 /** @param {OverseasSiteRow} site */
 const registrationOf = (site) => `${site.orgId}|${site.registrationNumber}`
 
 /**
- * A site that keeps its number and details from one application to the next
- * is one site.
+ * The site's copy that one application holds is the same site as another's
+ * when their details are the same, whatever their numbers. A copy with no
+ * details to compare is the same site only as a copy with its number.
  *
+ * @param {RegistrationServiceSiteRow} row
+ */
+const siteOf = (row) => {
+  const { detailsKey } = comparable(row)
+  return detailsKey === null
+    ? `${registrationOf(row)}#number#${row.orsId}`
+    : `${registrationOf(row)}#details#${detailsKey}`
+}
+
+/**
+ * The application from the latest year, and the last listed within a year.
+ *
+ * @param {SiteApplication[]} applications
+ */
+const latestOf = (applications) =>
+  applications.reduce((latest, application) =>
+    application.year >= latest.year ? application : latest
+  )
+
+/**
  * @param {RegistrationServiceSiteRow[]} rows
  * @returns {RegistrationServiceSite[]}
  */
@@ -194,6 +221,7 @@ const collapseApplications = (rows) => {
   for (const row of rows) {
     const {
       year,
+      orsId,
       applicationReference,
       applicationStatus,
       accreditationNumber,
@@ -201,10 +229,16 @@ const collapseApplications = (rows) => {
       selected,
       ...site
     } = row
-    const key = `${registrationOf(row)}#${row.orsId}#${comparable(row).detailsKey}`
-    const collapsed = sites.get(key) ?? { ...site, applications: [] }
+    const key = siteOf(row)
+    /** @type {RegistrationServiceSite} */
+    const collapsed = sites.get(key) ?? {
+      ...site,
+      orsId: null,
+      applications: []
+    }
     collapsed.applications.push({
       year,
+      orsId: orsId ?? null,
       applicationReference,
       applicationStatus,
       accreditationNumber: accreditationNumber ?? null,
@@ -213,8 +247,25 @@ const collapseApplications = (rows) => {
     })
     sites.set(key, collapsed)
   }
-  return [...sites.values()]
+  return [...sites.values()].map((site) => ({
+    ...site,
+    orsId: latestOf(site.applications).orsId
+  }))
 }
+
+/**
+ * @param {OverseasSiteRow} site
+ * @returns {string[]}
+ */
+const numberOf = (site) => (site.orsId ? [site.orsId] : [])
+
+/**
+ * @param {RegistrationServiceSite} site
+ * @returns {string[]}
+ */
+const numbersHeldBy = (site) => [
+  ...new Set(site.applications.flatMap(numberOf))
+]
 
 /**
  * A site with no number sorts after the numbered sites.
@@ -229,16 +280,17 @@ const byOrsId = (a, b) =>
 /**
  * @template {OverseasSiteRow} S
  * @param {S[]} sites
+ * @param {(site: S) => string[]} numbersOf - every number the site has held
  * @returns {Map<string, KeyedSite<S>[]>}
  */
-const byRegistration = (sites) => {
+const byRegistration = (sites, numbersOf) => {
   /** @type {Map<string, KeyedSite<S>[]>} */
   const registrations = new Map()
   for (const site of sites) {
     const registration = registrationOf(site)
     registrations.set(registration, [
       ...(registrations.get(registration) ?? []),
-      { site, key: comparable(site) }
+      { site, key: comparable(site), numbers: numbersOf(site) }
     ])
   }
   for (const keyedSites of registrations.values()) {
@@ -248,20 +300,21 @@ const byRegistration = (sites) => {
 }
 
 /**
- * The re-ex number each registration service number moves to. A site paired
- * with a re-ex site that has no number has nothing to move to, so it keeps its
- * own. A site with no number frees none by taking re-ex's.
+ * The re-ex number each registration service number moves to. A site gives up
+ * every number it has held when it takes re-ex's. A site paired with a re-ex
+ * site that has no number has nothing to move to, so it keeps its own.
  *
  * @param {Map<KeyedSite<OverseasSiteRow>, KeyedSite<RegistrationServiceSite>>} renumbered - re-ex site to its partner
  * @returns {Map<string | null, string>}
  */
 const numberMovesIn = (renumbered) =>
   new Map(
-    [...renumbered].flatMap(([reExSite, partner]) =>
-      reExSite.key.orsId === null || partner.key.orsId === null
+    [...renumbered].flatMap(([reExSite, partner]) => {
+      const movesTo = reExSite.key.orsId
+      return movesTo === null
         ? []
-        : [[partner.key.orsId, reExSite.key.orsId]]
-    )
+        : partner.numbers.map((number) => [number, movesTo])
+    })
   )
 
 /**
@@ -273,10 +326,11 @@ const numberMovesIn = (renumbered) =>
 
 /**
  * Builds each renumbered pair in a registration, with how it takes re-ex's
- * number back, found by following the sites that hold each number in turn.
- * The registration service holds each number once per registration, so the
- * sites carrying one number are copies of one site edited between
- * applications, and where one copy moves they all do.
+ * number back, found by following the sites that hold each number in turn. A
+ * site holds every number it has held on any application. The registration
+ * service holds each number once per registration, so the sites carrying one
+ * number are copies of one site edited between applications, and where one
+ * copy moves they all do.
  *
  * @param {Map<KeyedSite<OverseasSiteRow>, KeyedSite<RegistrationServiceSite>>} renumbered - re-ex site to its partner
  * @param {Map<string | null, string>} numberMoves - from numberMovesIn
@@ -290,29 +344,31 @@ const renumberedPairsIn = (
 ) => {
   /** @type {Map<string | null, RegistrationServiceSite>} */
   const holders = new Map()
-  for (const { key, site } of [
+  for (const { numbers, site } of [
     ...renumbered.values(),
     ...registrationServiceSites
   ]) {
-    if (key.orsId !== null && !holders.has(key.orsId)) {
-      holders.set(key.orsId, site)
+    for (const number of numbers) {
+      if (!holders.has(number)) {
+        holders.set(number, site)
+      }
     }
   }
 
   /**
    * Follows the sites holding each number from `number` until the numbers run
-   * free, come back to `start`, or reach a site that keeps its number. A loop
-   * that misses `start` needs re-ex to give two sites one number, and ends the
-   * chain.
+   * free, come back to one of the `start` numbers, or reach a site that keeps
+   * its number. A loop that misses `start` needs re-ex to give two sites one
+   * number, and ends the chain.
    *
-   * @param {string | null} start
+   * @param {string[]} start
    * @param {string} number
    * @returns {'chain' | 'swap' | { keptBy: RegistrationServiceSite, keptNumber: string }}
    */
   const endOfChain = (start, number) => {
     const seen = new Set()
     let next = number
-    while (next !== start) {
+    while (!start.includes(next)) {
       const holder = holders.get(next)
       const onward = numberMoves.get(next)
       if (!holder || seen.has(next)) {
@@ -341,7 +397,7 @@ const renumberedPairsIn = (
     if (holderMovesTo === undefined) {
       return { renumbering: 'clash', holder }
     }
-    const end = endOfChain(partner.key.orsId, holderMovesTo)
+    const end = endOfChain(partner.numbers, holderMovesTo)
     return typeof end === 'string'
       ? { renumbering: end, holder, holderMovesTo }
       : { renumbering: 'blocked', ...end }
@@ -369,10 +425,10 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
   const pairWhere = (keepsNumber) => {
     for (const r of reExSites.filter((site) => !pairs.has(site))) {
       const partner = [...unpaired].find(
-        ({ key }) =>
+        (s) =>
           r.key.detailsKey !== null &&
-          key.detailsKey === r.key.detailsKey &&
-          sharesNumber(key, r.key) === keepsNumber
+          s.key.detailsKey === r.key.detailsKey &&
+          sharesNumber(r, s) === keepsNumber
       )
       if (partner) {
         pairs.set(r, partner)
@@ -397,9 +453,10 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
  * @returns {OverseasSiteMatches}
  */
 export const matchOverseasSites = (reExRows, registrationServiceRows) => {
-  const reEx = byRegistration(reExRows)
+  const reEx = byRegistration(reExRows, numberOf)
   const registrationService = byRegistration(
-    collapseApplications(registrationServiceRows)
+    collapseApplications(registrationServiceRows),
+    numbersHeldBy
   )
 
   /** @type {OverseasSiteMatches} */
@@ -421,7 +478,7 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     const unpairedReExSites = () => reExSites.filter((site) => !pairs.has(site))
 
     const renumbered = new Map(
-      [...pairs].filter(([r, s]) => !sharesNumber(r.key, s.key))
+      [...pairs].filter(([r, s]) => !sharesNumber(r, s))
     )
     const numberMoves = numberMovesIn(renumbered)
     const renumberedPair = renumberedPairsIn(
@@ -454,13 +511,9 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
       matches.registrationServiceOnly.push({
         site: s.site,
         nearMatches: nearMatchesOf(s.key, reExKeys),
-        numberNeededBy: numberMoves.has(s.key.orsId)
-          ? []
-          : [...renumbered.keys()]
-              .filter(
-                ({ key }) => key.orsId !== null && key.orsId === s.key.orsId
-              )
-              .map(({ site }) => site)
+        numberNeededBy: [...renumbered.keys()]
+          .filter((r) => sharesNumber(r, s) && !numberMoves.has(r.key.orsId))
+          .map(({ site }) => site)
       })
     }
   }
