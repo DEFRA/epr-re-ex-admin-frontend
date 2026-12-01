@@ -75,6 +75,36 @@ const registrationServiceSite = (orsId, name, line1, application = {}) => ({
   ...application
 })
 
+/**
+ * Sites that fill every group on the page
+ * @type {{ reEx: OverseasSiteRow[], registrationService: RegistrationServiceSiteRow[] }}
+ */
+const sitesInEveryGroup = {
+  reEx: [
+    reExSite('001', 'Bengal Steelworks', '12 Mill Road'),
+    reExSite('002', 'Ganges Metals', '3 River Street'),
+    reExSite('003', 'Indus Recycling', '4 Port Lane'),
+    reExSite('004', 'Andes Paper', '1 Calle Uno'),
+    reExSite('005', 'Kaveri Plastics', '8 Canal Road'),
+    reExSite('006', 'Mekong Glass', '6 Bay Road')
+  ],
+  registrationService: [
+    registrationServiceSite('001', 'Bengal Steelworks', '12 Mill Road'),
+    registrationServiceSite('007', 'Ganges Metals', '3 River Street'),
+    registrationServiceSite('002', 'Volga Fibres', '5 Quay Road'),
+    registrationServiceSite('008', 'Mekong Glass', '6 Bay Road'),
+    registrationServiceSite('003', 'Delta Steel', '9 Dock Road', {
+      applicationStatus: 'Started',
+      selected: false
+    }),
+    registrationServiceSite(null, 'Andes Paper', '1 Calle Uno', {
+      applicationStatus: 'Submitted'
+    }),
+    registrationServiceSite('009', 'Kaveri Plastics', '10 Canal Road'),
+    registrationServiceSite(null, 'Yangtze Paper', '2 Hill Road')
+  ]
+}
+
 describe('overseas sites matches integration', () => {
   const backendUrl = config.get('eprBackendUrl')
   const pagePath = '/overseas-sites/matches'
@@ -157,31 +187,7 @@ describe('overseas sites matches integration', () => {
   })
 
   test('Should show every group of matched and unmatched sites', async () => {
-    const reExQueries = stubBackend({
-      reEx: [
-        reExSite('001', 'Bengal Steelworks', '12 Mill Road'),
-        reExSite('002', 'Ganges Metals', '3 River Street'),
-        reExSite('003', 'Indus Recycling', '4 Port Lane'),
-        reExSite('004', 'Andes Paper', '1 Calle Uno'),
-        reExSite('005', 'Kaveri Plastics', '8 Canal Road'),
-        reExSite('006', 'Mekong Glass', '6 Bay Road')
-      ],
-      registrationService: [
-        registrationServiceSite('001', 'Bengal Steelworks', '12 Mill Road'),
-        registrationServiceSite('007', 'Ganges Metals', '3 River Street'),
-        registrationServiceSite('002', 'Volga Fibres', '5 Quay Road'),
-        registrationServiceSite('008', 'Mekong Glass', '6 Bay Road'),
-        registrationServiceSite('003', 'Delta Steel', '9 Dock Road', {
-          applicationStatus: 'Started',
-          selected: false
-        }),
-        registrationServiceSite(null, 'Andes Paper', '1 Calle Uno', {
-          applicationStatus: 'Submitted'
-        }),
-        registrationServiceSite('009', 'Kaveri Plastics', '10 Canal Road'),
-        registrationServiceSite(null, 'Yangtze Paper', '2 Hill Road')
-      ]
-    })
+    const reExQueries = stubBackend(sitesInEveryGroup)
 
     const { $, statusCode } = await getPage()
 
@@ -304,6 +310,49 @@ describe('overseas sites matches integration', () => {
     ])
   })
 
+  test('Should open with every table collapsed under its heading', async () => {
+    stubBackend(sitesInEveryGroup)
+
+    const { $ } = await getPage()
+
+    const disclosures = $('details')
+      .toArray()
+      .map((details) => ({
+        open: $(details).attr('open') !== undefined,
+        heading: $(details).prevAll('h2, h3').first().text().trim(),
+        summary: $(details).find('summary').text().trim(),
+        tables: $(details).find('table').length
+      }))
+
+    expect(disclosures).toEqual([
+      {
+        open: false,
+        heading: 'Same site, same ORS ID (1)',
+        summary: 'Show the sites matched with the same ORS ID',
+        tables: 1
+      },
+      {
+        open: false,
+        heading: 'Same site, different ORS ID (3)',
+        summary: 'Show the sites matched with a different ORS ID',
+        tables: 1
+      },
+      {
+        open: false,
+        heading: 'In re-ex only (2)',
+        summary: 'Show the re-ex sites with no match',
+        tables: 1
+      },
+      {
+        open: false,
+        heading: 'In the registration service only (4)',
+        summary: 'Show the registration service sites with no match',
+        tables: 1
+      }
+    ])
+    expect($('table')).toHaveLength(4)
+  })
+
   test('Should say which renumbered sites must move in order, as a chain or a swap, and which are blocked', async () => {
     stubBackend({
       reEx: [
@@ -353,7 +402,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect($('table')).toHaveLength(0)
+    expect($('table, details')).toHaveLength(0)
     expect(
       $('.govuk-inset-text')
         .toArray()
