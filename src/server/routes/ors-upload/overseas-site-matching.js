@@ -63,11 +63,13 @@ import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
 
 /**
  * A site on the other side that a person should compare with an unpaired one,
- * and what stops the two being the same site.
+ * what stops the two being the same site, and the site it is already paired
+ * with, if any.
  * @typedef {{
  *   reason: NearMatchReason,
  *   site: OverseasSiteRow,
- *   differences: Difference[]
+ *   differences: Difference[],
+ *   pairedWith: OverseasSiteRow | null
  * }} NearMatch
  */
 
@@ -335,11 +337,13 @@ const nearMatchTests = [
  * Each site on the other side that shares something with this one, under the
  * strongest reason it shares, with what stops the two being the same site.
  *
+ * @template {OverseasSiteRow} S
  * @param {KeyedSite<unknown>} site
- * @param {KeyedSite<OverseasSiteRow>[]} others
+ * @param {KeyedSite<S>[]} others
+ * @param {Map<KeyedSite<S>, KeyedSite<OverseasSiteRow>>} partners - each paired site on the other side to its partner
  * @returns {NearMatch[]}
  */
-const nearMatchesOf = (site, others) =>
+const nearMatchesOf = (site, others, partners) =>
   others.flatMap((other) => {
     const found = nearMatchTests.find(([, test]) => test(site, other))
     return found
@@ -347,7 +351,8 @@ const nearMatchesOf = (site, others) =>
           {
             reason: found[0],
             site: other.site,
-            differences: comparisonOf(site.key, other.key).differences
+            differences: comparisonOf(site.key, other.key).differences,
+            pairedWith: partners.get(other)?.site ?? null
           }
         ]
       : []
@@ -918,11 +923,17 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     const keeperOf = (r) =>
       numberMoves.has(r.key.orsId) ? undefined : holders.get(r.key.orsId)
 
-    const pairedRegistrationService = new Set(pairs.values())
+    const partnersOfRegistrationService = new Map(
+      [...pairs].map(([r, s]) => [s, r])
+    )
     for (const r of unpairedReExSites()) {
       matches.reExOnly.push({
         site: r.site,
-        nearMatches: nearMatchesOf(r, registrationServiceSites),
+        nearMatches: nearMatchesOf(
+          r,
+          registrationServiceSites,
+          partnersOfRegistrationService
+        ),
         numberAlsoHeldBy: keeperOf(r) ?? null
       })
     }
@@ -934,11 +945,11 @@ export const matchOverseasSites = (reExRows, registrationServiceRows) => {
     const numbersKeptBy = (candidates, holder) =>
       candidates.filter((r) => keeperOf(r) === holder).map(({ site }) => site)
     for (const s of registrationServiceSites.filter(
-      (site) => !pairedRegistrationService.has(site)
+      (site) => !partnersOfRegistrationService.has(site)
     )) {
       matches.registrationServiceOnly.push({
         site: s.site,
-        nearMatches: nearMatchesOf(s, reExSites),
+        nearMatches: nearMatchesOf(s, reExSites, pairs),
         numberNeededBy: numbersKeptBy([...renumbered.keys()], s.site),
         numberAlsoHeldBy: numbersKeptBy(unpairedReExSites(), s.site)
       })

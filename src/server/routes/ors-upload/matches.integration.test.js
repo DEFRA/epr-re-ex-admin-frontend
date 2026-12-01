@@ -254,7 +254,7 @@ describe('overseas sites matches integration', () => {
         'Indus Recycling',
         'India',
         '4 Port Lane',
-        'Check: ORS ID 003, Delta Steel, 9 Dock Road (has held the same ORS ID). Differs: name ("Indus Recycling" / "Delta Steel"), address line 1 ("4 Port Lane" / "9 Dock Road")',
+        'Check: ORS ID 003, Delta Steel, 9 Dock Road (has held ORS ID 003). Differs: name ("Indus Recycling" / "Delta Steel"), address line 1 ("4 Port Lane" / "9 Dock Road")',
         'Check: ORS ID 003 also held by Delta Steel, 9 Dock Road. A different site, or the same site with differing details?'
       ],
       [
@@ -277,7 +277,7 @@ describe('overseas sites matches integration', () => {
         'India',
         '5 Quay Road',
         '2027 Approved, ORS ID 002',
-        'Check: ORS ID 002, Ganges Metals, 3 River Street (has held the same ORS ID). Differs: name ("Ganges Metals" / "Volga Fibres"), address line 1 ("3 River Street" / "5 Quay Road")',
+        'Check: ORS ID 002, Ganges Metals, 3 River Street (has held ORS ID 002). Already paired with ORS ID 007, Ganges Metals, 3 River Street. Differs: name ("Ganges Metals" / "Volga Fibres"), address line 1 ("3 River Street" / "5 Quay Road")',
         'Clash: Ganges Metals, 3 River Street (needs 002)',
         '-'
       ],
@@ -289,7 +289,7 @@ describe('overseas sites matches integration', () => {
         'India',
         '9 Dock Road',
         '2027 Started, ORS ID 003 (deselected)',
-        'Check: ORS ID 003, Indus Recycling, 4 Port Lane (has held the same ORS ID). Differs: name ("Indus Recycling" / "Delta Steel"), address line 1 ("4 Port Lane" / "9 Dock Road")',
+        'Check: ORS ID 003, Indus Recycling, 4 Port Lane (has held ORS ID 003). Differs: name ("Indus Recycling" / "Delta Steel"), address line 1 ("4 Port Lane" / "9 Dock Road")',
         '-',
         'Check: ORS ID 003 also held by Indus Recycling, 4 Port Lane. A different site, or the same site with differing details?'
       ],
@@ -446,7 +446,30 @@ describe('overseas sites matches integration', () => {
     ])
   })
 
-  test('Should list each candidate on its own line, one with no conflicting details saying nothing differs', async () => {
+  test('Should say a near match shares only a former name without repeating a differing address line 1 or town', async () => {
+    stubBackend({
+      reEx: [
+        reExSite(
+          '003',
+          'Ganges Metals (formerly Indus Recycling)',
+          '3 River Street'
+        )
+      ],
+      registrationService: [
+        registrationServiceSite('003', 'Indus Recycling', '4 Port Lane', {
+          cityOrTown: 'Mumbai'
+        })
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(tableRows($, 're-ex-only').map((row) => row.at(-2))).toEqual([
+      'Check: ORS ID 003, Indus Recycling, 4 Port Lane (same former name). Differs: address line 1 ("3 River Street" / "4 Port Lane"), town ("Kolkata" / "Mumbai"), former name only, with no agreeing address line 1 or town'
+    ])
+  })
+
+  test('Should list each candidate on its own line, naming the site a candidate is already paired with', async () => {
     stubBackend({
       reEx: [
         reExSite('001', 'Bengal Steelworks', '12 Mill Road'),
@@ -469,7 +492,7 @@ describe('overseas sites matches integration', () => {
         .map((item) => $(item).text())
     ).toEqual([
       'Check: ORS ID 001, Bengal <Steel>, 12 Mill Road (same address line 1). Differs: name ("Bengal Steelworks" / "Bengal <Steel>"), town ("Kolkata" / "Howrah")',
-      'Check: ORS ID 002, Bengal Steelworks, 12 Mill Road (no conflicting details)'
+      'Check: ORS ID 002, Bengal Steelworks, 12 Mill Road (no conflicting details). Already paired with ORS ID 002, Bengal Steelworks, 12 Mill Road'
     ])
   })
 

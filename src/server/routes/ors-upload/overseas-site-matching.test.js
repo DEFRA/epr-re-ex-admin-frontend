@@ -270,7 +270,8 @@ describe('matchOverseasSites', () => {
               overseasReprocessorName: 'Bengal Steelworks',
               addressLine1: null
             }),
-            differences: ['formerNameOnly']
+            differences: ['formerNameOnly'],
+            pairedWith: null
           }
         ],
         numberAlsoHeldBy: expect.objectContaining({
@@ -376,7 +377,8 @@ describe('matchOverseasSites', () => {
               site: expect.objectContaining({
                 [field]: registrationServiceValue
               }),
-              differences: [field]
+              differences: [field],
+              pairedWith: null
             }
           ],
           numberAlsoHeldBy: expect.objectContaining({
@@ -447,7 +449,8 @@ describe('matchOverseasSites', () => {
             {
               reason,
               site: expect.objectContaining(registrationServiceDetails),
-              differences: [difference]
+              differences: [difference],
+              pairedWith: null
             }
           ]
         })
@@ -477,6 +480,61 @@ describe('matchOverseasSites', () => {
           'destinationCountry',
           'cityOrTown',
           'packagingWasteCategory'
+        ]
+      })
+    ])
+  })
+
+  test('Should name the re-ex site a registration service candidate is already paired with', () => {
+    const matches = matchOverseasSites(
+      [reExSite(), reExSite({ orsId: '002', cityOrTown: 'Howrah' })],
+      [registrationServiceSite()]
+    )
+
+    expect(matches.reExOnly).toEqual([
+      expect.objectContaining({
+        site: expect.objectContaining({ orsId: '002' }),
+        nearMatches: [
+          {
+            reason: 'sameName',
+            site: expect.objectContaining({ orsId: '001' }),
+            differences: ['cityOrTown'],
+            pairedWith: expect.objectContaining({
+              orsId: '001',
+              cityOrTown: 'Kolkata'
+            })
+          }
+        ]
+      })
+    ])
+  })
+
+  test('Should name the registration service site a re-ex candidate is already paired with', () => {
+    const matches = matchOverseasSites(
+      [reExSite()],
+      [
+        registrationServiceSite(),
+        registrationServiceSite({
+          siteId: 2,
+          orsId: '002',
+          cityOrTown: 'Howrah'
+        })
+      ]
+    )
+
+    expect(matches.registrationServiceOnly).toEqual([
+      expect.objectContaining({
+        site: expect.objectContaining({ orsId: '002' }),
+        nearMatches: [
+          {
+            reason: 'sameName',
+            site: expect.objectContaining({ orsId: '001' }),
+            differences: ['cityOrTown'],
+            pairedWith: expect.objectContaining({
+              orsId: '001',
+              cityOrTown: 'Kolkata'
+            })
+          }
         ]
       })
     ])
@@ -987,7 +1045,8 @@ describe('matchOverseasSites', () => {
               overseasReprocessorName: 'Bengal Steelworks',
               addressLine1: '12 Mill Road'
             }),
-            differences: []
+            differences: [],
+            pairedWith: expect.objectContaining({ orsId: '002' })
           }
         ],
         numberAlsoHeldBy: null
@@ -1711,7 +1770,11 @@ describe('matchOverseasSites', () => {
               overseasReprocessorName: 'Bengal Steelworks',
               addressLine1: '12 Mill Road'
             }),
-            differences: ['overseasReprocessorName']
+            differences: ['overseasReprocessorName'],
+            pairedWith: expect.objectContaining({
+              orsId: '001',
+              overseasReprocessorName: 'Bengal Steelworks'
+            })
           }
         ],
         numberNeededBy: [],
@@ -1740,7 +1803,8 @@ describe('matchOverseasSites', () => {
           {
             reason: 'sameOrsId',
             site: expect.objectContaining(indusRecycling),
-            differences
+            differences,
+            pairedWith: null
           }
         ],
         numberAlsoHeldBy: expect.objectContaining(indusRecycling)
@@ -1755,7 +1819,8 @@ describe('matchOverseasSites', () => {
             site: expect.objectContaining({
               overseasReprocessorName: 'Bengal Steelworks'
             }),
-            differences
+            differences,
+            pairedWith: null
           }
         ],
         numberNeededBy: [],
@@ -2068,7 +2133,8 @@ describe('matchOverseasSites', () => {
               overseasReprocessorName: 'Bengal Steelworks 2',
               addressLine1: '12 Mill Road'
             }),
-            differences: ['overseasReprocessorName']
+            differences: ['overseasReprocessorName'],
+            pairedWith: null
           }
         ],
         numberAlsoHeldBy: null
@@ -2083,7 +2149,8 @@ describe('matchOverseasSites', () => {
               overseasReprocessorName: 'Indus Recycling',
               addressLine1: '4 Port Lane East'
             }),
-            differences: ['addressLine1']
+            differences: ['addressLine1'],
+            pairedWith: null
           }
         ],
         numberAlsoHeldBy: null

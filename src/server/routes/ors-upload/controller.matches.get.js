@@ -50,15 +50,14 @@ const fetchRegistrationServiceSites = (request) =>
     }
   )
 
-/** @type {Record<NearMatchReason, string>} */
+/** @type {Record<Exclude<NearMatchReason, 'sameOrsId'>, string>} */
 const nearMatchReasons = {
   noConflictingDetails: 'no conflicting details',
   noConflictingDetailsUnderFormerName:
     'no conflicting details under a former name',
   sameName: 'same name',
   sameFormerName: 'same former name',
-  sameAddressLine1: 'same address line 1',
-  sameOrsId: 'has held the same ORS ID'
+  sameAddressLine1: 'same address line 1'
 }
 
 /** @type {Record<Exclude<Difference, 'formerNameOnly'>, string>} */
@@ -99,25 +98,65 @@ const heldValueText = (value) => (isNil(value) ? 'blank' : `"${value}"`)
 const heldValuesText = ([reEx, registrationService], field) =>
   `${differenceLabels[field]} (${heldValueText(reEx[field])} / ${heldValueText(registrationService[field])})`
 
+/** @type {('addressLine1' | 'cityOrTown')[]} */
+const fieldsCorroboratingFormerName = ['addressLine1', 'cityOrTown']
+
+/**
+ * Says a pair shares only a former name, giving the values of address line 1
+ * and the town where the list of differences does not already give them.
+ *
+ * @param {ComparedSites} sites
+ * @param {Difference[]} differences
+ */
+const formerNameOnlyText = (sites, differences) =>
+  `former name only, with no agreeing ${fieldsCorroboratingFormerName
+    .map((field) =>
+      differences.includes(field)
+        ? differenceLabels[field]
+        : heldValuesText(sites, field)
+    )
+    .join(' or ')}`
+
 /**
  * @param {ComparedSites} sites
- * @param {Difference} difference
+ * @param {Difference[]} differences
  */
-const differenceText = (sites, difference) =>
-  difference === 'formerNameOnly'
-    ? `former name only, with no agreeing ${heldValuesText(sites, 'addressLine1')} or ${heldValuesText(sites, 'cityOrTown')}`
-    : heldValuesText(sites, difference)
+const differencesText = (sites, differences) =>
+  differences
+    .map((difference) =>
+      difference === 'formerNameOnly'
+        ? formerNameOnlyText(sites, differences)
+        : heldValuesText(sites, difference)
+    )
+    .join(', ')
+
+/**
+ * The re-ex site holds one ORS ID, so it is the one the two sites share.
+ *
+ * @param {NearMatchReason} reason
+ * @param {ComparedSites} sites
+ */
+const nearMatchReasonText = (reason, [reEx]) =>
+  reason === 'sameOrsId'
+    ? `has held ORS ID ${orsIdText(reEx.orsId)}`
+    : nearMatchReasons[reason]
 
 /**
  * @param {NearMatch} nearMatch
  * @param {ComparedSites} sites
  */
-const nearMatchText = (nearMatch, sites) => {
-  const candidate = `Check: ORS ID ${orsIdText(nearMatch.site.orsId)}, ${siteText(nearMatch.site)} (${nearMatchReasons[nearMatch.reason]})`
-  return nearMatch.differences.length
-    ? `${candidate}. Differs: ${nearMatch.differences.map((difference) => differenceText(sites, difference)).join(', ')}`
-    : candidate
-}
+const nearMatchText = ({ reason, site, differences, pairedWith }, sites) =>
+  [
+    `Check: ORS ID ${orsIdText(site.orsId)}, ${siteText(site)} (${nearMatchReasonText(reason, sites)})`,
+    ...(pairedWith
+      ? [
+          `Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
+        ]
+      : []),
+    ...(differences.length
+      ? [`Differs: ${differencesText(sites, differences)}`]
+      : [])
+  ].join('. ')
 
 /**
  * One line for each candidate, saying what stops it pairing.
