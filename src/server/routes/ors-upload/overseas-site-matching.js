@@ -245,6 +245,13 @@ const bothHeldAndDiffer = (key, other) =>
   key !== '' && other !== '' && key !== other
 
 /**
+ * @param {boolean} differs
+ * @param {Difference} difference
+ * @returns {Difference[]}
+ */
+const differenceWhere = (differs, difference) => (differs ? [difference] : [])
+
+/**
  * What stops a re-ex site and a registration service site being the same
  * site, and how they share a name. They must both hold the name and the
  * country, and agree on them. A former name is weaker evidence, so a pair under
@@ -262,21 +269,19 @@ const comparisonOf = (a, b) => {
     sharedName !== 'former' ||
     bothHeldAndAgree(a.line1Key, b.line1Key) ||
     bothHeldAndAgree(a.townKey, b.townKey)
-  /** @type {Difference[]} */
   const differences = [
-    ...(sharedName === null
-      ? /** @type {const} */ (['overseasReprocessorName'])
-      : []),
-    ...(bothHeldAndAgree(a.countryKey, b.countryKey)
-      ? []
-      : /** @type {const} */ (['destinationCountry'])),
+    ...differenceWhere(sharedName === null, 'overseasReprocessorName'),
+    ...differenceWhere(
+      !bothHeldAndAgree(a.countryKey, b.countryKey),
+      'destinationCountry'
+    ),
     ...fieldsComparedWhenBothHeld.filter((_, field) =>
       bothHeldAndDiffer(
         a.keysComparedWhenBothHeld[field],
         b.keysComparedWhenBothHeld[field]
       )
     ),
-    ...(corroborated ? [] : /** @type {const} */ (['formerNameOnly']))
+    ...differenceWhere(!corroborated, 'formerNameOnly')
   ]
   return { sharedName, differences }
 }
