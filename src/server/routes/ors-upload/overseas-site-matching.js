@@ -314,9 +314,7 @@ const isSameSite = (a, b) => sameSiteUnder(a, b) !== null
  * @returns {difference is FieldComparedWhenBothHeld}
  */
 const isFieldComparedWhenBothHeld = (difference) =>
-  /** @type {readonly Difference[]} */ (fieldsComparedWhenBothHeld).includes(
-    difference
-  )
+  fieldsComparedWhenBothHeld.some((field) => field === difference)
 
 /**
  * Whether two sites would be the same site but for fields both hold that
