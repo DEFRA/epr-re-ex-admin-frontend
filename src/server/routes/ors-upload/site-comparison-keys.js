@@ -1,7 +1,8 @@
 /**
- * Other names for a country, under the name the registration service offers
- * for it. Case, punctuation and accents are ignored when comparing, so an
- * alias needs listing only when its letters differ.
+ * Other names for a country, under the name the registration service's
+ * frontend offers for it, in DEFRA/epr-register-enrol-frontend. Case,
+ * punctuation, accents and a leading "The" are ignored when comparing, so an
+ * alias needs listing only when its letters differ otherwise.
  *
  * @type {Record<string, string[]>}
  */
@@ -13,11 +14,14 @@ export const countryAliases = {
     'United Kingdom of Great Britain and Northern Ireland'
   ],
   'United Arab Emirates': ['UAE'],
-  Turkey: ['Türkiye'],
-  Netherlands: ['Holland', 'The Netherlands'],
+  Turkey: ['Türkiye', 'Republic of Türkiye'],
+  Netherlands: ['Holland', 'Kingdom of the Netherlands'],
+  Ireland: ['Republic of Ireland', 'Eire'],
+  Slovakia: ['Slovak Republic'],
+  Taiwan: ['Taiwan, Province of China'],
   'Czech Republic': ['Czechia'],
   "Côte d'Ivoire": ['Ivory Coast'],
-  'South Korea': ['Republic of Korea', 'Korea'],
+  'South Korea': ['Republic of Korea', 'Korea, Republic of', 'Korea'],
   'North Korea': ["Democratic People's Republic of Korea"],
   Russia: ['Russian Federation'],
   China: ["People's Republic of China"],
@@ -37,13 +41,11 @@ export const countryAliases = {
   'North Macedonia': ['Macedonia'],
   Eswatini: ['Swaziland'],
   'Cabo Verde': ['Cape Verde'],
-  Myanmar: ['Burma'],
+  Myanmar: ['Burma', 'Myanmar (Burma)'],
   Brunei: ['Brunei Darussalam'],
   'Timor-Leste': ['East Timor'],
   'Vatican City': ['Holy See'],
   Micronesia: ['Federated States of Micronesia'],
-  Gambia: ['The Gambia'],
-  Bahamas: ['The Bahamas'],
   Palestine: ['State of Palestine']
 }
 
@@ -57,8 +59,13 @@ export const companySuffixes = [
   'Limited',
   'Ltd',
   'Private Limited',
+  'Private Ltd',
+  'Pvt Limited',
   'Pvt Ltd',
+  'Pte Ltd',
   'Pty Ltd',
+  'Ltda',
+  'Ltd Şti',
   'Co',
   'Company',
   'LLC',
@@ -70,18 +77,22 @@ export const companySuffixes = [
   'PLC',
   'GmbH',
   'AG',
+  'KG',
   'SA',
   'SAS',
   'SARL',
   'SL',
   'SRL',
+  'sro',
+  'Sp z oo',
   'SpA',
   'BV',
   'NV',
   'AS',
   'Sdn Bhd',
   'Bhd',
-  'Tbk'
+  'Tbk',
+  'JSC'
 ]
 
 /**
@@ -91,8 +102,9 @@ export const companySuffixes = [
 export const companyPrefixes = ['PT']
 
 /**
- * Removes the accents of the Latin, Greek and Cyrillic scripts, and keeps any
- * other mark, such as a Japanese voicing mark, which changes the letter.
+ * Removes the accents from Latin letters. A mark on a letter of another
+ * script, such as a Japanese voicing mark or the breve of Cyrillic "й", makes
+ * a different letter, so it stays.
  *
  * @param {string | null | undefined} value
  * @returns {string}
@@ -100,14 +112,15 @@ export const companyPrefixes = ['PT']
 const foldAccents = (value) =>
   (value ?? '')
     .normalize('NFD')
-    .replaceAll(/[\u0300-\u036f]/gu, '')
+    .replaceAll(/(\p{Script=Latin})[\u0300-\u036f]+/gu, '$1')
     .normalize('NFC')
     .toLowerCase()
 
 /**
  * The words of a value. An apostrophe joins the letters either side of it, as
- * in "O'Neill", and so does a full stop after a single letter, as in "S.A.".
- * Any other full stop separates words, as in "Acme.Ltd".
+ * in "O'Neill". A full stop or slash after a single letter joins it to the
+ * next, as in "S.A." and "A/S". Any other full stop separates words, as in
+ * "Acme.Ltd".
  *
  * @param {string | null | undefined} value
  * @returns {string[]}
@@ -115,7 +128,7 @@ const foldAccents = (value) =>
 const wordsOf = (value) =>
   foldAccents(value)
     .replaceAll(/['’]/gu, '')
-    .replaceAll(/(?<![\p{L}\p{N}])(\p{L})\./gu, '$1')
+    .replaceAll(/(?<![\p{L}\p{N}])(\p{L})[./]/gu, '$1')
     .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
 
@@ -137,7 +150,9 @@ const countryByAlias = new Map(
  * @returns {string}
  */
 export const countryKeyOf = (country) => {
-  const key = normalise(country)
+  const words = wordsOf(country)
+  const startsWithThe = words[0] === 'the' && words.length > 1
+  const key = (startsWithThe ? words.slice(1) : words).join('')
   return countryByAlias.get(key) ?? key
 }
 

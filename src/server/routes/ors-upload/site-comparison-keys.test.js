@@ -25,6 +25,10 @@ describe('site comparison keys', () => {
       expect(normalise('ガワ')).not.toBe(normalise('カワ'))
     })
 
+    test('Should keep a Cyrillic letter that only looks like an accented one', () => {
+      expect(normalise('й')).not.toBe(normalise('и'))
+    })
+
     test('Should treat a missing value as blank', () => {
       expect(normalise(null)).toBe('')
       expect(normalise(undefined)).toBe('')
@@ -46,7 +50,17 @@ describe('site comparison keys', () => {
       ['Ivory Coast', "Côte d'Ivoire"],
       ["Cote d'Ivoire", "Côte d'Ivoire"],
       ['Republic of Korea', 'South Korea'],
-      ['Russian Federation', 'Russia']
+      ['Russian Federation', 'Russia'],
+      ['Republic of Ireland', 'Ireland'],
+      ['Eire', 'Ireland'],
+      ['Slovak Republic', 'Slovakia'],
+      ['Korea, Republic of', 'South Korea'],
+      ['Taiwan, Province of China', 'Taiwan'],
+      ['Myanmar (Burma)', 'Myanmar'],
+      ['Republic of Türkiye', 'Turkey'],
+      ['Kingdom of the Netherlands', 'Netherlands'],
+      ['The UK', 'United Kingdom'],
+      ['The United States', 'United States']
     ])('Should treat %s as the same country as %s', (alias, country) => {
       expect(countryKeyOf(alias)).toBe(countryKeyOf(country))
     })
@@ -60,6 +74,10 @@ describe('site comparison keys', () => {
 
     test('Should compare a country with no alias by its normalised name', () => {
       expect(countryKeyOf(' INDIA ')).toBe(countryKeyOf('India'))
+    })
+
+    test('Should keep a country that is only the word "The"', () => {
+      expect(countryKeyOf('The')).toBe('the')
     })
 
     test('Should treat a missing country as blank', () => {
@@ -108,7 +126,17 @@ describe('site comparison keys', () => {
       'PT Bengal Steelworks',
       'P.T. Bengal Steelworks Tbk',
       'Bengal Steelworks.Ltd',
-      'PT.Bengal Steelworks'
+      'PT.Bengal Steelworks',
+      'Bengal Steelworks A/S',
+      'Bengal Steelworks Pvt. Limited',
+      'Bengal Steelworks Private Ltd',
+      'Bengal Steelworks Pte. Ltd.',
+      'Bengal Steelworks Ltd. Şti.',
+      'Bengal Steelworks Sp. z o.o.',
+      'Bengal Steelworks JSC',
+      'Bengal Steelworks GmbH & Co. KG',
+      'Bengal Steelworks Ltda',
+      'Bengal Steelworks s.r.o.'
     ])('Should treat %s as the same name without its company form', (name) => {
       expect(nameKeyOf(name)).toBe(nameKeyOf('Bengal Steelworks'))
     })

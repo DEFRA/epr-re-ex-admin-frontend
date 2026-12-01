@@ -749,6 +749,40 @@ describe('matchOverseasSites', () => {
     ])
   })
 
+  test('Should collapse copies of a site whose name differs only by a company form or whose country differs only by an alias', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ destinationCountry: 'Turkey' })],
+      [
+        registrationServiceSite({
+          siteId: 1,
+          year: 2027,
+          destinationCountry: 'Turkey'
+        }),
+        registrationServiceSite({
+          siteId: 7,
+          year: 2028,
+          orsId: '005',
+          overseasReprocessorName: 'Bengal Steelworks Pvt Ltd',
+          destinationCountry: 'Türkiye'
+        })
+      ]
+    )
+
+    expect(matches.registrationServiceOnly).toEqual([])
+    expect(matches.differentNumber).toEqual([])
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        registrationService: expect.objectContaining({
+          orsId: '005',
+          applications: [
+            expect.objectContaining({ year: 2027, orsId: '001' }),
+            expect.objectContaining({ year: 2028, orsId: '005' })
+          ]
+        })
+      })
+    ])
+  })
+
   test('Should keep apart two sites with the same details on one application, since an application holds each site once, and add a later copy to the one sharing its number', () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '001' }), reExSite({ orsId: '002' })],
