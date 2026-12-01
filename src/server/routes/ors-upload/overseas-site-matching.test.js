@@ -788,11 +788,11 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test('Should mark a swap when the numbers come back round to any number the first site has held', () => {
+  test('Should mark a swap when the numbers come back round to a number the first site holds from an earlier application', () => {
     const matches = matchOverseasSites(
       [
         reExSite({ orsId: '001' }),
-        reExSite({ orsId: '002', ...indusRecycling })
+        reExSite({ orsId: '004', ...indusRecycling })
       ],
       [
         registrationServiceSite({ year: 2027, orsId: '004' }),
