@@ -149,6 +149,36 @@ describe('matchOverseasSites', () => {
     expect(matches.sameNumber).toHaveLength(1)
   })
 
+  test('Should pair sites whose country is written two ways or whose name has a company form, ignoring accents', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({
+          destinationCountry: 'USA',
+          overseasReprocessorName: 'Hudson Polymers LLC',
+          cityOrTown: 'Newark'
+        })
+      ],
+      [
+        registrationServiceSite({
+          destinationCountry: 'United States',
+          overseasReprocessorName: 'Hudson Polymers',
+          cityOrTown: 'Newárk'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toHaveLength(1)
+  })
+
+  test('Should keep apart sites with the same name and address in countries that are not aliases', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ destinationCountry: 'North Korea' })],
+      [registrationServiceSite({ destinationCountry: 'South Korea' })]
+    )
+
+    expect(matches.sameNumber).toHaveLength(0)
+  })
+
   test('Should pair sites when the registration service leaves an address field blank', () => {
     const matches = matchOverseasSites(
       [reExSite({ addressLine2: 'Unit 4', stateProvinceOrRegion: 'Bengal' })],
@@ -1115,7 +1145,7 @@ describe('matchOverseasSites', () => {
         registrationServiceSite({ year: 2027 }),
         registrationServiceSite({
           year: 2028,
-          overseasReprocessorName: 'Bengal Steel Works Ltd'
+          overseasReprocessorName: 'Bengal Steel Mills'
         })
       ]
     )
@@ -1125,7 +1155,7 @@ describe('matchOverseasSites', () => {
       {
         site: expect.objectContaining({
           orsId: '001',
-          overseasReprocessorName: 'Bengal Steel Works Ltd'
+          overseasReprocessorName: 'Bengal Steel Mills'
         }),
         nearMatches: [
           {

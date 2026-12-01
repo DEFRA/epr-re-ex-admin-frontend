@@ -1,3 +1,5 @@
+import { countryKeyOf, nameKeyOf, normalise } from './site-comparison-keys.js'
+
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
@@ -126,10 +128,6 @@
  * @typedef {{ site: S, key: Comparable, numbers: string[] }} KeyedSite
  */
 
-/** @param {string | null | undefined} value */
-const normalise = (value) =>
-  (value ?? '').toLowerCase().replaceAll(/[^\p{L}\p{N}]+/gu, '')
-
 /**
  * The fields that tell two sites apart only when both hold them. The
  * registration service holds no postcode or region today, so for now only the
@@ -153,8 +151,8 @@ const fieldsComparedWhenBothHeld = /** @type {const} */ ([
  * @returns {Comparable}
  */
 const comparable = (site) => {
-  const countryKey = normalise(site.destinationCountry)
-  const nameKey = normalise(site.overseasReprocessorName)
+  const countryKey = countryKeyOf(site.destinationCountry)
+  const nameKey = nameKeyOf(site.overseasReprocessorName)
   const line1Key = normalise(site.addressLine1)
   return {
     orsId: site.orsId ?? null,
