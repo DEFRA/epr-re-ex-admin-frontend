@@ -254,7 +254,8 @@ describe('overseas sites matches integration', () => {
         'Indus Recycling',
         'India',
         '4 Port Lane',
-        '-'
+        '-',
+        'Clash: Delta Steel, 9 Dock Road (keeps it)'
       ],
       [
         '500049',
@@ -263,7 +264,8 @@ describe('overseas sites matches integration', () => {
         'Kaveri Plastics',
         'India',
         '8 Canal Road',
-        'Check: ORS ID 009, Kaveri Plastics, 10 Canal Road (same name)'
+        'Check: ORS ID 009, Kaveri Plastics, 10 Canal Road (same name)',
+        '-'
       ]
     ])
     expect(tableRows($, 'registration-service-only')).toEqual([
@@ -287,7 +289,7 @@ describe('overseas sites matches integration', () => {
         '9 Dock Road',
         '2027 Started, ORS ID 003 (deselected)',
         '-',
-        '-'
+        'Clash: Indus Recycling, 4 Port Lane (needs 003)'
       ],
       [
         '500049',
@@ -343,13 +345,13 @@ describe('overseas sites matches integration', () => {
       },
       {
         open: false,
-        heading: 'In re-ex only (2)',
+        heading: 'In re-ex only (2, 1 with a clash)',
         summary: 'Show the re-ex sites with no match',
         tables: 1
       },
       {
         open: false,
-        heading: 'In the registration service only (4)',
+        heading: 'In the registration service only (4, 2 with a clash)',
         summary: 'Show the registration service sites with no match',
         tables: 1
       }

@@ -152,13 +152,17 @@ const renumberingLabels = {
   blocked: 'Blocked'
 }
 
+/** @param {RegistrationServiceSite} holder */
+const clashText = (holder) =>
+  `${renumberingLabels.clash}: ${siteText(holder)} (keeps it)`
+
 /** @param {NumberReturn} numberReturn */
 const numberReturnText = (numberReturn) => {
   switch (numberReturn.renumbering) {
     case 'free':
       return '-'
     case 'clash':
-      return `${renumberingLabels.clash}: ${siteText(numberReturn.holder)} (keeps it)`
+      return clashText(numberReturn.holder)
     case 'blocked':
       return `${renumberingLabels.blocked}: ${siteText(numberReturn.keptBy)} keeps ${numberReturn.keptNumber}`
     default:
@@ -202,25 +206,29 @@ const differentNumberGroup = (pairs) => ({
 /** @param {OverseasSiteMatches['reExOnly']} sites */
 const reExOnlyGroup = (sites) => ({
   id: 're-ex-only',
+  clashes: sites.filter(({ numberHeldBy }) => numberHeldBy).length,
   emptyText: 'Every re-ex site matches a registration service site.',
   showText: 'Show the re-ex sites with no match',
   head: [
     ...registrationHead,
     { text: 'ORS ID' },
     ...siteHead,
-    { text: 'Compare with the registration service' }
+    { text: 'Compare with the registration service' },
+    { text: 'ORS ID already held by' }
   ],
-  rows: sites.map(({ site, nearMatches }) => [
+  rows: sites.map(({ site, nearMatches, numberHeldBy }) => [
     ...registrationCells(site),
     ...cells([site.orsId]),
     ...siteCells(site),
-    { text: nearMatchesText(nearMatches) }
+    { text: nearMatchesText(nearMatches) },
+    { text: numberHeldBy ? clashText(numberHeldBy) : '-' }
   ])
 })
 
 /** @param {OverseasSiteMatches['registrationServiceOnly']} sites */
 const registrationServiceOnlyGroup = (sites) => ({
   id: 'registration-service-only',
+  clashes: sites.filter(({ numberNeededBy }) => numberNeededBy.length).length,
   emptyText: 'Every registration service site matches a re-ex site.',
   showText: 'Show the registration service sites with no match',
   head: [
@@ -229,7 +237,7 @@ const registrationServiceOnlyGroup = (sites) => ({
     ...siteHead,
     applicationsHead,
     { text: 'Compare with re-ex' },
-    { text: 'ORS ID needed back by' }
+    { text: 'ORS ID needed by' }
   ],
   rows: sites.map(({ site, nearMatches, numberNeededBy }) => [
     ...registrationCells(site),
