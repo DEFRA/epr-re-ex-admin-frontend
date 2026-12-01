@@ -209,6 +209,27 @@ const applicationsHead = { text: 'Applications' }
 
 const candidatesHead = { text: 'Check' }
 
+/**
+ * Says which kind of field differs in a pair: the address, the packaging waste
+ * category, or both.
+ *
+ * @param {Difference[]} differences
+ * @returns {string[]}
+ */
+const differsChecks = (differences) => {
+  const category = differences.includes('packagingWasteCategory')
+  const address = differences.some(
+    (difference) => difference !== 'packagingWasteCategory'
+  )
+  if (address && category) {
+    return ['address and category differ']
+  }
+  if (category) {
+    return ['category differs']
+  }
+  return address ? ['address differs'] : []
+}
+
 /** @param {SitePair} pair */
 const candidatesText = ({
   reEx,
@@ -221,7 +242,7 @@ const candidatesText = ({
     ...(severalCandidates ? ['several candidates'] : []),
     ...(registrationService.severalNumbers ? ['several ORS IDs'] : []),
     ...(formerName ? ['former name'] : []),
-    ...(differences.length ? ['address differs'] : [])
+    ...differsChecks(differences)
   ]
   if (!checks.length) {
     return '-'

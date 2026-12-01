@@ -383,7 +383,7 @@ describe('overseas sites matches integration', () => {
     const { $ } = await getPage()
 
     expect($('[data-testid="matching-summary"]').text()).toBe(
-      'Two sites in a registration match when their destination country and reprocessor name agree, and each address field and the packaging waste category agree too wherever both sides hold them. Sites that have held an ORS ID in common also match when only an address field or the packaging waste category differs. Otherwise the ORS ID decides only which group a pair shows under. Anything marked "Check" needs a person to judge it.'
+      'Two sites in a registration match when their destination country and reprocessor name agree, and each address field and the packaging waste category agree too wherever both sides hold them. Sites that have held an ORS ID in common also match when only an address field or the packaging waste category differs. A match on a shared ORS ID comes before a match on a different ORS ID or none. Anything marked "Check" needs a person to judge it.'
     )
     expect(
       $('[data-testid="marks"] .govuk-summary-list__key')
@@ -392,6 +392,8 @@ describe('overseas sites matches integration', () => {
     ).toEqual([
       'Check: former name',
       'Check: address differs',
+      'Check: category differs',
+      'Check: address and category differ',
       'Check: several candidates',
       'Check: several ORS IDs',
       'Check: None',
@@ -462,7 +464,7 @@ describe('overseas sites matches integration', () => {
     ])
   })
 
-  test('Should mark a pair whose address differs, giving each differing field with both values, alongside any other mark', async () => {
+  test('Should mark a pair whose address or category differs, giving each differing field with both values, alongside any other mark', async () => {
     stubBackend({
       reEx: [
         reExSite('001', 'Bengal Steelworks', '12 Mill Road'),
@@ -470,13 +472,17 @@ describe('overseas sites matches integration', () => {
           '003',
           'Acme Recycling (formerly Ganges Metals)',
           '3 River Street'
-        )
+        ),
+        reExSite('004', 'Indus Recycling', '4 Port Lane')
       ],
       registrationService: [
         registrationServiceSite('001', 'Bengal Steelworks', '14 Mill Road', {
           cityOrTown: 'Howrah'
         }),
         registrationServiceSite('003', 'Ganges Metals', '3 River Street', {
+          packagingWasteCategory: 'aluminium'
+        }),
+        registrationServiceSite('004', 'Indus Recycling', '6 Port Lane', {
           packagingWasteCategory: 'aluminium'
         })
       ]
@@ -493,7 +499,11 @@ describe('overseas sites matches integration', () => {
       ],
       [
         '003',
-        'Check: former name, address differs. Differs: packaging waste category ("steel" / "aluminium")'
+        'Check: former name, category differs. Differs: packaging waste category ("steel" / "aluminium")'
+      ],
+      [
+        '004',
+        'Check: address and category differ. Differs: address line 1 ("4 Port Lane" / "6 Port Lane"), packaging waste category ("steel" / "aluminium")'
       ]
     ])
     expect(tableRows($, 're-ex-only')).toEqual([])

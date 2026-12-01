@@ -818,8 +818,7 @@ const canPairAtAll = (r, s) => areSameSite(r, s) || pairDespiteDifferences(r, s)
 
 /**
  * Whether either site of a pair could have paired with more than one site on
- * the other side of its registration. A pair of the same site counts only
- * other sites that are the same site, since those pair first.
+ * the other side of its registration.
  *
  * @param {KeyedSite<OverseasSiteRow>[]} reExSites
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
@@ -829,21 +828,18 @@ const severalCandidatesIn = (reExSites, registrationServiceSites) => {
    * @param {KeyedSite<OverseasSiteRow>} reExSite
    * @param {KeyedSite<RegistrationServiceSite>} partner
    */
-  return (reExSite, partner) => {
-    const canPair = areSameSite(reExSite, partner) ? areSameSite : canPairAtAll
-    return (
-      registrationServiceSites.filter((s) => canPair(reExSite, s)).length > 1 ||
-      reExSites.filter((r) => canPair(r, partner)).length > 1
-    )
-  }
+  return (reExSite, partner) =>
+    registrationServiceSites.filter((s) => canPairAtAll(reExSite, s)).length >
+      1 || reExSites.filter((r) => canPairAtAll(r, partner)).length > 1
 }
 
 /**
- * Pairs the sites of one registration that are the same site. Where several
- * sites could pair, sites that share a number pair first. A blank field lets a
- * site be the same as several on the other side, so a site moves to another
- * partner when that lets one more site pair. Sites left over that have held a
- * number in common pair last when only fields both hold differ.
+ * Pairs the sites of one registration that are the same site, or that have
+ * held a number in common and differ only on fields both hold. Where several
+ * sites could pair, the same site sharing a number pairs first, then sites
+ * sharing a number whose fields differ, then the same site under another
+ * number. A blank field lets a site be the same as several on the other side,
+ * so a site moves to another partner when that lets one more site pair.
  *
  * @param {KeyedSite<OverseasSiteRow>[]} reExSites
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
@@ -881,8 +877,8 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
     }
   }
   pairWhere((r, s) => areSameSite(r, s) && sharesNumber(r, s))
-  pairWhere((r, s) => areSameSite(r, s) && !sharesNumber(r, s))
   pairWhere(pairDespiteDifferences)
+  pairWhere(areSameSite)
   return pairs
 }
 
