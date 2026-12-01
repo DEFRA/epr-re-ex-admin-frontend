@@ -110,6 +110,7 @@ const applicationsText = (site) =>
 const sameNumberGroup = (pairs) => ({
   id: 'same-number',
   emptyText: 'No sites match with the same ORS ID.',
+  showText: 'Show the sites matched with the same ORS ID',
   head: [
     ...registrationHead,
     { text: 'ORS ID' },
@@ -156,6 +157,7 @@ const numberNeededByText = (reExSites) =>
 const differentNumberGroup = (pairs) => ({
   id: 'different-number',
   emptyText: 'No sites match with a different ORS ID.',
+  showText: 'Show the sites matched with a different ORS ID',
   head: [
     ...registrationHead,
     { text: 'Re-ex ORS ID' },
@@ -177,6 +179,7 @@ const differentNumberGroup = (pairs) => ({
 const reExOnlyGroup = (sites) => ({
   id: 're-ex-only',
   emptyText: 'Every re-ex site matches a registration service site.',
+  showText: 'Show the re-ex sites with no match',
   head: [
     ...registrationHead,
     { text: 'ORS ID' },
@@ -195,6 +198,7 @@ const reExOnlyGroup = (sites) => ({
 const registrationServiceOnlyGroup = (sites) => ({
   id: 'registration-service-only',
   emptyText: 'Every registration service site matches a re-ex site.',
+  showText: 'Show the registration service sites with no match',
   head: [
     ...registrationHead,
     { text: 'ORS ID' },
