@@ -76,8 +76,13 @@ const volgaFibres = {
  */
 const numberReturns = (matches) =>
   matches.differentNumber.map(
-    ({ reEx, registrationService, severalCandidates, ...numberReturn }) =>
-      numberReturn
+    ({
+      reEx,
+      registrationService,
+      severalCandidates,
+      formerName,
+      ...numberReturn
+    }) => numberReturn
   )
 
 describe('matchOverseasSites', () => {
@@ -116,7 +121,8 @@ describe('matchOverseasSites', () => {
               }
             ]
           },
-          severalCandidates: false
+          severalCandidates: false,
+          formerName: false
         }
       ],
       differentNumber: [],
@@ -148,6 +154,174 @@ describe('matchOverseasSites', () => {
     )
 
     expect(matches.sameNumber).toHaveLength(1)
+  })
+
+  test('Should pair sites whose country is written two ways or whose name has a company form, ignoring accents', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({
+          destinationCountry: 'USA',
+          overseasReprocessorName: 'Hudson Polymers LLC',
+          cityOrTown: 'Newark'
+        })
+      ],
+      [
+        registrationServiceSite({
+          destinationCountry: 'United States',
+          overseasReprocessorName: 'Hudson Polymers',
+          cityOrTown: 'Newárk'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toHaveLength(1)
+  })
+
+  test.each([
+    ['Acme Recycling (formerly Bengal Steelworks)', 'Bengal Steelworks Ltd'],
+    ['Bengal Steelworks', 'Acme Recycling (f/k/a Bengal Steelworks Ltd)'],
+    [
+      'Acme Recycling (formerly Bengal Steelworks)',
+      'Indus Recycling (formerly Bengal Steelworks)'
+    ]
+  ])(
+    'Should pair a site named %s with one named %s on a former name, and mark the pair',
+    (reExName, registrationServiceName) => {
+      const matches = matchOverseasSites(
+        [reExSite({ overseasReprocessorName: reExName })],
+        [
+          registrationServiceSite({
+            overseasReprocessorName: registrationServiceName
+          })
+        ]
+      )
+
+      expect(matches.sameNumber).toEqual([
+        expect.objectContaining({ formerName: true })
+      ])
+    }
+  )
+
+  test.each([
+    ['Bengal Steelworks (previously Acme Recycling)', 'Bengal Steelworks'],
+    [
+      'Bengal Steelworks (formerly Acme Recycling)',
+      'Bengal Steelworks (formerly Indus Recycling)'
+    ]
+  ])(
+    'Should pair a site named %s with one named %s on its current name, without the former-name mark',
+    (reExName, registrationServiceName) => {
+      const matches = matchOverseasSites(
+        [reExSite({ overseasReprocessorName: reExName })],
+        [
+          registrationServiceSite({
+            overseasReprocessorName: registrationServiceName
+          })
+        ]
+      )
+
+      expect(matches.sameNumber).toEqual([
+        expect.objectContaining({ formerName: false })
+      ])
+    }
+  )
+
+  test.each([
+    ['address line 1', { cityOrTown: null }],
+    ['town', { addressLine1: null }]
+  ])(
+    'Should pair on a former name when the %s agrees as well',
+    (_, blankFields) => {
+      const matches = matchOverseasSites(
+        [
+          reExSite({
+            overseasReprocessorName:
+              'Acme Recycling (formerly Bengal Steelworks)'
+          })
+        ],
+        [registrationServiceSite(blankFields)]
+      )
+
+      expect(matches.sameNumber).toEqual([
+        expect.objectContaining({ formerName: true })
+      ])
+    }
+  )
+
+  test('Should leave sites unpaired on a former name when no address line 1 or town agrees', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite({
+          overseasReprocessorName: 'Acme Recycling (formerly Bengal Steelworks)'
+        })
+      ],
+      [registrationServiceSite({ addressLine1: null, cityOrTown: null })]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.reExOnly).toEqual([
+      {
+        site: expect.objectContaining({ orsId: '001' }),
+        nearMatches: [
+          {
+            reason: 'sameFormerName',
+            orsId: '001',
+            overseasReprocessorName: 'Bengal Steelworks',
+            addressLine1: null
+          }
+        ],
+        numberHeldBy: expect.objectContaining({
+          overseasReprocessorName: 'Bengal Steelworks'
+        })
+      }
+    ])
+  })
+
+  test('Should say a near match with no conflicting details shares only a former name', () => {
+    const matches = matchOverseasSites(
+      [
+        reExSite(),
+        reExSite({
+          orsId: '002',
+          overseasReprocessorName: 'Acme Recycling (formerly Bengal Steelworks)'
+        })
+      ],
+      [registrationServiceSite()]
+    )
+
+    expect(matches.reExOnly).toEqual([
+      {
+        site: expect.objectContaining({ orsId: '002' }),
+        nearMatches: [
+          expect.objectContaining({
+            reason: 'noConflictingDetailsUnderFormerName'
+          })
+        ],
+        numberHeldBy: null
+      }
+    ])
+  })
+
+  test('Should keep apart a site whose name only contains the other name', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ overseasReprocessorName: 'Bengal' })],
+      [
+        registrationServiceSite({
+          overseasReprocessorName: 'Bengal Steelworks'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toHaveLength(0)
+  })
+
+  test('Should keep apart sites with the same name and address in countries that are not aliases', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ destinationCountry: 'North Korea' })],
+      [registrationServiceSite({ destinationCountry: 'South Korea' })]
+    )
+
+    expect(matches.sameNumber).toHaveLength(0)
   })
 
   test('Should pair sites when the registration service leaves an address field blank', () => {
@@ -235,7 +409,8 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '002' }),
         registrationService: expect.objectContaining({ orsId: '002' }),
-        severalCandidates: true
+        severalCandidates: true,
+        formerName: false
       }
     ])
     expect(matches.differentNumber).toEqual([])
@@ -269,6 +444,7 @@ describe('matchOverseasSites', () => {
         reEx: expect.objectContaining({ orsId: '005' }),
         registrationService: expect.objectContaining({ orsId: '001' }),
         severalCandidates: true,
+        formerName: false,
         renumbering: 'free'
       }
     ])
@@ -436,6 +612,7 @@ describe('matchOverseasSites', () => {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: '004' }),
         severalCandidates: false,
+        formerName: false,
         renumbering: 'free'
       }
     ])
@@ -457,6 +634,7 @@ describe('matchOverseasSites', () => {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: '004' }),
         severalCandidates: false,
+        formerName: false,
         renumbering: 'clash',
         holder: expect.objectContaining({
           orsId: '001',
@@ -679,7 +857,8 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '002' }),
         registrationService: expect.objectContaining({ orsId: '002' }),
-        severalCandidates: true
+        severalCandidates: true,
+        formerName: false
       }
     ])
     expect(matches.differentNumber).toEqual([])
@@ -726,6 +905,40 @@ describe('matchOverseasSites', () => {
         siteId: 7,
         selected: true
       }
+    ])
+  })
+
+  test('Should collapse copies of a site whose name differs only by a company form or whose country differs only by an alias', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ destinationCountry: 'Turkey' })],
+      [
+        registrationServiceSite({
+          siteId: 1,
+          year: 2027,
+          destinationCountry: 'Turkey'
+        }),
+        registrationServiceSite({
+          siteId: 7,
+          year: 2028,
+          orsId: '005',
+          overseasReprocessorName: 'Bengal Steelworks Pvt Ltd',
+          destinationCountry: 'Türkiye'
+        })
+      ]
+    )
+
+    expect(matches.registrationServiceOnly).toEqual([])
+    expect(matches.differentNumber).toEqual([])
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        registrationService: expect.objectContaining({
+          orsId: '005',
+          applications: [
+            expect.objectContaining({ year: 2027, orsId: '001' }),
+            expect.objectContaining({ year: 2028, orsId: '005' })
+          ]
+        })
+      })
     ])
   })
 
@@ -1349,7 +1562,7 @@ describe('matchOverseasSites', () => {
         registrationServiceSite({ year: 2027 }),
         registrationServiceSite({
           year: 2028,
-          overseasReprocessorName: 'Bengal Steel Works Ltd'
+          overseasReprocessorName: 'Bengal Steel Mills'
         })
       ]
     )
@@ -1359,7 +1572,7 @@ describe('matchOverseasSites', () => {
       {
         site: expect.objectContaining({
           orsId: '001',
-          overseasReprocessorName: 'Bengal Steel Works Ltd'
+          overseasReprocessorName: 'Bengal Steel Mills'
         }),
         nearMatches: [
           {
@@ -1499,6 +1712,7 @@ describe('matchOverseasSites', () => {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: null }),
         severalCandidates: false,
+        formerName: false,
         renumbering: 'free'
       }
     ])
@@ -1534,7 +1748,8 @@ describe('matchOverseasSites', () => {
             expect.objectContaining({ siteId: 2 })
           ]
         }),
-        severalCandidates: false
+        severalCandidates: false,
+        formerName: false
       }
     ])
     expect(matches.differentNumber).toEqual([])
