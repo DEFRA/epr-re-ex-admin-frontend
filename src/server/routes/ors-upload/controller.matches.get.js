@@ -1,4 +1,7 @@
+import escape from 'lodash/escape.js'
+
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
+import { isNil } from '#server/common/helpers/is-nil.js'
 import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import {
@@ -20,7 +23,7 @@ import { matchOverseasSites } from './overseas-site-matching.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
+ * @import { Difference, NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
  */
 
 const logger = createLogger()
@@ -54,7 +57,20 @@ const nearMatchReasons = {
     'no conflicting details under a former name',
   sameName: 'same name',
   sameFormerName: 'same former name',
-  sameAddressLine1: 'same address line 1'
+  sameAddressLine1: 'same address line 1',
+  sameOrsId: 'same ORS ID'
+}
+
+/** @type {Record<Exclude<Difference, 'formerNameOnly'>, string>} */
+const differenceLabels = {
+  overseasReprocessorName: 'name',
+  destinationCountry: 'country',
+  addressLine1: 'address line 1',
+  addressLine2: 'address line 2',
+  cityOrTown: 'town',
+  stateProvinceOrRegion: 'region',
+  postcode: 'postcode',
+  packagingWasteCategory: 'packaging waste category'
 }
 
 /** @param {string | null | undefined} orsId */
@@ -64,16 +80,63 @@ const orsIdText = (orsId) => orsId ?? 'None'
 const siteText = (site) =>
   `${toDisplayValue(site.overseasReprocessorName)}, ${toDisplayValue(site.addressLine1)}`
 
-/** @param {NearMatch[]} nearMatches */
-const nearMatchesText = (nearMatches) =>
+/**
+ * A value exactly as a service holds it, so a reader can see a difference in
+ * case, spacing or punctuation.
+ *
+ * @param {string | null | undefined} value
+ */
+const heldValueText = (value) => (isNil(value) ? 'blank' : `"${value}"`)
+
+/**
+ * The two sites of a comparison, re-ex's first.
+ * @typedef {[reEx: OverseasSiteRow, registrationService: OverseasSiteRow]} ComparedSites
+ */
+
+/**
+ * @param {ComparedSites} sites
+ * @param {keyof typeof differenceLabels} field
+ */
+const heldValuesText = ([reEx, registrationService], field) =>
+  `${differenceLabels[field]} (${heldValueText(reEx[field])} / ${heldValueText(registrationService[field])})`
+
+/**
+ * @param {ComparedSites} sites
+ * @param {Difference} difference
+ */
+const differenceText = (sites, difference) =>
+  difference === 'formerNameOnly'
+    ? `former name only, with no agreeing ${heldValuesText(sites, 'addressLine1')} or ${heldValuesText(sites, 'cityOrTown')}`
+    : heldValuesText(sites, difference)
+
+/**
+ * @param {NearMatch} nearMatch
+ * @param {ComparedSites} sites
+ */
+const nearMatchText = (nearMatch, sites) => {
+  const candidate = `Check: ORS ID ${orsIdText(nearMatch.site.orsId)}, ${siteText(nearMatch.site)} (${nearMatchReasons[nearMatch.reason]})`
+  return nearMatch.differences.length
+    ? `${candidate}. Differs: ${nearMatch.differences.map((difference) => differenceText(sites, difference)).join(', ')}`
+    : candidate
+}
+
+/**
+ * One line for each candidate, saying what stops it pairing.
+ *
+ * @param {NearMatch[]} nearMatches
+ * @param {(candidate: OverseasSiteRow) => ComparedSites} sitesWith
+ */
+const nearMatchesCell = (nearMatches, sitesWith) =>
   nearMatches.length
-    ? nearMatches
-        .map(
-          (nearMatch) =>
-            `Check: ORS ID ${orsIdText(nearMatch.orsId)}, ${siteText(nearMatch)} (${nearMatchReasons[nearMatch.reason]})`
-        )
-        .join('; ')
-    : '-'
+    ? {
+        html: `<ul class="govuk-list">${nearMatches
+          .map(
+            (nearMatch) =>
+              `<li>${escape(nearMatchText(nearMatch, sitesWith(nearMatch.site)))}</li>`
+          )
+          .join('')}</ul>`
+      }
+    : { text: '-' }
 
 /** @param {(string | number | null | undefined)[]} values */
 const cells = (values) =>
@@ -237,7 +300,7 @@ const reExOnlyGroup = (sites) => ({
     ...registrationCells(site),
     ...cells([site.orsId]),
     ...siteCells(site),
-    { text: nearMatchesText(nearMatches) },
+    nearMatchesCell(nearMatches, (candidate) => [site, candidate]),
     {
       text: numberAlsoHeldByText(
         site.orsId,
@@ -268,7 +331,7 @@ const registrationServiceOnlyGroup = (sites) => ({
     { text: registrationServiceOrsIdText(site) },
     ...siteCells(site),
     { text: applicationsText(site) },
-    { text: nearMatchesText(nearMatches) },
+    nearMatchesCell(nearMatches, (candidate) => [candidate, site]),
     { text: numberNeededByText(numberNeededBy) },
     { text: numberAlsoHeldByText(site.orsId, numberAlsoHeldBy) }
   ])
