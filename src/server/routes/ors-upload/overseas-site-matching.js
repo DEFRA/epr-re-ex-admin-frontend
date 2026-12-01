@@ -254,7 +254,7 @@ const siteOf = (row, rowIndex) => {
 }
 
 /**
- * The application from the latest year, and the last listed within a year.
+ * The application from the latest year.
  *
  * @param {SiteApplication[]} applications
  */
@@ -265,12 +265,12 @@ const latestOf = (applications) =>
     applications[0]
   )
 
-/** The statuses of applications that were refused or withdrawn, in lower case. */
-const closedStatuses = new Set(['rejected', 'withdrawn'])
-
-/** @param {RegistrationServiceSiteRow} row */
-const isOnClosedApplication = ({ applicationStatus }) =>
-  closedStatuses.has(applicationStatus.toLowerCase())
+/**
+ * @param {RegistrationServiceSiteRow} row
+ * @param {'withdrawn' | 'rejected'} status
+ */
+const isOnApplicationWithStatus = ({ applicationStatus }, status) =>
+  applicationStatus.toLowerCase() === status
 
 /**
  * Which application a site's copy is on. The registration service may give an
@@ -281,6 +281,33 @@ const isOnClosedApplication = ({ applicationStatus }) =>
  */
 const applicationOf = ({ year, applicationReference }) =>
   `${year}|${applicationReference ?? ''}`
+
+/** @param {RegistrationServiceSiteRow} row */
+const registrationYearOf = (row) => `${registrationOf(row)}#${row.year}`
+
+/**
+ * The rows on the application a summary log can use, for each registration and
+ * year. The registration service takes the newest application that was not
+ * withdrawn as the live one, and lists a registration's applications oldest
+ * first within a year. No summary log uses a live application that was
+ * refused.
+ *
+ * @param {RegistrationServiceSiteRow[]} rows
+ */
+const rowsOnLiveApplications = (rows) => {
+  const notWithdrawn = rows.filter(
+    (row) => !isOnApplicationWithStatus(row, 'withdrawn')
+  )
+  /** @type {Map<string, string>} */
+  const liveApplications = new Map(
+    notWithdrawn.map((row) => [registrationYearOf(row), applicationOf(row)])
+  )
+  return notWithdrawn.filter(
+    (row) =>
+      liveApplications.get(registrationYearOf(row)) === applicationOf(row) &&
+      !isOnApplicationWithStatus(row, 'rejected')
+  )
+}
 
 /**
  * A registration service row with its place in the list.
@@ -674,9 +701,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
 export const matchOverseasSites = (reExRows, registrationServiceRows) => {
   const reEx = byRegistration(reExRows, numberOf)
   const registrationService = byRegistration(
-    collapseApplications(
-      registrationServiceRows.filter((row) => !isOnClosedApplication(row))
-    ),
+    collapseApplications(rowsOnLiveApplications(registrationServiceRows)),
     numbersHeldBy
   )
 
