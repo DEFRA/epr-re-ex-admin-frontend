@@ -25,9 +25,9 @@ export const fetchJsonFromBackend = async (request, path, options) => {
   const completeOptions = {
     ...options,
     headers: withTraceId(getTracingHeaderName(), {
+      'Content-Type': 'application/json',
       ...options?.headers,
-      Authorization: `Bearer ${userSession?.token}`,
-      'Content-Type': 'application/json'
+      Authorization: `Bearer ${userSession?.token}`
     })
   }
 
