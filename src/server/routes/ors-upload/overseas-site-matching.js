@@ -915,13 +915,13 @@ const matchRegistration = (matches, registration) => {
  *
  * @param {OverseasSiteRow[]} reExRows
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
- * @param {SiteMatchDecision[]} [decisions] - every person's decision
+ * @param {SiteMatchDecision[]} decisions - every person's decision
  * @returns {OverseasSiteMatches}
  */
-export const matchOverseasSites = (
+export const matchRegistrations = (
   reExRows,
   registrationServiceRows,
-  decisions = []
+  decisions
 ) => {
   const usableRows = rowsOfLatestYear(
     rowsOnUsableApplications(registrationServiceRows)
@@ -944,11 +944,8 @@ export const matchOverseasSites = (
     registrationServiceOnly: []
   }
 
-  const registrations = [...registrationService].sort(([a], [b]) =>
-    a.localeCompare(b)
-  )
   const choosersOf = choosersByCopy(applied)
-  for (const [registration, registrationServiceSites] of registrations) {
+  for (const [registration, registrationServiceSites] of registrationService) {
     matchRegistration(matches, {
       reExSites: reEx.get(registration) ?? [],
       registrationServiceSites,
