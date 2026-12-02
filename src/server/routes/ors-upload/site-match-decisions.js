@@ -87,7 +87,18 @@ export const yearOfDecidedSites = '2026'
 
 /** @typedef {keyof SiteAsSeen['address']} AddressField */
 
-/** @type {Record<Exclude<SiteField, 'overseasReprocessorName' | 'packagingWasteCategory'>, AddressField>} */
+const addressSiteFields = /** @type {const} */ ([
+  'addressLine1',
+  'addressLine2',
+  'cityOrTown',
+  'stateProvinceOrRegion',
+  'postcode',
+  'destinationCountry'
+])
+
+/** @typedef {typeof addressSiteFields[number]} AddressSiteField */
+
+/** @type {Record<AddressSiteField, AddressField>} */
 const addressFields = {
   addressLine1: 'line1',
   addressLine2: 'line2',
@@ -97,13 +108,12 @@ const addressFields = {
   destinationCountry: 'country'
 }
 
-/** @typedef {keyof typeof addressFields} AddressSiteField */
-
-const siteFields = /** @type {SiteField[]} */ ([
+/** @type {SiteField[]} */
+const siteFields = [
   'overseasReprocessorName',
   'packagingWasteCategory',
-  ...Object.keys(addressFields)
-])
+  ...addressSiteFields
+]
 
 /**
  * @param {SiteAsSeen} seen
@@ -170,9 +180,9 @@ export const siteAsSeen = (row) => ({
   name: row.overseasReprocessorName ?? '',
   packagingWasteCategory: row.packagingWasteCategory ?? '',
   address: Object.fromEntries(
-    Object.entries(addressFields).flatMap(([field, addressField]) => {
-      const value = heldValue(row[/** @type {AddressSiteField} */ (field)])
-      return value === null ? [] : [[addressField, value]]
+    addressSiteFields.flatMap((field) => {
+      const value = heldValue(row[field])
+      return value === null ? [] : [[addressFields[field], value]]
     })
   )
 })
