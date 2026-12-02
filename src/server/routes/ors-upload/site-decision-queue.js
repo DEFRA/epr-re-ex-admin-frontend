@@ -36,8 +36,12 @@ import { registrationOf } from './site-match-decisions.js'
  */
 const checkWhere = (applies, check) => (applies ? [check] : [])
 
-/** @param {SitePair} pair */
-const checksOfPair = (pair) => [
+/**
+ * Why a person should check a pair.
+ *
+ * @param {SitePair} pair
+ */
+export const checksOfPair = (pair) => [
   ...checkWhere(pair.decisionOutOfDate, 'decisionOutOfDate'),
   ...checkWhere(pair.severalCandidates, 'severalCandidates'),
   ...checkWhere(pair.registrationService.severalNumbers, 'severalOrsIds'),

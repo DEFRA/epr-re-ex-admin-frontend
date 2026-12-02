@@ -9,7 +9,16 @@ import {
 } from '#server/common/helpers/report-year.js'
 import { orsUploadRoutes } from './constants.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
+import { checksOfPair } from './site-decision-queue.js'
 import { siteDifferencesHtml } from './site-differences.js'
+import {
+  applicationsText,
+  checkTexts,
+  decidedText,
+  nearMatchReasonText,
+  orsIdText,
+  siteText
+} from './site-match-text.js'
 import {
   RegistrationServiceError,
   fetchSitesToMatch,
@@ -21,39 +30,10 @@ import {
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { ComparedSites } from './site-differences.js'
- * @import { NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
- * @import { SiteMatchDecision } from './site-match-decisions.js'
+ * @import { NearMatch, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SitePair } from './overseas-site-matching.js'
  */
 
 const logger = createLogger()
-
-/** @type {Record<Exclude<NearMatchReason, 'sameOrsId'>, string>} */
-const nearMatchReasons = {
-  noConflictingDetails: 'no conflicting details',
-  noConflictingDetailsUnderFormerName:
-    'no conflicting details under a former name',
-  sameName: 'same name',
-  sameFormerName: 'same former name',
-  sameAddressLine1: 'same address line 1'
-}
-
-/** @param {string | null | undefined} orsId */
-const orsIdText = (orsId) => orsId ?? 'None'
-
-/** @param {Pick<OverseasSiteRow, 'overseasReprocessorName' | 'addressLine1'>} site */
-const siteText = (site) =>
-  `${toDisplayValue(site.overseasReprocessorName)}, ${toDisplayValue(site.addressLine1)}`
-
-/**
- * The re-ex site holds one ORS ID, so it is the one the two sites share.
- *
- * @param {NearMatchReason} reason
- * @param {ComparedSites} sites
- */
-const nearMatchReasonText = (reason, [reEx]) =>
-  reason === 'sameOrsId'
-    ? `has held ORS ID ${orsIdText(reEx.orsId)}`
-    : nearMatchReasons[reason]
 
 /**
  * @param {NearMatch} nearMatch
@@ -130,28 +110,10 @@ const applicationsHead = { text: 'Applications' }
 
 const candidatesHead = { text: 'Check' }
 
-/** @param {SiteMatchDecision} decision */
-const decidedText = ({ decidedBy, reason }) =>
-  [`Decided by ${decidedBy.name ?? decidedBy.email}`, reason]
-    .filter(Boolean)
-    .join(': ')
-
-const decisionOutOfDateCheck = 'decision out of date'
-
 /** @param {SitePair} pair */
-const candidatesText = ({
-  decision,
-  decisionOutOfDate,
-  severalCandidates,
-  registrationService,
-  formerName
-}) => {
-  const checks = [
-    ...(decisionOutOfDate ? [decisionOutOfDateCheck] : []),
-    ...(severalCandidates ? ['several candidates'] : []),
-    ...(registrationService.severalNumbers ? ['several ORS IDs'] : []),
-    ...(formerName ? ['former name'] : [])
-  ]
+const candidatesText = (pair) => {
+  const { decision } = pair
+  const checks = checksOfPair(pair).map((check) => checkTexts[check])
   const marks = [
     ...(decision ? [decidedText(decision)] : []),
     ...(checks.length ? [`Check: ${checks.join(', ')}`] : [])
@@ -166,14 +128,6 @@ const registrationServiceOrsIdText = ({ orsId, severalNumbers }) => {
   }
   return severalNumbers ? `Check: ${orsId} (several ORS IDs)` : orsId
 }
-
-/** @param {SiteApplication} application */
-const applicationText = ({ year, applicationStatus, orsId, selected }) =>
-  `${year} ${applicationStatus}, ORS ID ${orsIdText(orsId)}${selected ? '' : ' (deselected)'}`
-
-/** @param {RegistrationServiceSite} site */
-const applicationsText = (site) =>
-  site.applications.map(applicationText).join('; ')
 
 /** @param {OverseasSiteMatches['sameNumber']} pairs */
 const sameNumberGroup = (pairs) => ({
@@ -285,7 +239,7 @@ const reExOnlyGroup = (sites) => ({
       nearMatchesCell(
         nearMatches,
         (candidate) => [site, candidate],
-        decisionOutOfDate ? [`Check: ${decisionOutOfDateCheck}`] : []
+        decisionOutOfDate ? [`Check: ${checkTexts.decisionOutOfDate}`] : []
       ),
       {
         text: numberAlsoHeldByText(
