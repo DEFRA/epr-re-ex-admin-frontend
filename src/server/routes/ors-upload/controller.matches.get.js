@@ -16,6 +16,7 @@ import {
 import { buildBackendPath } from './helpers.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
 import { siteDifferencesHtml } from './site-differences.js'
+import { yearOfDecidedSites } from './site-match-decisions.js'
 
 /**
  * @import { Boom } from '@hapi/boom'
@@ -25,7 +26,15 @@ import { siteDifferencesHtml } from './site-differences.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { ComparedSites } from './site-differences.js'
  * @import { Difference, NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
+ * @import { SiteMatchDecision } from './site-match-decisions.js'
  */
+
+/**
+ * Every person's decision, as the backend serves it in JSON:API.
+ * @typedef {{ data: { attributes: SiteMatchDecision }[] }} SiteMatchDecisionsDocument
+ */
+
+const siteMatchDecisionsPath = '/overseas-site-match-decisions'
 
 const logger = createLogger()
 
@@ -181,10 +190,17 @@ const differsChecks = (differences) => {
   return address ? ['address differs'] : []
 }
 
+/** @param {SiteMatchDecision} decision */
+const decidedText = ({ decidedBy, reason }) =>
+  [`Decided by ${decidedBy.name ?? decidedBy.email}`, reason]
+    .filter(Boolean)
+    .join(': ')
+
 /** @param {SitePair} pair */
 const candidatesHtml = ({
   reEx,
   registrationService,
+  decision,
   severalCandidates,
   formerName,
   differences
@@ -195,11 +211,15 @@ const candidatesHtml = ({
     ...(formerName ? ['former name'] : []),
     ...differsChecks(differences)
   ]
-  if (!checks.length) {
+  const marks = [
+    ...(decision ? [decidedText(decision)] : []),
+    ...(checks.length ? [`Check: ${checks.join(', ')}`] : [])
+  ]
+  if (!marks.length) {
     return '-'
   }
   return textWithDifferencesHtml(
-    `Check: ${checks.join(', ')}`,
+    marks.join('. '),
     [reEx, registrationService],
     differences
   )
@@ -337,6 +357,35 @@ const reExOnlyGroup = (sites) => ({
   ])
 })
 
+/** @param {OverseasSiteMatches['noCounterpart']} sites */
+const noCounterpartGroup = (sites) => ({
+  id: 'no-counterpart',
+  sharingNumber: sites.filter(({ numberAlsoHeldBy }) => numberAlsoHeldBy)
+    .length,
+  emptyText:
+    'No re-ex site has been decided to have no registration service site.',
+  showText: 'Show the re-ex sites decided to have no registration service site',
+  head: [
+    ...registrationHead,
+    { text: 'ORS ID' },
+    ...siteHead,
+    { text: 'Decision' },
+    { text: 'ORS ID also held by' }
+  ],
+  rows: sites.map(({ site, decision, numberAlsoHeldBy }) => [
+    ...registrationCells(site),
+    ...cells([site.orsId]),
+    ...siteCells(site),
+    { text: decidedText(decision) },
+    {
+      text: numberAlsoHeldByText(
+        site.orsId,
+        numberAlsoHeldBy ? [numberAlsoHeldBy] : []
+      )
+    }
+  ])
+})
+
 /** @param {OverseasSiteMatches['registrationServiceOnly']} sites */
 const registrationServiceOnlyGroup = (sites) => ({
   id: 'registration-service-only',
@@ -369,6 +418,7 @@ const toGroups = (matches) => ({
   sameNumber: sameNumberGroup(matches.sameNumber),
   differentNumber: differentNumberGroup(matches.differentNumber),
   reExOnly: reExOnlyGroup(matches.reExOnly),
+  noCounterpart: noCounterpartGroup(matches.noCounterpart),
   registrationServiceOnly: registrationServiceOnlyGroup(
     matches.registrationServiceOnly
   )
@@ -390,17 +440,24 @@ export const orsMatchesGetController = {
         )
       }
 
-      /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }]} */
-      const [reEx, registrationService] = await Promise.all([
+      /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }, SiteMatchDecisionsDocument]} */
+      const [reEx, registrationService, decisions] = await Promise.all([
         fetchJsonFromBackend(request, buildBackendPath({ year, all: true })),
-        fetchRegistrationServiceSites(request)
+        fetchRegistrationServiceSites(request),
+        fetchJsonFromBackend(request, siteMatchDecisionsPath)
       ])
 
       return h.view('routes/ors-upload/matches', {
         pageTitle,
         year,
         groups: toGroups(
-          matchOverseasSites(reEx.rows, registrationService.rows)
+          matchOverseasSites(
+            reEx.rows,
+            registrationService.rows,
+            year === yearOfDecidedSites
+              ? decisions.data.map(({ attributes }) => attributes)
+              : []
+          )
         )
       })
     } catch (error) {

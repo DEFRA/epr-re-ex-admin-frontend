@@ -73,7 +73,7 @@ describe('#ors-upload routes plugin', () => {
         }
       }
     })
-    expect(registeredRoutes[5]).not.toHaveProperty('options.pre')
+    expect(registeredRoutes[5].options.pre).toHaveLength(1)
   })
 
   test('Should validate importId as a uuid on status route', async () => {
