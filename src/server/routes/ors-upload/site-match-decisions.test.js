@@ -1,4 +1,9 @@
-import { judgeDecisions } from './site-match-decisions.js'
+import {
+  changesSinceDecision,
+  copyAsSeen,
+  judgeDecisions,
+  siteAsSeen
+} from './site-match-decisions.js'
 
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
@@ -59,7 +64,7 @@ const registrationServiceSite = (overrides = {}) => ({
  * @param {Partial<CopyAsSeen>} [overrides]
  * @returns {CopyAsSeen}
  */
-const copyAsSeen = (overrides = {}) => ({
+const seenCopy = (overrides = {}) => ({
   year: 2027,
   applicationReference: 'APP-1',
   siteId: 1,
@@ -88,7 +93,7 @@ const decision = (overrides = {}) => ({
       country: 'India'
     }
   },
-  counterpart: [copyAsSeen()],
+  counterpart: [seenCopy()],
   reason: 'Same site, name spelt differently',
   decidedBy: {
     id: 'user-1',
@@ -126,8 +131,8 @@ describe('judgeDecisions', () => {
       [
         decision({
           counterpart: [
-            copyAsSeen(),
-            copyAsSeen({ year: 2026, applicationReference: 'APP-0' })
+            seenCopy(),
+            seenCopy({ year: 2026, applicationReference: 'APP-0' })
           ]
         })
       ],
@@ -153,7 +158,7 @@ describe('judgeDecisions', () => {
   test('Should name a copy with no application reference by its year and site id', () => {
     const site = reExSite()
     const copy = registrationServiceSite({ applicationReference: null })
-    const { applicationReference, ...seenWithoutReference } = copyAsSeen()
+    const { applicationReference, ...seenWithoutReference } = seenCopy()
 
     const judged = judgeDecisions(
       [decision({ counterpart: [seenWithoutReference] })],
@@ -327,5 +332,113 @@ describe('judgeDecisions', () => {
     )
 
     expect([...judged.current.keys()]).toEqual([decided])
+  })
+})
+
+describe('siteAsSeen', () => {
+  test("Should give a 2026 site's details as a decision records them, leaving out each blank", () => {
+    expect(
+      siteAsSeen(reExSite({ addressLine2: '', stateProvinceOrRegion: null }))
+    ).toEqual({
+      name: 'Bengal Steelworks',
+      packagingWasteCategory: 'steel',
+      address: {
+        line1: '12 Mill Road',
+        townOrCity: 'Kolkata',
+        postcode: '700001',
+        country: 'India'
+      }
+    })
+  })
+
+  test('Should give a blank name and packaging waste category when the site holds none', () => {
+    const seen = siteAsSeen(
+      reExSite({ overseasReprocessorName: null, packagingWasteCategory: null })
+    )
+
+    expect(seen.name).toBe('')
+    expect(seen.packagingWasteCategory).toBe('')
+  })
+
+  test('Should give every address field the site holds', () => {
+    expect(
+      siteAsSeen(
+        reExSite({
+          addressLine2: 'Block B',
+          stateProvinceOrRegion: 'West Bengal'
+        })
+      ).address
+    ).toEqual({
+      line1: '12 Mill Road',
+      line2: 'Block B',
+      townOrCity: 'Kolkata',
+      stateOrRegion: 'West Bengal',
+      postcode: '700001',
+      country: 'India'
+    })
+  })
+})
+
+describe('copyAsSeen', () => {
+  test('Should give a registration service copy as a decision records it, named by its application', () => {
+    expect(copyAsSeen(registrationServiceSite())).toEqual(seenCopy())
+  })
+
+  test('Should leave out an application reference and an ORS ID the copy does not hold', () => {
+    const seen = copyAsSeen(
+      registrationServiceSite({ applicationReference: null, orsId: null })
+    )
+
+    expect(seen).not.toHaveProperty('applicationReference')
+    expect(seen).not.toHaveProperty('orsId')
+  })
+
+  test('Should record a decision that is judged current on the sites it was made on', () => {
+    const site = reExSite({ addressLine2: '', stateProvinceOrRegion: null })
+    const copies = [
+      registrationServiceSite({ applicationReference: null, orsId: null }),
+      registrationServiceSite({ year: 2026, applicationReference: 'APP-0' })
+    ]
+
+    const judged = judgeDecisions(
+      [
+        decision({
+          site: siteAsSeen(site),
+          counterpart: copies.map(copyAsSeen)
+        })
+      ],
+      [site],
+      copies
+    )
+
+    expect(judged.current.get(site)?.copies).toEqual(copies)
+  })
+})
+
+describe('changesSinceDecision', () => {
+  test('Should name the fields of the 2026 site and of each chosen copy that have changed', () => {
+    const site = reExSite({ addressLine1: '14 Mill Road' })
+    const copy = registrationServiceSite({ cityOrTown: 'Howrah', orsId: '005' })
+
+    expect(changesSinceDecision(decision(), site, [copy])).toEqual({
+      site: ['addressLine1'],
+      copies: [{ seen: seenCopy(), changed: ['cityOrTown', 'orsId'] }]
+    })
+  })
+
+  test('Should say a chosen copy is gone when the registration no longer holds it', () => {
+    const elsewhere = registrationServiceSite({
+      registrationNumber: 'R26ER5000490002ST'
+    })
+
+    expect(
+      changesSinceDecision(decision(), reExSite(), [elsewhere]).copies
+    ).toEqual([{ seen: seenCopy(), changed: null }])
+  })
+
+  test('Should name no change when only another decision made it stale', () => {
+    expect(
+      changesSinceDecision(decision(), reExSite(), [registrationServiceSite()])
+    ).toEqual({ site: [], copies: [{ seen: seenCopy(), changed: [] }] })
   })
 })

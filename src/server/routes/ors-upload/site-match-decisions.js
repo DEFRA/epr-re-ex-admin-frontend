@@ -68,58 +68,129 @@ import { isNil } from '#server/common/helpers/is-nil.js'
  * }} JudgedDecisions
  */
 
+/**
+ * A detail of a site that a decision records.
+ * @typedef {'overseasReprocessorName'
+ *   | 'packagingWasteCategory'
+ *   | 'addressLine1'
+ *   | 'addressLine2'
+ *   | 'cityOrTown'
+ *   | 'stateProvinceOrRegion'
+ *   | 'postcode'
+ *   | 'destinationCountry'
+ * } SiteField
+ */
+
+/** @typedef {keyof SiteAsSeen['address']} AddressField */
+
+/** @type {Record<Exclude<SiteField, 'overseasReprocessorName' | 'packagingWasteCategory'>, AddressField>} */
+const addressFields = {
+  addressLine1: 'line1',
+  addressLine2: 'line2',
+  cityOrTown: 'townOrCity',
+  stateProvinceOrRegion: 'stateOrRegion',
+  postcode: 'postcode',
+  destinationCountry: 'country'
+}
+
+/** @typedef {keyof typeof addressFields} AddressSiteField */
+
+const siteFields = /** @type {SiteField[]} */ ([
+  'overseasReprocessorName',
+  'packagingWasteCategory',
+  ...Object.keys(addressFields)
+])
+
+/**
+ * @param {SiteAsSeen} seen
+ * @param {SiteField} field
+ */
+const seenValueOf = (seen, field) => {
+  if (field === 'overseasReprocessorName') {
+    return seen.name
+  }
+  if (field === 'packagingWasteCategory') {
+    return seen.packagingWasteCategory
+  }
+  return seen.address[addressFields[field]]
+}
+
 /** @param {string | null | undefined} value */
 const heldValue = (value) => (isNil(value) || value === '' ? null : value)
 
 /**
- * A site's details in the order they are compared, each blank one null.
+ * The details of a site that differ from what the person saw, a blank value
+ * the same as one not held.
  *
- * @param {SiteAsSeen} site
+ * @param {OverseasSiteRow} row
+ * @param {SiteAsSeen} seen
+ * @returns {SiteField[]}
  */
-const detailsOfSeen = ({ name, packagingWasteCategory, address }) =>
-  [
-    name,
-    packagingWasteCategory,
-    address.line1,
-    address.line2,
-    address.townOrCity,
-    address.stateOrRegion,
-    address.postcode,
-    address.country
-  ].map(heldValue)
-
-/** @param {OverseasSiteRow} row */
-const detailsOfRow = (row) =>
-  [
-    row.overseasReprocessorName,
-    row.packagingWasteCategory,
-    row.addressLine1,
-    row.addressLine2,
-    row.cityOrTown,
-    row.stateProvinceOrRegion,
-    row.postcode,
-    row.destinationCountry
-  ].map(heldValue)
+const changedFieldsOf = (row, seen) =>
+  siteFields.filter(
+    (field) => heldValue(row[field]) !== heldValue(seenValueOf(seen, field))
+  )
 
 /**
- * @param {(string | null)[]} a
- * @param {(string | null)[]} b
+ * @param {RegistrationServiceSiteRow} row
+ * @param {CopyAsSeen} seen
+ * @returns {(SiteField | 'orsId')[]}
  */
-const sameDetails = (a, b) => a.every((value, index) => value === b[index])
+const changedFieldsOfCopy = (row, seen) => [
+  ...changedFieldsOf(row, seen),
+  ...(heldValue(row.orsId) === heldValue(seen.orsId)
+    ? []
+    : /** @type {const} */ (['orsId']))
+]
 
 /**
  * @param {OverseasSiteRow} row
  * @param {SiteAsSeen} seen
  */
-const siteIsAsSeen = (row, seen) =>
-  sameDetails(detailsOfRow(row), detailsOfSeen(seen))
+const siteIsAsSeen = (row, seen) => changedFieldsOf(row, seen).length === 0
 
 /**
  * @param {RegistrationServiceSiteRow} row
  * @param {CopyAsSeen} seen
  */
-const copyIsAsSeen = (row, seen) =>
-  siteIsAsSeen(row, seen) && heldValue(row.orsId) === heldValue(seen.orsId)
+const copyIsAsSeen = (row, seen) => changedFieldsOfCopy(row, seen).length === 0
+
+/**
+ * A site's details as a decision records them, leaving out each blank, so a
+ * decision made on a site is judged against the details as they were.
+ *
+ * @param {OverseasSiteRow} row
+ * @returns {SiteAsSeen}
+ */
+export const siteAsSeen = (row) => ({
+  name: row.overseasReprocessorName ?? '',
+  packagingWasteCategory: row.packagingWasteCategory ?? '',
+  address: Object.fromEntries(
+    Object.entries(addressFields).flatMap(([field, addressField]) => {
+      const value = heldValue(row[/** @type {AddressSiteField} */ (field)])
+      return value === null ? [] : [[addressField, value]]
+    })
+  )
+})
+
+/**
+ * A registration service copy as a decision records it, named by its
+ * application.
+ *
+ * @param {RegistrationServiceSiteRow} row
+ * @returns {CopyAsSeen}
+ */
+export const copyAsSeen = (row) => {
+  const applicationReference = heldValue(row.applicationReference)
+  const orsId = heldValue(row.orsId)
+  return {
+    ...siteAsSeen(row),
+    year: row.year,
+    ...(applicationReference === null ? {} : { applicationReference }),
+    siteId: row.siteId,
+    ...(orsId === null ? {} : { orsId })
+  }
+}
 
 /**
  * The registration a 2026 site or a registration service copy belongs to.
@@ -150,14 +221,50 @@ const isCopyNamed = (row, seen) =>
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows
  */
 const copiesAsSeen = (decision, registrationServiceRows) => {
-  const inRegistration = registrationServiceRows.filter(
-    (row) => registrationOf(row) === registrationOfDecision(decision)
-  )
+  const inRegistration = rowsInRegistrationOf(decision, registrationServiceRows)
   const copies = decision.counterpart.map((seen) => {
     const row = inRegistration.find((candidate) => isCopyNamed(candidate, seen))
     return row && copyIsAsSeen(row, seen) ? row : null
   })
   return copies.every((row) => row !== null) ? copies : null
+}
+
+/**
+ * The registration service rows in the decision's registration.
+ *
+ * @param {SiteMatchDecision} decision
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ */
+const rowsInRegistrationOf = (decision, registrationServiceRows) =>
+  registrationServiceRows.filter(
+    (row) => registrationOf(row) === registrationOfDecision(decision)
+  )
+
+/**
+ * What has changed since a person decided: the details of the 2026 site, and
+ * of each copy they chose, that differ from what they saw. A copy the
+ * registration no longer holds has null in place of its details.
+ *
+ * @param {SiteMatchDecision} decision
+ * @param {OverseasSiteRow} reExRow - the decision's 2026 site
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ * @returns {{ site: SiteField[], copies: { seen: CopyAsSeen, changed: (SiteField | 'orsId')[] | null }[] }}
+ */
+export const changesSinceDecision = (
+  decision,
+  reExRow,
+  registrationServiceRows
+) => {
+  const inRegistration = rowsInRegistrationOf(decision, registrationServiceRows)
+  return {
+    site: changedFieldsOf(reExRow, decision.site),
+    copies: decision.counterpart.map((seen) => {
+      const row = inRegistration.find((candidate) =>
+        isCopyNamed(candidate, seen)
+      )
+      return { seen, changed: row ? changedFieldsOfCopy(row, seen) : null }
+    })
+  }
 }
 
 /**
