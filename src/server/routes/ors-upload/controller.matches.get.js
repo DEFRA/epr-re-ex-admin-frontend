@@ -318,7 +318,23 @@ const missingCopyText = ({ decision, copy }) =>
     'no longer exists'
   ].join(' ')
 
-/** @param {OrsIdChangeList} list */
+/**
+ * What the matching page says of the list of ORS ID changes: where to
+ * download it, or why it cannot be downloaded yet, with a link to decide each
+ * site again whose decision chose a copy that no longer exists.
+ * @typedef {{ ready: true, downloadUrl: string }
+ *   | {
+ *       ready: false,
+ *       sitesNeedingAPerson: number,
+ *       missingCopies: { text: string, href: string }[]
+ *     }
+ * } OrsIdChangesView
+ */
+
+/**
+ * @param {OrsIdChangeList} list
+ * @returns {OrsIdChangesView}
+ */
 const orsIdChangesView = (list) =>
   list.ready
     ? { ready: true, downloadUrl: orsUploadRoutes.orsIdChanges }
@@ -337,6 +353,7 @@ const orsIdChangesView = (list) =>
  *
  * @param {string} year
  * @param {SitesToMatch} sites
+ * @returns {OrsIdChangesView | null}
  */
 const orsIdChangesOfYear = (year, sites) =>
   year === yearOfDecidedSites ? orsIdChangesView(orsIdChangeList(sites)) : null

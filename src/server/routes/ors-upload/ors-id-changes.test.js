@@ -5,6 +5,8 @@ import {
 } from '#server/common/test-helpers/site-match-decisions.js'
 import { orsIdChangeList, orsIdChangesCsv } from './ors-id-changes.js'
 
+/** @import { SitesToMatch } from './sites-to-match.js' */
+
 const gangesMetals = {
   overseasReprocessorName: 'Ganges Metals',
   addressLine1: '3 River Street'
@@ -23,7 +25,7 @@ const indusRecycling = {
 const secondRegistration = 'R26ER5000490002ST'
 
 /**
- * @param {Parameters<typeof orsIdChangeList>[0]} sites
+ * @param {SitesToMatch} sites
  */
 const changesOf = (sites) => {
   const list = orsIdChangeList(sites)
@@ -354,6 +356,29 @@ describe('orsIdChangeList', () => {
         decisions: [decisionOn(goneSite, [copy({ siteId: 7 })])]
       })
     ).toEqual({ ready: true, changes: [] })
+  })
+  test('Should ignore a missing copy chosen for a 2026 site in a registration the registration service no longer holds, since no person can decide it again', () => {
+    const site = reExSite({ registrationNumber: secondRegistration })
+
+    expect(
+      orsIdChangeList({
+        reExRows: [reExSite(), site],
+        registrationServiceRows: [copy()],
+        decisions: [
+          decisionOn(site, [copy({ registrationNumber: secondRegistration })])
+        ]
+      })
+    ).toEqual({ ready: true, changes: [] })
+  })
+
+  test('Should treat an empty 2026 ORS ID as no ORS ID', () => {
+    expect(
+      changesOf({
+        reExRows: [reExSite({ orsId: '' })],
+        registrationServiceRows: [copy({ orsId: '007' })],
+        decisions: []
+      })
+    ).toEqual([])
   })
 })
 

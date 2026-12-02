@@ -1,6 +1,6 @@
 import { matchOverseasSites } from './overseas-site-matching.js'
 import { toCsv, toCsvValue } from './overseas-sites-csv.js'
-import { sitesToDecide } from './site-decision-queue.js'
+import { decidableSites } from './site-decision-queue.js'
 import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
 
 /**
@@ -35,6 +35,12 @@ import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
  *       missingCopies: MissingCopy[]
  *     }
  * } OrsIdChangeList
+ */
+
+/**
+ * A registration service site, with the ORS ID of the 2026 site it is paired
+ * with, if it is paired with one that has an ORS ID.
+ * @typedef {{ site: RegistrationServiceSite, takes: string | null }} SiteTakingOrsId
  */
 
 /**
@@ -91,11 +97,12 @@ const orsIdChangesOf = (reExRows, matches) => {
       site.orsId ? [orsIdInRegistration(site, site.orsId)] : []
     )
   )
+  /** @type {SiteTakingOrsId[]} */
   const sitesWithOrsIdTheyTake = [
     ...[...matches.sameNumber, ...matches.differentNumber].map(
       ({ reEx, registrationService }) => ({
         site: registrationService,
-        takes: reEx.orsId ?? null
+        takes: reEx.orsId || null
       })
     ),
     ...matches.registrationServiceOnly.map(({ site }) => ({
@@ -121,7 +128,8 @@ const orsIdChangesOf = (reExRows, matches) => {
 
 /**
  * The list of ORS ID changes, once no 2026 site needs a person and every copy
- * a decision chose still exists.
+ * a decision chose still exists. Only a missing copy that a person can decide
+ * again holds the list back.
  *
  * @param {SitesToMatch} sites - the 2026 sites, and every decision on them
  * @returns {OrsIdChangeList}
@@ -131,14 +139,13 @@ export const orsIdChangeList = ({
   registrationServiceRows,
   decisions
 }) => {
-  const sitesNeedingAPerson = sitesToDecide(
-    reExRows,
-    registrationServiceRows,
-    decisions
+  const decidable = decidableSites(reExRows, registrationServiceRows, decisions)
+  const sitesNeedingAPerson = decidable.filter(
+    ({ needsPerson }) => needsPerson
   ).length
   const missingCopies = missingCopiesOf(
     decisions,
-    reExRows,
+    decidable.map(({ site }) => site),
     registrationServiceRows
   )
   if (sitesNeedingAPerson > 0 || missingCopies.length > 0) {
