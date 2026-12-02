@@ -1,7 +1,6 @@
 import escapeHtml from 'lodash/escape.js'
 
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
-import { isNil } from '#server/common/helpers/is-nil.js'
 import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import {
@@ -16,6 +15,7 @@ import {
 } from './controller.registration-service-download.js'
 import { buildBackendPath } from './helpers.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
+import { siteDifferencesHtml } from './site-differences.js'
 
 /**
  * @import { Boom } from '@hapi/boom'
@@ -23,6 +23,7 @@ import { matchOverseasSites } from './overseas-site-matching.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
+ * @import { ComparedSites } from './site-differences.js'
  * @import { Difference, NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
  */
 
@@ -60,75 +61,12 @@ const nearMatchReasons = {
   sameAddressLine1: 'same address line 1'
 }
 
-/** @type {Record<Exclude<Difference, 'formerNameOnly'>, string>} */
-const differenceLabels = {
-  overseasReprocessorName: 'name',
-  destinationCountry: 'country',
-  addressLine1: 'address line 1',
-  addressLine2: 'address line 2',
-  cityOrTown: 'town',
-  stateProvinceOrRegion: 'region',
-  postcode: 'postcode',
-  packagingWasteCategory: 'packaging waste category'
-}
-
 /** @param {string | null | undefined} orsId */
 const orsIdText = (orsId) => orsId ?? 'None'
 
 /** @param {Pick<OverseasSiteRow, 'overseasReprocessorName' | 'addressLine1'>} site */
 const siteText = (site) =>
   `${toDisplayValue(site.overseasReprocessorName)}, ${toDisplayValue(site.addressLine1)}`
-
-/**
- * A value exactly as a service holds it, or blank for one it does not hold.
- *
- * @param {string | null | undefined} value
- */
-const heldValueText = (value) => (isNil(value) ? 'blank' : `"${value}"`)
-
-/**
- * The two sites of a comparison, re-ex's first.
- * @typedef {[reEx: OverseasSiteRow, registrationService: OverseasSiteRow]} ComparedSites
- */
-
-/**
- * @param {ComparedSites} sites
- * @param {keyof typeof differenceLabels} field
- */
-const heldValuesText = ([reEx, registrationService], field) =>
-  `${differenceLabels[field]} (${heldValueText(reEx[field])} / ${heldValueText(registrationService[field])})`
-
-/** @type {('addressLine1' | 'cityOrTown')[]} */
-const fieldsCorroboratingFormerName = ['addressLine1', 'cityOrTown']
-
-/**
- * Says a pair shares only a former name, giving the values of address line 1
- * and the town where the list of differences does not already give them.
- *
- * @param {ComparedSites} sites
- * @param {Difference[]} differences
- */
-const formerNameOnlyText = (sites, differences) =>
-  `former name only, with no agreeing ${fieldsCorroboratingFormerName
-    .map((field) =>
-      differences.includes(field)
-        ? differenceLabels[field]
-        : heldValuesText(sites, field)
-    )
-    .join(' or ')}`
-
-/**
- * @param {ComparedSites} sites
- * @param {Difference[]} differences
- */
-const differencesText = (sites, differences) =>
-  differences
-    .map((difference) =>
-      difference === 'formerNameOnly'
-        ? formerNameOnlyText(sites, differences)
-        : heldValuesText(sites, difference)
-    )
-    .join(', ')
 
 /**
  * The re-ex site holds one ORS ID, so it is the one the two sites share.
@@ -142,31 +80,32 @@ const nearMatchReasonText = (reason, [reEx]) =>
     : nearMatchReasons[reason]
 
 /**
- * A sentence naming each difference, or none when there are none.
- *
- * @param {ComparedSites} sites
- * @param {Difference[]} differences
- */
-const differsSentences = (sites, differences) =>
-  differences.length ? [`Differs: ${differencesText(sites, differences)}`] : []
-
-/**
  * @param {NearMatch} nearMatch
  * @param {ComparedSites} sites
  */
-const nearMatchText = ({ reason, site, differences, pairedWith }, sites) =>
+const nearMatchText = ({ reason, site, pairedWith }, sites) =>
   [
     `Check: ORS ID ${orsIdText(site.orsId)}, ${siteText(site)} (${nearMatchReasonText(reason, sites)})`,
     ...(pairedWith
       ? [
           `Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
         ]
-      : []),
-    ...differsSentences(sites, differences)
+      : [])
   ].join('. ')
 
 /**
- * One line for each candidate, saying what stops it pairing.
+ * @param {NearMatch} nearMatch
+ * @param {ComparedSites} sites
+ */
+const nearMatchHtml = (nearMatch, sites) =>
+  `${escapeHtml(nearMatchText(nearMatch, sites))}${
+    nearMatch.differences.length
+      ? siteDifferencesHtml(sites, nearMatch.differences)
+      : ''
+  }`
+
+/**
+ * One item for each candidate, saying what stops it pairing.
  *
  * @param {NearMatch[]} nearMatches
  * @param {(candidate: OverseasSiteRow) => ComparedSites} sitesWith
@@ -177,7 +116,7 @@ const nearMatchesCell = (nearMatches, sitesWith) =>
         html: `<ul class="govuk-list">${nearMatches
           .map(
             (nearMatch) =>
-              `<li>${escapeHtml(nearMatchText(nearMatch, sitesWith(nearMatch.site)))}</li>`
+              `<li>${nearMatchHtml(nearMatch, sitesWith(nearMatch.site))}</li>`
           )
           .join('')}</ul>`
       }
@@ -231,7 +170,7 @@ const differsChecks = (differences) => {
 }
 
 /** @param {SitePair} pair */
-const candidatesText = ({
+const candidatesHtml = ({
   reEx,
   registrationService,
   severalCandidates,
@@ -247,10 +186,11 @@ const candidatesText = ({
   if (!checks.length) {
     return '-'
   }
-  return [
-    `Check: ${checks.join(', ')}`,
-    ...differsSentences([reEx, registrationService], differences)
-  ].join('. ')
+  return `${escapeHtml(`Check: ${checks.join(', ')}`)}${
+    differences.length
+      ? siteDifferencesHtml([reEx, registrationService], differences)
+      : ''
+  }`
 }
 
 /** @param {RegistrationServiceSite} site */
@@ -286,7 +226,7 @@ const sameNumberGroup = (pairs) => ({
     ...cells([pair.reEx.orsId]),
     ...siteCells(pair.reEx),
     { text: applicationsText(pair.registrationService) },
-    { text: candidatesText(pair) }
+    { html: candidatesHtml(pair) }
   ])
 })
 
@@ -353,7 +293,7 @@ const differentNumberGroup = (pairs) => ({
     ...siteCells(pair.reEx),
     { text: applicationsText(pair.registrationService) },
     { text: numberReturnText(pair) },
-    { text: candidatesText(pair) }
+    { html: candidatesHtml(pair) }
   ])
 })
 
