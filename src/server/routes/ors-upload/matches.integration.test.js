@@ -165,6 +165,9 @@ describe('overseas sites matches integration', () => {
                 data: decisions.map((attributes) => ({
                   type: 'overseasSiteMatchDecisions',
                   id: `${attributes.organisationNumber}/${attributes.registrationNumber}/${attributes.orsId}`,
+                  links: {
+                    self: `/organisations/${attributes.organisationNumber}/registrations/${attributes.registrationNumber}/overseas-sites/${attributes.orsId}/match-decision`
+                  },
                   attributes
                 })),
                 links: { self: '/overseas-site-match-decisions' }

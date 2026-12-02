@@ -902,6 +902,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
 const decidedSitesOf = (current, usableRows) => {
   /** @type {Map<RegistrationServiceSite, OverseasSiteRow>} */
   const decidedSites = new Map()
+  /** @type {Set<RegistrationServiceSiteRow>} */
   const decidedCopies = new Set()
   for (const [reExRow, { copies }] of current) {
     if (copies.length) {

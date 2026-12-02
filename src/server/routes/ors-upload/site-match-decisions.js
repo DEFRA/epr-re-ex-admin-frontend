@@ -131,7 +131,7 @@ export const registrationOf = ({ orgId, registrationNumber }) =>
 
 /** @param {SiteMatchDecision} decision */
 const registrationOfDecision = ({ organisationNumber, registrationNumber }) =>
-  `${organisationNumber}|${registrationNumber}`
+  registrationOf({ orgId: organisationNumber, registrationNumber })
 
 /**
  * @param {RegistrationServiceSiteRow} row
