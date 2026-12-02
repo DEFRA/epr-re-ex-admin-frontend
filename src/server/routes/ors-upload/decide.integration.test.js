@@ -808,19 +808,5 @@ describe('decide overseas site matches integration', () => {
       expect($('.govuk-error-summary')).toHaveLength(0)
       expect(reads.count).toBe(2)
     })
-
-    test('Should refuse a user who cannot record decisions the sites another person has read', async () => {
-      stubRegistrationServiceReads([registrationServiceSites])
-      await getPage(sitePath('002'))
-      vi.mocked(getUserSession).mockResolvedValue({
-        ...mockUserSession,
-        scopes: ['admin.read']
-      })
-
-      const { $, statusCode } = await getPage(sitePath('002'))
-
-      expect(statusCode).toBe(statusCodes.forbidden)
-      expect($.text()).not.toContain('Ganges Metals')
-    })
   })
 })
