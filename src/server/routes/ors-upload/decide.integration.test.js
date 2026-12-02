@@ -945,19 +945,36 @@ describe('decide overseas site matches integration', () => {
       ])
     })
 
-    test('Should ask what needs investigating when the note is empty, flagging nothing', async () => {
+    test('Should flag a site with no note', async () => {
       const writes = stubBackend({})
 
-      const { $ } = await postForm(`${sitePath('002')}/flag`, { note: '  ' })
+      const { headers } = await postForm(`${sitePath('002')}/flag`, {
+        note: '  '
+      })
 
-      expect(writes).toEqual([])
-      expect($('.govuk-error-summary a').attr('href')).toBe('#note')
-      expect($('#note-error').text()).toContain(
-        'Enter what needs investigating'
+      expect(headers.location).toBe(sitePath('003'))
+      expect(writes).toEqual([
+        expect.objectContaining({
+          body: {
+            data: expect.objectContaining({
+              attributes: expect.objectContaining({
+                counterpart: null,
+                reason: ''
+              })
+            })
+          }
+        })
+      ])
+    })
+
+    test('Should show a flag with no note without one', async () => {
+      stubBackend({ flags: [flagOn(gangesMetals, '')] })
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="flagged"]').text()).toBe(
+        'Flagged for investigation by Ann Maintainer on 2 December 2026'
       )
-      expect(
-        $('[data-testid="flag-for-investigation"]').attr('open')
-      ).toBeDefined()
     })
 
     test('Should say the site was not flagged when the backend refuses, keeping the note', async () => {

@@ -608,8 +608,6 @@ const siteFailure = (request, h, read, toDecide, failure) =>
     ...siteView(read, toDecide, failure)
   })
 
-const noteMissingMessage = 'Enter what needs investigating'
-
 const notFlaggedMessage = 'The site was not flagged. Please try again.'
 
 const flagNotClearedMessage = 'The flag was not cleared. Please try again.'
@@ -624,12 +622,6 @@ export const orsDecideFlagPostController = {
   handler: (request, h) =>
     onSite(request, h, async (read, toDecide) => {
       const { note } = request.payload
-      if (!note) {
-        return siteFailure(request, h, read, toDecide, {
-          error: noteMissingMessage,
-          note
-        })
-      }
       if (!toDecide.flag) {
         try {
           await recordSiteMatchDecision(
