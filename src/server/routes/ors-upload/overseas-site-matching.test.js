@@ -105,6 +105,7 @@ describe('matchOverseasSites', () => {
     )
 
     expect(matches).toEqual({
+      candidates: expect.any(Map),
       sameNumber: [
         {
           reEx: reExSite(),
@@ -2623,6 +2624,221 @@ describe('matchOverseasSites', () => {
       expect(matches.registrationServiceOnly).toEqual([
         expect.objectContaining({ numberAlsoHeldBy: [site] })
       ])
+    })
+  })
+
+  describe('Candidates', () => {
+    /**
+     * Each candidate's ORS ID, what it shares, how many fields agree and the
+     * ORS ID of the site it is paired with.
+     *
+     * @param {OverseasSiteMatches} matches
+     * @param {OverseasSiteRow} site
+     */
+    const candidatesOf = (matches, site) =>
+      matches.candidates
+        .get(site)
+        ?.map(({ site: candidate, reason, agreeingFields, pairing }) => ({
+          orsId: candidate.orsId,
+          reason,
+          agreeingFields,
+          pairedWith: pairing?.site.orsId ?? null
+        }))
+
+    test('Should list every registration service site in the registration as a candidate, with what it shares and the fields that agree', () => {
+      const site = reExSite()
+      const sameSite = registrationServiceSite()
+      const otherSite = registrationServiceSite({
+        siteId: 2,
+        orsId: '002',
+        ...volgaFibres,
+        destinationCountry: 'Russia',
+        cityOrTown: 'Kazan',
+        packagingWasteCategory: 'fibre'
+      })
+
+      const matches = matchOverseasSites([site], [sameSite, otherSite])
+
+      expect(matches.candidates.get(site)).toEqual([
+        {
+          reason: 'noConflictingDetails',
+          site: expect.objectContaining({ orsId: '001' }),
+          differences: [],
+          agreeingFields: 5,
+          pairing: { site, by: 'rules' },
+          chosenBy: []
+        },
+        {
+          reason: null,
+          site: expect.objectContaining({ orsId: '002' }),
+          differences: [
+            'overseasReprocessorName',
+            'destinationCountry',
+            'addressLine1',
+            'cityOrTown',
+            'packagingWasteCategory'
+          ],
+          agreeingFields: 0,
+          pairing: null,
+          chosenBy: []
+        }
+      ])
+    })
+
+    test('Should put first the candidate sharing the most telling thing, whatever the order of ORS IDs', () => {
+      const site = reExSite({ orsId: '003' })
+      const sharesNumber = registrationServiceSite({
+        orsId: '003',
+        ...volgaFibres
+      })
+      const sharesLine1 = registrationServiceSite({
+        siteId: 2,
+        orsId: '002',
+        overseasReprocessorName: 'Acme Recycling'
+      })
+      const sharesName = registrationServiceSite({
+        siteId: 3,
+        orsId: '001',
+        addressLine1: '1 Other Road'
+      })
+
+      const matches = matchOverseasSites(
+        [site],
+        [sharesNumber, sharesLine1, sharesName]
+      )
+
+      expect(candidatesOf(matches, site)).toEqual([
+        {
+          orsId: '001',
+          reason: 'sameName',
+          agreeingFields: 4,
+          pairedWith: null
+        },
+        {
+          orsId: '002',
+          reason: 'sameAddressLine1',
+          agreeingFields: 4,
+          pairedWith: null
+        },
+        {
+          orsId: '003',
+          reason: 'sameOrsId',
+          agreeingFields: 3,
+          pairedWith: null
+        }
+      ])
+    })
+
+    test('Should put first, of candidates sharing the same thing, the one with more fields agreeing', () => {
+      const site = reExSite({ orsId: '003', addressLine1: '1 Other Road' })
+      const fewerAgree = registrationServiceSite({
+        orsId: '001',
+        cityOrTown: 'Howrah'
+      })
+      const moreAgree = registrationServiceSite({ siteId: 2, orsId: '002' })
+
+      const matches = matchOverseasSites([site], [fewerAgree, moreAgree])
+
+      expect(candidatesOf(matches, site)).toEqual([
+        {
+          orsId: '002',
+          reason: 'sameName',
+          agreeingFields: 4,
+          pairedWith: null
+        },
+        {
+          orsId: '001',
+          reason: 'sameName',
+          agreeingFields: 3,
+          pairedWith: null
+        }
+      ])
+    })
+
+    test('Should put an unpaired candidate ahead of one paired with another site, when both share as much', () => {
+      const site = reExSite({ orsId: '003', addressLine1: '4 Port Lane' })
+      const pairedSite = reExSite({ orsId: '001', addressLine1: '9 Dock Road' })
+      const paired = registrationServiceSite({
+        orsId: '001',
+        addressLine1: '9 Dock Road'
+      })
+      const unpaired = registrationServiceSite({
+        siteId: 2,
+        orsId: '002',
+        addressLine1: '7 Quay Road'
+      })
+
+      const matches = matchOverseasSites([site, pairedSite], [paired, unpaired])
+
+      expect(candidatesOf(matches, site)).toEqual([
+        {
+          orsId: '002',
+          reason: 'sameName',
+          agreeingFields: 4,
+          pairedWith: null
+        },
+        {
+          orsId: '001',
+          reason: 'sameName',
+          agreeingFields: 4,
+          pairedWith: '001'
+        }
+      ])
+    })
+
+    test("Should not count a candidate paired with the site itself as paired, so the site's own partner leads", () => {
+      const site = reExSite({ cityOrTown: null })
+      const partner = registrationServiceSite()
+      const lookalike = registrationServiceSite({ siteId: 2, orsId: '000' })
+
+      const matches = matchOverseasSites([site], [partner, lookalike])
+
+      expect(candidatesOf(matches, site)).toEqual([
+        {
+          orsId: '001',
+          reason: 'noConflictingDetails',
+          agreeingFields: 4,
+          pairedWith: '001'
+        },
+        {
+          orsId: '000',
+          reason: 'noConflictingDetails',
+          agreeingFields: 4,
+          pairedWith: null
+        }
+      ])
+    })
+
+    test('Should list as candidates the registration service copies a person decided, paired by that decision', () => {
+      const renamed = reExSite({ overseasReprocessorName: 'Acme Recycling' })
+      const copy = registrationServiceSite()
+
+      const matches = matchOverseasSites(
+        [renamed],
+        [copy],
+        [decisionOn(renamed, [copy])]
+      )
+
+      expect(matches.candidates.get(renamed)?.[0].pairing).toEqual({
+        site: renamed,
+        by: 'decision'
+      })
+      expect(candidatesOf(matches, renamed)).toEqual([
+        {
+          orsId: '001',
+          reason: 'sameAddressLine1',
+          agreeingFields: 4,
+          pairedWith: '001'
+        }
+      ])
+    })
+
+    test('Should list no candidates for a re-ex site in a registration the registration service leaves out', () => {
+      const site = reExSite()
+
+      const matches = matchOverseasSites([site], [])
+
+      expect(matches.candidates.get(site)).toBeUndefined()
     })
   })
 })

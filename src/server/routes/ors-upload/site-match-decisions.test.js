@@ -1,4 +1,4 @@
-import { applyDecisions } from './site-match-decisions.js'
+import { applyDecisions, chosenCopyOf } from './site-match-decisions.js'
 
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
@@ -196,5 +196,21 @@ describe('applyDecisions', () => {
     )
 
     expect([...applied.keys()]).toEqual([decided])
+  })
+})
+
+describe('chosenCopyOf', () => {
+  test('Should name a copy by its year, application reference and site id', () => {
+    expect(chosenCopyOf(registrationServiceSite())).toEqual({
+      year: 2027,
+      applicationReference: 'APP-1',
+      siteId: 1
+    })
+  })
+
+  test('Should name a copy with no application reference by its year and site id alone', () => {
+    expect(
+      chosenCopyOf(registrationServiceSite({ applicationReference: '' }))
+    ).toEqual({ year: 2027, siteId: 1 })
   })
 })

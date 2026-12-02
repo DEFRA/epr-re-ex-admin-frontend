@@ -1,0 +1,12 @@
+@use 'govuk-frontend' as *;
+
+.app-candidate {
+  margin-bottom: govuk-spacing(4);
+  padding: govuk-spacing(3);
+  border: 1px solid $govuk-border-colour;
+  border-left-width: 5px;
+}
+
+.app-candidate__name {
+  margin-bottom: govuk-spacing(2);
+}

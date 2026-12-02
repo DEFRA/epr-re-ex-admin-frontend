@@ -48,6 +48,21 @@ export const yearOfDecidedSites = '2026'
 const heldValue = (value) => (isNil(value) || value === '' ? null : value)
 
 /**
+ * The name a decision gives a registration service copy it chose.
+ *
+ * @param {RegistrationServiceSiteRow} row
+ * @returns {ChosenCopy}
+ */
+export const chosenCopyOf = (row) => {
+  const applicationReference = heldValue(row.applicationReference)
+  return {
+    year: row.year,
+    ...(applicationReference === null ? {} : { applicationReference }),
+    siteId: row.siteId
+  }
+}
+
+/**
  * The registration a 2026 site or a registration service copy belongs to.
  *
  * @param {{ orgId?: number | string | null, registrationNumber?: string | null }} site
@@ -63,7 +78,7 @@ const registrationOfDecision = ({ organisationNumber, registrationNumber }) =>
  * @param {Pick<SiteApplication, 'year' | 'siteId' | 'applicationReference'>} row - a registration service copy
  * @param {ChosenCopy} chosen
  */
-const isCopyNamed = (row, chosen) =>
+export const isCopyNamed = (row, chosen) =>
   row.year === chosen.year &&
   row.siteId === chosen.siteId &&
   heldValue(row.applicationReference) === heldValue(chosen.applicationReference)
