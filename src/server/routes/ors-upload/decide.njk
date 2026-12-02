@@ -15,7 +15,7 @@
         {% if error %}
           {{ govukErrorSummary({
             titleText: "There is a problem",
-            errorList: [{ text: error, href: "#candidates" }]
+            errorList: [{ text: error, href: errorHref }]
           }) }}
         {% endif %}
 
@@ -38,14 +38,89 @@
           <span class="govuk-caption-m" data-testid="site-heading">{{ siteHeading }}</span>
           <h2 class="govuk-heading-l" data-testid="site-name">{{ siteName }}</h2>
 
-          {% if decided %}
-            <p class="govuk-body" data-testid="current-decision">{{ decided }}</p>
+          {% if currentMatch %}
+            <div class="govuk-notification-banner" role="region" aria-labelledby="current-match-title" data-testid="current-match">
+              <div class="govuk-notification-banner__header">
+                <h3 class="govuk-notification-banner__title" id="current-match-title">Current match</h3>
+              </div>
+              <div class="govuk-notification-banner__content">
+                <p class="govuk-notification-banner__heading">{{ currentMatch.heading }}</p>
+                {% if currentMatch.rows.length %}
+                  {{ govukSummaryList({ rows: currentMatch.rows, classes: "govuk-summary-list--no-border" }) }}
+                {% endif %}
+                <p class="govuk-body" data-testid="matched-by">{{ currentMatch.matchedBy }}</p>
+                <div class="govuk-button-group govuk-!-margin-bottom-0">
+                  {% if currentMatch.canUnmatch %}
+                    <form method="POST" action="{{ postUrl }}" novalidate>
+                      <input type="hidden" name="crumb" value="{{ crumb }}" />
+                      {{ govukButton({
+                        text: "Unmatch",
+                        name: "choice",
+                        value: noneChoice,
+                        classes: "govuk-button--warning govuk-!-margin-bottom-0",
+                        attributes: { "data-testid": "unmatch" }
+                      }) }}
+                    </form>
+                  {% endif %}
+                  {% if hasDecision %}
+                    <form method="POST" action="{{ clearDecisionUrl }}" novalidate>
+                      <input type="hidden" name="crumb" value="{{ crumb }}" />
+                      {{ govukButton({
+                        text: "Clear decision and let the rules match it",
+                        classes: "govuk-button--secondary govuk-!-margin-bottom-0",
+                        attributes: { "data-testid": "clear-decision" }
+                      }) }}
+                    </form>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
           {% endif %}
 
           {{ govukSummaryList({
             attributes: { "data-testid": "site-details" },
             rows: siteDetails
           }) }}
+
+          {% if flagged %}
+            {% set flagHtml %}
+              <p class="govuk-body" data-testid="flagged">{{ flagged }}</p>
+              <form method="POST" action="{{ clearFlagUrl }}" novalidate>
+                <input type="hidden" name="crumb" value="{{ crumb }}" />
+                {{ govukButton({
+                  text: "Clear flag",
+                  classes: "govuk-button--secondary govuk-!-margin-bottom-0",
+                  attributes: { "data-testid": "clear-flag" }
+                }) }}
+              </form>
+            {% endset %}
+            {{ govukInsetText({ html: flagHtml }) }}
+          {% else %}
+            {% set flagFormHtml %}
+              <form method="POST" action="{{ flagUrl }}" novalidate>
+                <input type="hidden" name="crumb" value="{{ crumb }}" />
+                {{ govukTextarea({
+                  name: "note",
+                  id: "note",
+                  rows: 2,
+                  value: note,
+                  label: { text: "What needs investigating", classes: "govuk-label--s" },
+                  errorMessage: { text: error } if note is defined else false
+                }) }}
+                {{ govukButton({
+                  text: "Flag and skip",
+                  classes: "govuk-button--secondary govuk-!-margin-bottom-0",
+                  attributes: { "data-testid": "flag" }
+                }) }}
+              </form>
+            {% endset %}
+            {{ govukDetails({
+              summaryText: "Flag for investigation",
+              html: flagFormHtml,
+              open: note is defined,
+              attributes: { "data-testid": "flag-for-investigation" }
+            }) }}
+          {% endif %}
 
           <form method="POST" action="{{ postUrl }}" novalidate>
             <input type="hidden" name="crumb" value="{{ crumb }}" />
@@ -75,8 +150,12 @@
                 {% if candidate.differencesHtml %}
                   {{ candidate.differencesHtml | safe }}
                 {% endif %}
-                {% if candidate.mapLink %}
-                  <p class="govuk-body govuk-!-margin-bottom-1"><a href="{{ candidate.mapLink.href }}" class="govuk-link" target="_blank" rel="noopener noreferrer" data-testid="map-link">{{ candidate.mapLink.text }} (opens in new tab)</a></p>
+                {% if candidate.coordinates %}
+                  <div data-testid="coordinates">
+                    <h4 class="govuk-heading-s govuk-!-margin-bottom-1">Coordinates</h4>
+                    <p class="govuk-body govuk-!-margin-bottom-1"><a href="{{ candidate.coordinates.mapLink.href }}" class="govuk-link" target="_blank" rel="noopener noreferrer" data-testid="map-link">{{ candidate.coordinates.mapLink.text }} (opens in new tab)</a></p>
+                    <p class="govuk-body govuk-!-margin-bottom-1" data-testid="distance">{{ candidate.coordinates.distance }}</p>
+                  </div>
                 {% endif %}
                 {{ govukDetails({
                   summaryText: "Show full details",

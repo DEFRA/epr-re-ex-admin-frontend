@@ -5,7 +5,10 @@ import {
   registrationServiceSitesPath
 } from './controller.registration-service-download.js'
 import { buildBackendPath } from './helpers.js'
-import { yearOfDecidedSites } from './site-match-decisions.js'
+import {
+  decisionsAndFlagsOf,
+  yearOfDecidedSites
+} from './site-match-decisions.js'
 
 /**
  * @import { Boom } from '@hapi/boom'
@@ -14,20 +17,22 @@ import { yearOfDecidedSites } from './site-match-decisions.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
+ * @import { InvestigationFlag, RecordedDecision } from './site-match-decisions.js'
  */
 
 /**
  * Every person's decision, as the backend serves it in JSON:API.
- * @typedef {{ data: { attributes: SiteMatchDecision }[] }} SiteMatchDecisionsDocument
+ * @typedef {{ data: { attributes: RecordedDecision }[] }} SiteMatchDecisionsDocument
  */
 
 /**
- * The sites both services hold for a year, and the decisions that apply to
- * them.
+ * The sites both services hold for a year, and the decisions and
+ * investigation flags that apply to them.
  * @typedef {{
  *   reExRows: OverseasSiteRow[],
  *   registrationServiceRows: RegistrationServiceSiteRow[],
- *   decisions: SiteMatchDecision[]
+ *   decisions: SiteMatchDecision[],
+ *   flags: InvestigationFlag[]
  * }} SitesToMatch
  */
 
@@ -82,8 +87,8 @@ const fetchRegistrationServiceSites = (request) =>
   )
 
 /**
- * Reads the sites both services hold for a year. A person's decisions apply
- * only to the year of the sites they decide on.
+ * Reads the sites both services hold for a year. A person's decisions and
+ * flags apply only to the year of the sites they decide on.
  *
  * @param {HapiRequest} request
  * @param {string} year
@@ -91,7 +96,7 @@ const fetchRegistrationServiceSites = (request) =>
  */
 export const fetchSitesToMatch = async (request, year) => {
   /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }, SiteMatchDecisionsDocument]} */
-  const [reEx, registrationService, decisions] = await Promise.all([
+  const [reEx, registrationService, recorded] = await Promise.all([
     fetchJsonFromBackend(request, buildBackendPath({ year, all: true })),
     fetchRegistrationServiceSites(request),
     fetchJsonFromBackend(request, siteMatchDecisionsPath)
@@ -99,9 +104,10 @@ export const fetchSitesToMatch = async (request, year) => {
   return {
     reExRows: reEx.rows,
     registrationServiceRows: registrationService.rows,
-    decisions:
+    ...decisionsAndFlagsOf(
       year === yearOfDecidedSites
-        ? decisions.data.map(({ attributes }) => attributes)
+        ? recorded.data.map(({ attributes }) => attributes)
         : []
+    )
   }
 }
