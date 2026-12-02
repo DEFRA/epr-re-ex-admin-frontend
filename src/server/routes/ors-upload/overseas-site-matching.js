@@ -1,5 +1,5 @@
 import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
-import { judgeDecisions, registrationOf } from './site-match-decisions.js'
+import { applyDecisions, registrationOf } from './site-match-decisions.js'
 import {
   holdersIn,
   numberMovesIn,
@@ -10,7 +10,7 @@ import {
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { CurrentDecision, JudgedDecisions, SiteMatchDecision } from './site-match-decisions.js'
+ * @import { AppliedDecision, SiteMatchDecision } from './site-match-decisions.js'
  * @import { NumbersHeld } from './overseas-site-renumbering.js'
  */
 
@@ -85,13 +85,12 @@ import {
 /**
  * Two sites paired as the same site, by a person's decision or by the
  * automatic rules. A person should check a pair the rules made when a blank
- * field let a site be the same as several on the other side, when the sites
- * share only a former name, or when the re-ex site's decision is out of date.
+ * field let a site be the same as several on the other side, or when the
+ * sites share only a former name.
  * @typedef {{
  *   reEx: OverseasSiteRow,
  *   registrationService: RegistrationServiceSite,
  *   decision: SiteMatchDecision | null,
- *   decisionOutOfDate: boolean,
  *   severalCandidates: boolean,
  *   formerName: boolean
  * }} SitePair
@@ -138,8 +137,7 @@ import {
  * registration that keeps its number. The two are either different sites given
  * one number, or one site whose details differ, and a person must judge which.
  * @typedef {UnpairedSite<OverseasSiteRow> & {
- *   numberAlsoHeldBy: RegistrationServiceSite | null,
- *   decisionOutOfDate: boolean
+ *   numberAlsoHeldBy: RegistrationServiceSite | null
  * }} UnpairedReExSite
  */
 
@@ -760,15 +758,15 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
  * is, and the rows left for the automatic rules. A decided copy is taken out
  * of those rows, so the rules cannot give it to another site.
  *
- * @param {Map<OverseasSiteRow, CurrentDecision>} current
+ * @param {Map<OverseasSiteRow, AppliedDecision>} decisions
  * @param {RegistrationServiceSiteRow[]} usableRows
  */
-const decidedSitesOf = (current, usableRows) => {
+const decidedSitesOf = (decisions, usableRows) => {
   /** @type {Map<RegistrationServiceSite, OverseasSiteRow>} */
   const decidedSites = new Map()
   /** @type {Set<RegistrationServiceSiteRow>} */
   const decidedCopies = new Set()
-  for (const [reExRow, { copies }] of current) {
+  for (const [reExRow, { copies }] of decisions) {
     if (copies.length) {
       decidedSites.set(siteOfDecidedCopies(copies), reExRow)
       copies.forEach((copy) => decidedCopies.add(copy))
@@ -781,11 +779,11 @@ const decidedSitesOf = (current, usableRows) => {
 }
 
 /**
- * One registration's sites, and the decisions that hold or have gone stale.
+ * One registration's sites, and the decisions on its re-ex sites.
  * @typedef {{
  *   reExSites: KeyedSite<OverseasSiteRow>[],
  *   registrationServiceSites: KeyedSite<RegistrationServiceSite>[],
- *   decisions: JudgedDecisions,
+ *   decisions: Map<OverseasSiteRow, AppliedDecision>,
  *   decidedSites: Map<RegistrationServiceSite, OverseasSiteRow>
  * }} RegistrationSites
  */
@@ -821,7 +819,7 @@ const matchPairs = (
     }
   }
   const undecidedReExSites = reExSites.filter(
-    ({ site }) => !decisions.current.has(site)
+    ({ site }) => !decisions.has(site)
   )
   const undecidedRegistrationServiceSites = registrationServiceSites.filter(
     ({ site }) => !decidedSites.has(site)
@@ -845,8 +843,7 @@ const matchPairs = (
     const pair = {
       reEx: r.site,
       registrationService: s.site,
-      decision: decisions.current.get(r.site)?.decision ?? null,
-      decisionOutOfDate: decisions.stale.has(r.site),
+      decision: decisions.get(r.site)?.decision ?? null,
       severalCandidates: !decided && hasSeveralCandidates(r, s),
       formerName: !decided && sameSiteUnder(r.key, s.key) === 'former'
     }
@@ -883,7 +880,7 @@ const matchUnpaired = (
     [...pairs].map(([r, s]) => [s, r])
   )
   for (const r of unpairedReExSites) {
-    const decision = decisions.current.get(r.site)?.decision
+    const decision = decisions.get(r.site)?.decision
     if (decision) {
       matches.noCounterpart.push({
         site: r.site,
@@ -898,14 +895,13 @@ const matchUnpaired = (
           registrationServiceSites,
           partnersOfRegistrationService
         ),
-        numberAlsoHeldBy: keeperOf(r) ?? null,
-        decisionOutOfDate: decisions.stale.has(r.site)
+        numberAlsoHeldBy: keeperOf(r) ?? null
       })
     }
   }
 
   const reExSitesThatMayHaveCounterparts = reExSites.filter(
-    ({ site }) => decisions.current.get(site)?.copies.length !== 0
+    ({ site }) => decisions.get(site)?.copies.length !== 0
   )
   /**
    * The re-ex sites whose number a registration service site keeps.
@@ -938,9 +934,9 @@ const matchRegistration = (matches, registration) =>
 /**
  * Matches re-ex's overseas sites to the registration service's within each
  * registration, where the registration service's numbers are unique. A
- * person's decision that still holds pairs its site first, or says it has no
- * counterpart. The automatic rules then pair the rest only when they are the
- * same site, whatever their numbers. Every site left unpaired lists the sites
+ * person's decision pairs its site first, or says it has no counterpart. The
+ * automatic rules then pair the rest only when they are the same site,
+ * whatever their numbers. Every site left unpaired lists the sites
  * on the other side a person should compare it with. Only applications a
  * summary log can use count, unless a person chose a copy on another, and a
  * registration with none of them is left out, since its sites will get the
@@ -957,17 +953,8 @@ export const matchOverseasSites = (
   decisions = []
 ) => {
   const usableRows = rowsOnUsableApplications(registrationServiceRows)
-  const judged = judgeDecisions(
-    decisions,
-    reExRows,
-    registrationServiceRows,
-    (chosenRows) =>
-      collapseApplications([...new Set([...usableRows, ...chosenRows])])
-  )
-  const { decidedSites, undecidedRows } = decidedSitesOf(
-    judged.current,
-    usableRows
-  )
+  const applied = applyDecisions(decisions, reExRows, registrationServiceRows)
+  const { decidedSites, undecidedRows } = decidedSitesOf(applied, usableRows)
   const reEx = byRegistration(reExRows, numberOf)
   const registrationService = byRegistration(
     [...collapseApplications(undecidedRows), ...decidedSites.keys()],
@@ -990,7 +977,7 @@ export const matchOverseasSites = (
     matchRegistration(matches, {
       reExSites: reEx.get(registration) ?? [],
       registrationServiceSites,
-      decisions: judged,
+      decisions: applied,
       decidedSites
     })
   }

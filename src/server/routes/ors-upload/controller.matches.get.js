@@ -114,28 +114,22 @@ const nearMatchHtml = (nearMatch, sites) =>
   }`
 
 /**
- * One item for each candidate, saying what stops it pairing, after any lines
- * about the site itself.
+ * One item for each candidate, saying what stops it pairing.
  *
  * @param {NearMatch[]} nearMatches
  * @param {(candidate: OverseasSiteRow) => ComparedSites} sitesWith
- * @param {string[]} [siteLines]
  */
-const nearMatchesCell = (nearMatches, sitesWith, siteLines = []) => {
-  const items = [
-    ...siteLines.map((line) => escapeHtml(line)),
-    ...nearMatches.map((nearMatch) =>
-      nearMatchHtml(nearMatch, sitesWith(nearMatch.site))
-    )
-  ]
-  return items.length
+const nearMatchesCell = (nearMatches, sitesWith) =>
+  nearMatches.length
     ? {
-        html: `<ul class="govuk-list">${items
-          .map((item) => `<li>${item}</li>`)
+        html: `<ul class="govuk-list">${nearMatches
+          .map(
+            (nearMatch) =>
+              `<li>${nearMatchHtml(nearMatch, sitesWith(nearMatch.site))}</li>`
+          )
           .join('')}</ul>`
       }
     : { text: '-' }
-}
 
 /** @param {(string | number | null | undefined)[]} values */
 const cells = (values) =>
@@ -169,18 +163,14 @@ const decidedText = ({ decidedBy, reason }) =>
     .filter(Boolean)
     .join(': ')
 
-const decisionOutOfDateCheck = 'decision out of date'
-
 /** @param {SitePair} pair */
 const candidatesText = ({
   decision,
-  decisionOutOfDate,
   severalCandidates,
   registrationService,
   formerName
 }) => {
   const checks = [
-    ...(decisionOutOfDate ? [decisionOutOfDateCheck] : []),
     ...(severalCandidates ? ['several candidates'] : []),
     ...(registrationService.severalNumbers ? ['several ORS IDs'] : []),
     ...(formerName ? ['former name'] : [])
@@ -310,24 +300,18 @@ const reExOnlyGroup = (sites) => ({
     { text: 'Compare with the registration service' },
     { text: 'ORS ID also held by' }
   ],
-  rows: sites.map(
-    ({ site, nearMatches, numberAlsoHeldBy, decisionOutOfDate }) => [
-      ...registrationCells(site),
-      ...cells([site.orsId]),
-      ...siteCells(site),
-      nearMatchesCell(
-        nearMatches,
-        (candidate) => [site, candidate],
-        decisionOutOfDate ? [`Check: ${decisionOutOfDateCheck}`] : []
-      ),
-      {
-        text: numberAlsoHeldByText(
-          site.orsId,
-          numberAlsoHeldBy ? [numberAlsoHeldBy] : []
-        )
-      }
-    ]
-  )
+  rows: sites.map(({ site, nearMatches, numberAlsoHeldBy }) => [
+    ...registrationCells(site),
+    ...cells([site.orsId]),
+    ...siteCells(site),
+    nearMatchesCell(nearMatches, (candidate) => [site, candidate]),
+    {
+      text: numberAlsoHeldByText(
+        site.orsId,
+        numberAlsoHeldBy ? [numberAlsoHeldBy] : []
+      )
+    }
+  ])
 })
 
 /** @param {OverseasSiteMatches['noCounterpart']} sites */
