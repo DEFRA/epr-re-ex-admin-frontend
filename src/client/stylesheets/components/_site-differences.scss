@@ -1,0 +1,29 @@
+@use 'govuk-frontend' as *;
+
+.app-site-differences__re-ex,
+.app-site-differences__registration-service {
+  padding: 0 govuk-spacing(1);
+  text-decoration: none;
+}
+
+.app-site-differences__re-ex {
+  background-color: govuk-colour('red', $variant: 'tint-80');
+  color: govuk-colour('red', $variant: 'shade-50');
+}
+
+.app-site-differences__registration-service {
+  background-color: govuk-colour('green', $variant: 'tint-80');
+  color: govuk-colour('green', $variant: 'shade-50');
+}
+
+.app-site-differences__re-ex .app-site-differences__changed {
+  background-color: govuk-colour('red', $variant: 'tint-50');
+}
+
+.app-site-differences__registration-service .app-site-differences__changed {
+  background-color: govuk-colour('green', $variant: 'tint-50');
+}
+
+.app-site-differences__blank {
+  font-style: italic;
+}
