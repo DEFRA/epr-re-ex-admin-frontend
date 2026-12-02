@@ -28,10 +28,15 @@ const site = (details) => ({
   ...details
 })
 
-/** @param {string} html */
+/**
+ * Each bullet's text, and the characters marked in each side's value.
+ *
+ * @param {string} html
+ * @returns {{ text: string, reEx: string[], registrationService: string[] }[]}
+ */
 const bullets = (html) => {
   const $ = cheerio.load(html)
-  return $('li')
+  return $('ul.govuk-list--bullet > li')
     .toArray()
     .map((item) => ({
       text: $(item).text(),

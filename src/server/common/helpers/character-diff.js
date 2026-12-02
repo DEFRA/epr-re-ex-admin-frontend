@@ -13,6 +13,12 @@
  */
 
 /**
+ * The characters of one value in a run, and whether the run counts as
+ * changed.
+ * @typedef {{ changed: boolean, characters: string[] }} Piece
+ */
+
+/**
  * A common run shorter than this between two changes counts as changed,
  * because a lone shared letter inside two unrelated values says nothing about
  * them.
@@ -20,14 +26,22 @@
 const shortestCommonRun = 2
 
 /**
+ * The longest middle, in characters, compared character by character. The
+ * comparison takes time and memory in proportion to the product of the two
+ * middles' lengths, so a longer middle counts as changed whole.
+ */
+const longestComparedMiddle = 200
+
+/**
  * The length of the longest common subsequence of each pair of suffixes.
  *
  * @param {string[]} a
  * @param {string[]} b
+ * @returns {number[][]}
  */
 const commonSuffixLengths = (a, b) => {
   const lengths = Array.from({ length: a.length + 1 }, () =>
-    new Array(b.length + 1).fill(0)
+    Array.from({ length: b.length + 1 }, () => 0)
   )
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
@@ -50,6 +64,7 @@ const commonSuffixLengths = (a, b) => {
  */
 const stepsOf = (a, b) => {
   const lengths = commonSuffixLengths(a, b)
+  /** @type {Run[]} */
   const steps = []
   let i = 0
   let j = 0
@@ -66,13 +81,16 @@ const stepsOf = (a, b) => {
 }
 
 /**
- * Splits two values into alternating runs, each either common to both or
- * holding what each value has in place of the other.
+ * Splits the middles of two values, where they differ, into alternating runs.
  *
  * @param {string[]} a
  * @param {string[]} b
+ * @returns {Run[]}
  */
-const runsOf = (a, b) => {
+const middleRunsOf = (a, b) => {
+  if (a.length > longestComparedMiddle || b.length > longestComparedMiddle) {
+    return [{ common: false, removed: a, added: b }]
+  }
   /** @type {Run[]} */
   const runs = []
   for (const step of stepsOf(a, b)) {
@@ -88,7 +106,49 @@ const runsOf = (a, b) => {
 }
 
 /**
- * @param {{ changed: boolean, characters: string[] }[]} pieces
+ * @param {string[]} a
+ * @param {string[]} b
+ */
+const commonPrefixLength = (a, b) => {
+  let length = 0
+  while (length < Math.min(a.length, b.length) && a[length] === b[length]) {
+    length++
+  }
+  return length
+}
+
+/**
+ * Splits two values into alternating runs, each either common to both or
+ * holding what each value has in place of the other. The start and end the
+ * values share are runs of their own, so a repeated character cannot draw
+ * them into the middle.
+ *
+ * @param {string[]} a
+ * @param {string[]} b
+ * @returns {Run[]}
+ */
+const runsOf = (a, b) => {
+  const prefix = commonPrefixLength(a, b)
+  const suffix = commonPrefixLength(
+    a.slice(prefix).reverse(),
+    b.slice(prefix).reverse()
+  )
+  return [
+    { common: true, removed: a.slice(0, prefix), added: b.slice(0, prefix) },
+    ...middleRunsOf(
+      a.slice(prefix, a.length - suffix),
+      b.slice(prefix, b.length - suffix)
+    ),
+    {
+      common: true,
+      removed: a.slice(a.length - suffix),
+      added: b.slice(b.length - suffix)
+    }
+  ].filter(({ removed, added }) => removed.length || added.length)
+}
+
+/**
+ * @param {Piece[]} pieces
  * @returns {DiffSegment[]}
  */
 const segmentsOf = (pieces) => {

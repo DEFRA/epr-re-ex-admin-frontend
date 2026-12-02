@@ -92,6 +92,48 @@ describe('characterDiff', () => {
     })
   })
 
+  test.each([
+    ['bb', 'ab'],
+    ['ab', 'bb']
+  ])(
+    'Should keep a shared last character unchanged when the same character comes before it, comparing %s with %s',
+    (before, after) => {
+      expect(characterDiff(before, after)).toEqual({
+        removed: [
+          { text: before[0], changed: true },
+          { text: 'b', changed: false }
+        ],
+        added: [
+          { text: after[0], changed: true },
+          { text: 'b', changed: false }
+        ]
+      })
+    }
+  )
+
+  test('Should mark the whole of a long middle changed rather than compare it character by character', () => {
+    const removedMiddle = 'a'.repeat(300)
+    const addedMiddle = `${'b'.repeat(150)}aa${'b'.repeat(150)}`
+
+    expect(
+      characterDiff(
+        `Unit 1, ${removedMiddle}, Kolkata`,
+        `Unit 1, ${addedMiddle}, Kolkata`
+      )
+    ).toEqual({
+      removed: [
+        { text: 'Unit 1, ', changed: false },
+        { text: removedMiddle, changed: true },
+        { text: ', Kolkata', changed: false }
+      ],
+      added: [
+        { text: 'Unit 1, ', changed: false },
+        { text: addedMiddle, changed: true },
+        { text: ', Kolkata', changed: false }
+      ]
+    })
+  })
+
   test('Should mark the whole of a value when the other is empty', () => {
     expect(characterDiff('', 'Howrah')).toEqual({
       removed: [],

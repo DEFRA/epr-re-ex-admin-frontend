@@ -50,7 +50,10 @@ const segmentsHtml = (segments) =>
 
 const blankHtml = '<span class="app-site-differences__blank">blank</span>'
 
-/** @param {string | null | undefined} value */
+/**
+ * @param {string | null | undefined} value
+ * @returns {value is null | undefined | ''}
+ */
 const isBlank = (value) => isNil(value) || value === ''
 
 /** @param {string | null | undefined} value */
@@ -63,6 +66,7 @@ const heldValueHtml = (value) =>
  *
  * @param {string | null | undefined} reExValue
  * @param {string | null | undefined} registrationServiceValue
+ * @returns {{ reEx: string, registrationService: string }}
  */
 const valuesHtml = (reExValue, registrationServiceValue) => {
   if (isBlank(reExValue) || isBlank(registrationServiceValue)) {
