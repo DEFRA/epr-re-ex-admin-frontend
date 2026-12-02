@@ -222,7 +222,7 @@ describe('decide overseas site matches integration', () => {
    * @param {Record<string, string>} form
    */
   const postForm = async (url, form) => {
-    const pageUrl = url.replace(/\/(flag|flag\/clear|decision\/clear)$/, '')
+    const pageUrl = url.replace(/\/(flag|flag\/clear)$/, '')
     const { cookie, crumb } = await getCsrfToken(server, pageUrl, auth)
     const { result, statusCode, headers } = await server.inject({
       method: 'POST',
@@ -833,10 +833,9 @@ describe('decide overseas site matches integration', () => {
         'Matched by the matching rules'
       )
       expect($('[data-testid="unmatch"]').val()).toBe('none')
-      expect($('[data-testid="clear-decision"]')).toHaveLength(0)
     })
 
-    test('Should say who matched a site a person decided, and offer to clear the decision', async () => {
+    test('Should say who matched a site a person decided, and offer to unmatch it', async () => {
       stubBackend({ decisions: [decisionOn(gangesMetals, [gangesMetalsCopy])] })
 
       const { $ } = await getPage(sitePath('002'))
@@ -845,9 +844,6 @@ describe('decide overseas site matches integration', () => {
         'Decided by Ann Maintainer on 1 December 2026'
       )
       expect($('[data-testid="unmatch"]')).toHaveLength(1)
-      expect(
-        $('[data-testid="clear-decision"]').closest('form').attr('action')
-      ).toBe(`${sitePath('002')}/decision/clear`)
     })
 
     test('Should say a person matched a site with no registration service site, with nothing to unmatch', async () => {
@@ -861,7 +857,6 @@ describe('decide overseas site matches integration', () => {
         ).text()
       ).toBe('Currently matched with no registration service site')
       expect($('[data-testid="unmatch"]')).toHaveLength(0)
-      expect($('[data-testid="clear-decision"]')).toHaveLength(1)
     })
 
     test('Should show no current match for a site that is matched with nothing yet', async () => {
@@ -892,41 +887,6 @@ describe('decide overseas site matches integration', () => {
           }
         })
       ])
-    })
-
-    test('Should clear a decision, then show the site again', async () => {
-      const writes = stubBackend({ decisions: [decisionOn(gangesMetals, [])] })
-
-      const { statusCode, headers } = await postForm(
-        `${sitePath('002')}/decision/clear`,
-        {}
-      )
-
-      expect(statusCode).toBe(statusCodes.found)
-      expect(headers.location).toBe(sitePath('002'))
-      expect(writes).toEqual([
-        {
-          method: 'DELETE',
-          path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/match-decision`,
-          contentType: 'application/json',
-          accept: jsonApi,
-          body: null
-        }
-      ])
-    })
-
-    test('Should say the decision was not cleared when the backend refuses, keeping the site open', async () => {
-      stubBackend({
-        decisions: [decisionOn(gangesMetals, [])],
-        writeStatus: statusCodes.internalServerError
-      })
-
-      const { $ } = await postForm(`${sitePath('002')}/decision/clear`, {})
-
-      expect($('.govuk-error-summary').text()).toContain(
-        'The decision was not cleared. Please try again.'
-      )
-      expect($('[data-testid="site-name"]').text().trim()).toBe('Ganges Metals')
     })
   })
 
@@ -1124,7 +1084,6 @@ describe('decide overseas site matches integration', () => {
       expect($('[data-testid="matched-by"]').text()).toBe(
         'Matched by the matching rules'
       )
-      expect($('[data-testid="clear-decision"]')).toHaveLength(0)
     })
 
     test('Should open the first site that needs a person when a flag is sent for no 2026 site', async () => {

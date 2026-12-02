@@ -49,30 +49,18 @@
                   {{ govukSummaryList({ rows: currentMatch.rows, classes: "govuk-summary-list--no-border" }) }}
                 {% endif %}
                 <p class="govuk-body" data-testid="matched-by">{{ currentMatch.matchedBy }}</p>
-                <div class="govuk-button-group govuk-!-margin-bottom-0">
-                  {% if currentMatch.canUnmatch %}
-                    <form method="POST" action="{{ postUrl }}" novalidate>
-                      <input type="hidden" name="crumb" value="{{ crumb }}" />
-                      {{ govukButton({
-                        text: "Unmatch",
-                        name: "choice",
-                        value: noneChoice,
-                        classes: "govuk-button--warning govuk-!-margin-bottom-0",
-                        attributes: { "data-testid": "unmatch" }
-                      }) }}
-                    </form>
-                  {% endif %}
-                  {% if hasDecision %}
-                    <form method="POST" action="{{ clearDecisionUrl }}" novalidate>
-                      <input type="hidden" name="crumb" value="{{ crumb }}" />
-                      {{ govukButton({
-                        text: "Clear decision and let the rules match it",
-                        classes: "govuk-button--secondary govuk-!-margin-bottom-0",
-                        attributes: { "data-testid": "clear-decision" }
-                      }) }}
-                    </form>
-                  {% endif %}
-                </div>
+                {% if currentMatch.canUnmatch %}
+                  <form method="POST" action="{{ postUrl }}" novalidate>
+                    <input type="hidden" name="crumb" value="{{ crumb }}" />
+                    {{ govukButton({
+                      text: "Unmatch",
+                      name: "choice",
+                      value: noneChoice,
+                      classes: "govuk-button--warning govuk-!-margin-bottom-0",
+                      attributes: { "data-testid": "unmatch" }
+                    }) }}
+                  </form>
+                {% endif %}
               </div>
             </div>
           {% endif %}

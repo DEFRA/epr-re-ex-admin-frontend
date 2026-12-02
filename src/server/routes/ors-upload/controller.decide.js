@@ -422,7 +422,6 @@ const siteView = (read, toDecide, failure) => {
     siteDetails: detailsRows(toDecide),
     stillToDecide: stillToDecideText(read.queue),
     currentMatch: currentMatchView(toDecide),
-    hasDecision: decision !== undefined,
     flagged: flag ? flaggedText(flag) : null,
     candidates: toDecide.candidates.map(candidateView(toDecide)),
     noneChoice,
@@ -430,7 +429,6 @@ const siteView = (read, toDecide, failure) => {
     postUrl: address,
     flagUrl: `${address}/flag`,
     clearFlagUrl: `${address}/flag/clear`,
-    clearDecisionUrl: `${address}/decision/clear`,
     skipUrl: nextAddress(read.queue, toDecide)
   }
 }
@@ -616,9 +614,6 @@ const notFlaggedMessage = 'The site was not flagged. Please try again.'
 
 const flagNotClearedMessage = 'The flag was not cleared. Please try again.'
 
-const decisionNotClearedMessage =
-  'The decision was not cleared. Please try again.'
-
 export const orsDecideFlagPostController = {
   /**
    * Flags the site for investigation, then opens the next site.
@@ -675,31 +670,6 @@ export const orsDecideClearFlagPostController = {
         })
         return siteFailure(request, h, read, toDecide, {
           error: flagNotClearedMessage
-        })
-      }
-      return h.redirect(decideAddressOf(toDecide.site))
-    })
-}
-
-export const orsDecideClearDecisionPostController = {
-  /**
-   * Removes the person's decision on the site, so the matching rules decide
-   * it again, then shows the site again.
-   *
-   * @param {HapiRequest & { params: SiteParams }} request
-   * @param {ResponseToolkit} h
-   */
-  handler: (request, h) =>
-    onSite(request, h, async (read, toDecide) => {
-      try {
-        await clearSiteMatchDecision(request, toDecide.site)
-      } catch (error) {
-        logger.error({
-          err: error,
-          message: 'Failed to clear an overseas site match decision'
-        })
-        return siteFailure(request, h, read, toDecide, {
-          error: decisionNotClearedMessage
         })
       }
       return h.redirect(decideAddressOf(toDecide.site))
