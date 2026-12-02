@@ -84,15 +84,18 @@ export const decideAddressOf = ({ registrationNumber, orsId }) =>
  * @returns {SiteToDecide[]}
  */
 export const decidableSitesOf = (matches, decisions) => {
+  const decisionsBySite = new Map(
+    decisions.map((decision) => [
+      `${registrationOf({
+        orgId: decision.organisationNumber,
+        registrationNumber: decision.registrationNumber
+      })}#${decision.orsId}`,
+      decision
+    ])
+  )
   /** @param {OverseasSiteRow} site */
   const decisionOf = (site) =>
-    decisions.find(
-      (decision) =>
-        registrationOf({
-          orgId: decision.organisationNumber,
-          registrationNumber: decision.registrationNumber
-        }) === registrationOf(site) && decision.orsId === site.orsId
-    )
+    decisionsBySite.get(`${registrationOf(site)}#${site.orsId}`)
 
   /** @type {Map<OverseasSiteRow, Pick<SiteToDecide, 'pairedWith' | 'checks' | 'numberAlsoHeldBy' | 'needsPerson'>>} */
   const details = new Map()
