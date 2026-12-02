@@ -31,7 +31,7 @@ import { yearOfDecidedSites } from './site-match-decisions.js'
  * }} SitesToMatch
  */
 
-const FIVE_MINUTES_MS = 5 * 60 * 1000
+const FIVE_MINUTES_MS = 300000
 
 export const siteMatchDecisionsPath = '/overseas-site-match-decisions'
 
