@@ -1,0 +1,177 @@
+import { matchOverseasSites } from './overseas-site-matching.js'
+import { toCsv, toCsvValue } from './overseas-sites-csv.js'
+import { sitesToDecide } from './site-decision-queue.js'
+import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
+
+/**
+ * @import { OverseasSiteRow } from './overseas-sites-csv.js'
+ * @import { OverseasSiteMatches, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
+ * @import { MissingCopy } from './site-match-decisions.js'
+ * @import { SitesToMatch } from './sites-to-match.js'
+ */
+
+/**
+ * A change to the ORS ID of one registration service copy of a site, which a
+ * migration in the registration service applies. A new ORS ID of null moves
+ * the copy off a 2026 site's ORS ID and leaves its new one to the migration.
+ * @typedef {{
+ *   registrationNumber: string,
+ *   year: number,
+ *   applicationReference: string | null,
+ *   siteId: number,
+ *   currentOrsId: string | null,
+ *   newOrsId: string | null
+ * }} OrsIdChange
+ */
+
+/**
+ * The list of ORS ID changes, or why it cannot be produced yet: a 2026 site
+ * still needs a person, or a decision chose a registration service copy that
+ * no longer exists.
+ * @typedef {{ ready: true, changes: OrsIdChange[] }
+ *   | {
+ *       ready: false,
+ *       sitesNeedingAPerson: number,
+ *       missingCopies: MissingCopy[]
+ *     }
+ * } OrsIdChangeList
+ */
+
+/**
+ * @param {OverseasSiteRow | RegistrationServiceSite} site
+ * @param {string} orsId
+ */
+const orsIdInRegistration = (site, orsId) => `${registrationOf(site)}#${orsId}`
+
+/**
+ * @param {RegistrationServiceSite} site
+ * @param {SiteApplication} copy
+ * @param {string | null} newOrsId
+ * @returns {OrsIdChange}
+ */
+const changeOf = (site, copy, newOrsId) => ({
+  registrationNumber: String(site.registrationNumber),
+  year: copy.year,
+  applicationReference: copy.applicationReference ?? null,
+  siteId: copy.siteId,
+  currentOrsId: copy.orsId,
+  newOrsId
+})
+
+/**
+ * A copy with no application reference sorts first in its year.
+ *
+ * @param {OrsIdChange} change
+ */
+const referenceOrderOf = (change) => change.applicationReference ?? ''
+
+/**
+ * @param {OrsIdChange} a
+ * @param {OrsIdChange} b
+ */
+const byCopy = (a, b) =>
+  a.registrationNumber.localeCompare(b.registrationNumber) ||
+  a.year - b.year ||
+  referenceOrderOf(a).localeCompare(referenceOrderOf(b)) ||
+  a.siteId - b.siteId
+
+/**
+ * The ORS ID changes that give every 2026 site its 2026 ORS ID back. Each copy
+ * of a registration service site paired with a 2026 site takes that site's
+ * ORS ID. Any other copy holding a 2026 site's ORS ID in its registration
+ * moves off it.
+ *
+ * @param {OverseasSiteRow[]} reExRows - the 2026 sites
+ * @param {OverseasSiteMatches} matches
+ * @returns {OrsIdChange[]}
+ */
+const orsIdChangesOf = (reExRows, matches) => {
+  const orsIdsOf2026Sites = new Set(
+    reExRows.flatMap((site) =>
+      site.orsId ? [orsIdInRegistration(site, site.orsId)] : []
+    )
+  )
+  const sitesWithOrsIdTheyTake = [
+    ...[...matches.sameNumber, ...matches.differentNumber].map(
+      ({ reEx, registrationService }) => ({
+        site: registrationService,
+        takes: reEx.orsId ?? null
+      })
+    ),
+    ...matches.registrationServiceOnly.map(({ site }) => ({
+      site,
+      takes: null
+    }))
+  ]
+
+  return sitesWithOrsIdTheyTake
+    .flatMap(({ site, takes }) =>
+      site.applications.flatMap((copy) => {
+        if (takes !== null) {
+          return copy.orsId === takes ? [] : [changeOf(site, copy, takes)]
+        }
+        return copy.orsId !== null &&
+          orsIdsOf2026Sites.has(orsIdInRegistration(site, copy.orsId))
+          ? [changeOf(site, copy, null)]
+          : []
+      })
+    )
+    .sort(byCopy)
+}
+
+/**
+ * The list of ORS ID changes, once no 2026 site needs a person and every copy
+ * a decision chose still exists.
+ *
+ * @param {SitesToMatch} sites - the 2026 sites, and every decision on them
+ * @returns {OrsIdChangeList}
+ */
+export const orsIdChangeList = ({
+  reExRows,
+  registrationServiceRows,
+  decisions
+}) => {
+  const sitesNeedingAPerson = sitesToDecide(
+    reExRows,
+    registrationServiceRows,
+    decisions
+  ).length
+  const missingCopies = missingCopiesOf(
+    decisions,
+    reExRows,
+    registrationServiceRows
+  )
+  if (sitesNeedingAPerson > 0 || missingCopies.length > 0) {
+    return { ready: false, sitesNeedingAPerson, missingCopies }
+  }
+  return {
+    ready: true,
+    changes: orsIdChangesOf(
+      reExRows,
+      matchOverseasSites(reExRows, registrationServiceRows, decisions)
+    )
+  }
+}
+
+const orsIdChangeCsvHeaders = [
+  'Registration number',
+  'Application year',
+  'Application reference',
+  'Site ID',
+  'Current ORS ID',
+  'New ORS ID'
+]
+
+/** @param {OrsIdChange[]} changes */
+export const orsIdChangesCsv = (changes) =>
+  toCsv([
+    orsIdChangeCsvHeaders,
+    ...changes.map((change) => [
+      toCsvValue(change.registrationNumber),
+      toCsvValue(change.year),
+      toCsvValue(change.applicationReference),
+      toCsvValue(change.siteId),
+      toCsvValue(change.currentOrsId),
+      toCsvValue(change.newOrsId)
+    ])
+  ])
