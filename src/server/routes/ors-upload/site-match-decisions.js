@@ -5,6 +5,9 @@ import { isNil } from '#server/common/helpers/is-nil.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  */
 
+/** The year of the overseas sites a person decides on. */
+export const yearOfDecidedSites = '2026'
+
 /**
  * A site's details as the person who decided saw them. A value they saw
  * blank is absent.
