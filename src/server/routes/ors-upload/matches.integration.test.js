@@ -5,6 +5,7 @@ import { config } from '#config/config.js'
 import { statusCodes } from '#server/common/constants/status-codes.js'
 import { getUserSession } from '#server/common/helpers/auth/get-user-session.js'
 import { mockUserSession } from '#server/common/test-helpers/fixtures.js'
+import { decisionOn } from '#server/common/test-helpers/site-match-decisions.js'
 import { createMockOidcServer } from '#server/common/test-helpers/mock-oidc.js'
 import { createServer } from '#server/server.js'
 import { HttpResponse, http, server as mswServer } from '#vite/setup-msw.js'
@@ -26,6 +27,7 @@ const registration = {
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
+ * @import { SiteMatchDecision } from './site-match-decisions.js'
  */
 
 /**
@@ -131,10 +133,15 @@ describe('overseas sites matches integration', () => {
   /**
    * @param {{
    *   reEx?: OverseasSiteRow[] | number,
-   *   registrationService?: RegistrationServiceSiteRow[] | number
+   *   registrationService?: RegistrationServiceSiteRow[] | number,
+   *   decisions?: SiteMatchDecision[] | number
    * }} answers - a number answers that request with that status
    */
-  const stubBackend = ({ reEx = [], registrationService = [] }) => {
+  const stubBackend = ({
+    reEx = [],
+    registrationService = [],
+    decisions = []
+  }) => {
     /** @type {string[]} */
     const reExQueries = []
     mswServer.use(
@@ -150,6 +157,21 @@ describe('overseas sites matches integration', () => {
           Array.isArray(registrationService)
             ? HttpResponse.json({ rows: registrationService })
             : new HttpResponse(null, { status: registrationService })
+      ),
+      http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
+        Array.isArray(decisions)
+          ? HttpResponse.json(
+              {
+                data: decisions.map((attributes) => ({
+                  type: 'overseasSiteMatchDecisions',
+                  id: `${attributes.organisationNumber}/${attributes.registrationNumber}/${attributes.orsId}`,
+                  attributes
+                })),
+                links: { self: '/overseas-site-match-decisions' }
+              },
+              { headers: { 'content-type': 'application/vnd.api+json' } }
+            )
+          : new HttpResponse(null, { status: decisions })
       )
     )
     return reExQueries
@@ -390,6 +412,8 @@ describe('overseas sites matches integration', () => {
         .toArray()
         .map((key) => $(key).text().trim())
     ).toEqual([
+      'Decided by …',
+      'Check: decision out of date',
       'Check: former name',
       'Check: several candidates',
       'Check: several ORS IDs',
@@ -621,6 +645,178 @@ describe('overseas sites matches integration', () => {
     expect($('h3').last().text()).toBe('In the registration service only (1)')
   })
 
+  test('Should refuse a user who cannot read the decisions', async () => {
+    vi.mocked(getUserSession).mockResolvedValue({
+      ...mockUserSession,
+      scopes: ['admin.read']
+    })
+
+    const { statusCode } = await getPage()
+
+    expect(statusCode).toBe(statusCodes.forbidden)
+  })
+
+  test('Should pair the sites a person decided, saying who decided and why', async () => {
+    const site = reExSite('001', 'Acme Recycling', '12 Mill Road')
+    const copy = registrationServiceSite(
+      '004',
+      'Bengal Steelworks',
+      '12 Mill Road'
+    )
+    stubBackend({
+      reEx: [site],
+      registrationService: [copy],
+      decisions: [decisionOn(site, [copy], { reason: 'Renamed in 2025' })]
+    })
+
+    const { $ } = await getPage()
+
+    expect(tableRows($, 'different-number')).toEqual([
+      [
+        '500049',
+        'R26ER5000490001ST',
+        '001',
+        '004',
+        'Acme Recycling',
+        'India',
+        '12 Mill Road',
+        '2027 Approved, ORS ID 004',
+        '-',
+        'Decided by Ann Maintainer: Renamed in 2025'
+      ]
+    ])
+    expect($('[data-testid="re-ex-only"]')).toHaveLength(0)
+    expect($('[data-testid="registration-service-only"]')).toHaveLength(0)
+  })
+
+  test('Should name the person who decided by their email when they have no name', async () => {
+    const site = reExSite('001', 'Bengal Steelworks', '12 Mill Road')
+    const copy = registrationServiceSite(
+      '001',
+      'Bengal Steelworks',
+      '12 Mill Road'
+    )
+    stubBackend({
+      reEx: [site],
+      registrationService: [copy],
+      decisions: [
+        decisionOn(site, [copy], {
+          decidedBy: { id: 'user-2', email: 'maintainer@example.com' }
+        })
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(tableRows($, 'same-number')[0].at(-1)).toBe(
+      'Decided by maintainer@example.com'
+    )
+  })
+
+  test('Should show a site decided to have no registration service site in its own group', async () => {
+    const site = reExSite('001', 'Bengal Steelworks', '12 Mill Road')
+    const otherSite = reExSite('002', 'Ganges Metals', '3 River Street')
+    stubBackend({
+      reEx: [site, otherSite],
+      registrationService: [
+        registrationServiceSite('001', 'Volga Fibres', '5 Quay Road')
+      ],
+      decisions: [
+        decisionOn(site, [], { reason: 'Closed in 2025' }),
+        decisionOn(otherSite, [])
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(
+      $('h3:contains("Decided to have no registration service site")')
+        .text()
+        .trim()
+    ).toBe(
+      'Decided to have no registration service site (2, 1 sharing an ORS ID with the registration service)'
+    )
+    expect(tableRows($, 'no-counterpart')).toEqual([
+      [
+        '500049',
+        'R26ER5000490001ST',
+        '001',
+        'Bengal Steelworks',
+        'India',
+        '12 Mill Road',
+        'Decided by Ann Maintainer: Closed in 2025',
+        'Check: ORS ID 001 also held by Volga Fibres, 5 Quay Road. A different site, or the same site with differing details?'
+      ],
+      [
+        '500049',
+        'R26ER5000490001ST',
+        '002',
+        'Ganges Metals',
+        'India',
+        '3 River Street',
+        'Decided by Ann Maintainer',
+        '-'
+      ]
+    ])
+    expect($('[data-testid="re-ex-only"]')).toHaveLength(0)
+  })
+
+  test('Should send a site whose decision is out of date back to a person', async () => {
+    const site = reExSite('001', 'Acme Recycling', '12 Mill Road')
+    const copy = registrationServiceSite(
+      '004',
+      'Bengal Steelworks',
+      '12 Mill Road'
+    )
+    stubBackend({
+      reEx: [site],
+      registrationService: [{ ...copy, cityOrTown: 'Howrah' }],
+      decisions: [decisionOn(site, [copy])]
+    })
+
+    const { $ } = await getPage()
+
+    expect(
+      $('[data-testid="re-ex-only"] tbody tr td:nth-child(7) li')
+        .toArray()
+        .map((line) => $(line).text())
+    ).toEqual([
+      'Check: decision out of date',
+      'Check: ORS ID 004, Bengal Steelworks, 12 Mill Road (same address line 1). Differs: name ("Acme Recycling" / "Bengal Steelworks"), town ("Kolkata" / "Howrah")'
+    ])
+  })
+
+  test('Should mark a pair the rules made for a site whose decision is out of date', async () => {
+    const site = reExSite('001', 'Bengal Steelworks', '12 Mill Road')
+    const copy = registrationServiceSite(
+      '001',
+      'Bengal Steelworks',
+      '12 Mill Road'
+    )
+    stubBackend({
+      reEx: [site],
+      registrationService: [copy],
+      decisions: [decisionOn({ ...site, postcode: '700002' }, [copy])]
+    })
+
+    const { $ } = await getPage()
+
+    expect(tableRows($, 'same-number')[0].at(-1)).toBe(
+      'Check: decision out of date'
+    )
+  })
+
+  test('Should show no groups when the decisions cannot be read', async () => {
+    stubBackend({ decisions: statusCodes.internalServerError })
+
+    const { $ } = await getPage()
+
+    expect($('.govuk-error-summary').text()).toContain(
+      'There was a problem matching the overseas reprocessing sites. Please try again.'
+    )
+    expect($('table, .govuk-inset-text')).toHaveLength(0)
+  })
+
   test('Should send a visit that names no report year to the default year', async () => {
     const { statusCode, headers } = await server.inject({
       method: 'GET',
@@ -646,6 +842,7 @@ describe('overseas sites matches integration', () => {
       'No sites match with the same ORS ID.',
       'No sites match with a different ORS ID.',
       'Every re-ex site matches a registration service site.',
+      'No re-ex site has been decided to have no registration service site.',
       'Every registration service site matches a re-ex site.'
     ])
   })
@@ -695,6 +892,9 @@ describe('overseas sites matches integration', () => {
       http.get(
         `${backendUrl}/v1/admin/registration-service/overseas-sites`,
         () => HttpResponse.json({})
+      ),
+      http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
+        HttpResponse.json({})
       )
     )
 

@@ -1,0 +1,208 @@
+import { isNil } from '#server/common/helpers/is-nil.js'
+
+/**
+ * @import { OverseasSiteRow } from './overseas-sites-csv.js'
+ * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
+ */
+
+/**
+ * A site's details as the person who decided saw them. A value they saw
+ * blank is absent.
+ * @typedef {{
+ *   name: string,
+ *   packagingWasteCategory: string,
+ *   address: {
+ *     line1?: string,
+ *     line2?: string,
+ *     townOrCity?: string,
+ *     stateOrRegion?: string,
+ *     postcode?: string,
+ *     country?: string
+ *   }
+ * }} SiteAsSeen
+ */
+
+/**
+ * A registration service copy of a site as the person saw it. The
+ * registration service has no application id, so a copy is named by its year,
+ * its application reference where it has one, and its site id.
+ * @typedef {SiteAsSeen & {
+ *   year: number,
+ *   applicationReference?: string,
+ *   siteId: number,
+ *   orsId?: string
+ * }} CopyAsSeen
+ */
+
+/**
+ * A person's decision of which registration service copies a 2026 overseas
+ * site is, as the backend's overseas site match decisions list gives it. No
+ * copies means the site has no counterpart.
+ * @typedef {{
+ *   organisationNumber: string,
+ *   registrationNumber: string,
+ *   orsId: string,
+ *   site: SiteAsSeen,
+ *   counterpart: CopyAsSeen[],
+ *   reason?: string,
+ *   decidedBy: { id: string, email: string, name?: string },
+ *   decidedAt: string
+ * }} SiteMatchDecision
+ */
+
+/**
+ * A decision that still holds, with the registration service rows of the
+ * copies it chose, in the order it lists them.
+ * @typedef {{
+ *   decision: SiteMatchDecision,
+ *   copies: RegistrationServiceSiteRow[]
+ * }} CurrentDecision
+ */
+
+/**
+ * The 2026 sites whose decisions hold, and those whose decisions have gone
+ * stale and so need a person again.
+ * @typedef {{
+ *   current: Map<OverseasSiteRow, CurrentDecision>,
+ *   stale: Set<OverseasSiteRow>
+ * }} JudgedDecisions
+ */
+
+/** @param {string | null | undefined} value */
+const heldValue = (value) => (isNil(value) || value === '' ? null : value)
+
+/**
+ * A site's details in the order they are compared, each blank one null.
+ *
+ * @param {SiteAsSeen} site
+ */
+const detailsOfSeen = ({ name, packagingWasteCategory, address }) =>
+  [
+    name,
+    packagingWasteCategory,
+    address.line1,
+    address.line2,
+    address.townOrCity,
+    address.stateOrRegion,
+    address.postcode,
+    address.country
+  ].map(heldValue)
+
+/** @param {OverseasSiteRow} row */
+const detailsOfRow = (row) =>
+  [
+    row.overseasReprocessorName,
+    row.packagingWasteCategory,
+    row.addressLine1,
+    row.addressLine2,
+    row.cityOrTown,
+    row.stateProvinceOrRegion,
+    row.postcode,
+    row.destinationCountry
+  ].map(heldValue)
+
+/**
+ * @param {(string | null)[]} a
+ * @param {(string | null)[]} b
+ */
+const sameDetails = (a, b) => a.every((value, index) => value === b[index])
+
+/**
+ * @param {OverseasSiteRow} row
+ * @param {SiteAsSeen} seen
+ */
+const siteIsAsSeen = (row, seen) =>
+  sameDetails(detailsOfRow(row), detailsOfSeen(seen))
+
+/**
+ * @param {RegistrationServiceSiteRow} row
+ * @param {CopyAsSeen} seen
+ */
+const copyIsAsSeen = (row, seen) =>
+  siteIsAsSeen(row, seen) && heldValue(row.orsId) === heldValue(seen.orsId)
+
+/** @param {{ orgId?: number | string | null, registrationNumber?: string | null }} site */
+const registrationOf = ({ orgId, registrationNumber }) =>
+  `${orgId}|${registrationNumber}`
+
+/** @param {SiteMatchDecision} decision */
+const registrationOfDecision = ({ organisationNumber, registrationNumber }) =>
+  `${organisationNumber}|${registrationNumber}`
+
+/**
+ * @param {RegistrationServiceSiteRow} row
+ * @param {CopyAsSeen} seen
+ */
+const isCopyNamed = (row, seen) =>
+  row.year === seen.year &&
+  row.siteId === seen.siteId &&
+  heldValue(row.applicationReference) === heldValue(seen.applicationReference)
+
+/**
+ * The rows of the copies a decision chose, or null when any of them is gone
+ * from the registration or differs from what the person saw.
+ *
+ * @param {SiteMatchDecision} decision
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ */
+const copiesAsSeen = (decision, registrationServiceRows) => {
+  const inRegistration = registrationServiceRows.filter(
+    (row) => registrationOf(row) === registrationOfDecision(decision)
+  )
+  const copies = decision.counterpart.map((seen) => {
+    const row = inRegistration.find((candidate) => isCopyNamed(candidate, seen))
+    return row && copyIsAsSeen(row, seen) ? row : null
+  })
+  return copies.every((row) => row !== null) ? copies : null
+}
+
+/**
+ * Judges each decision against both sides as they are now. A decision holds
+ * while its 2026 site and each chosen copy are as the person saw them, and no
+ * other decision that holds chose one of its copies. Otherwise it is stale,
+ * and its site needs a person again. A decision whose 2026 site is gone is
+ * about nothing on the page, so it is neither.
+ *
+ * @param {SiteMatchDecision[]} decisions
+ * @param {OverseasSiteRow[]} reExRows - the 2026 sites
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
+ * @returns {JudgedDecisions}
+ */
+export const judgeDecisions = (
+  decisions,
+  reExRows,
+  registrationServiceRows
+) => {
+  /** @type {JudgedDecisions} */
+  const judged = { current: new Map(), stale: new Set() }
+  /** @type {Map<RegistrationServiceSiteRow, OverseasSiteRow[]>} */
+  const choosersOfCopy = new Map()
+
+  for (const decision of decisions) {
+    const sites = reExRows.filter(
+      (row) =>
+        registrationOf(row) === registrationOfDecision(decision) &&
+        row.orsId === decision.orsId
+    )
+    const [site] = sites
+    const copies = copiesAsSeen(decision, registrationServiceRows)
+    if (sites.length !== 1 || !siteIsAsSeen(site, decision.site) || !copies) {
+      sites.forEach((row) => judged.stale.add(row))
+      continue
+    }
+    judged.current.set(site, { decision, copies })
+    for (const copy of copies) {
+      choosersOfCopy.set(copy, [...(choosersOfCopy.get(copy) ?? []), site])
+    }
+  }
+
+  for (const choosers of choosersOfCopy.values()) {
+    if (choosers.length > 1) {
+      for (const site of choosers) {
+        judged.current.delete(site)
+        judged.stale.add(site)
+      }
+    }
+  }
+  return judged
+}

@@ -24,7 +24,15 @@ import { matchOverseasSites } from './overseas-site-matching.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { Difference, NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
+ * @import { SiteMatchDecision } from './site-match-decisions.js'
  */
+
+/**
+ * Every person's decision, as the backend serves it in JSON:API.
+ * @typedef {{ data: { attributes: SiteMatchDecision }[] }} SiteMatchDecisionsDocument
+ */
+
+const siteMatchDecisionsPath = '/overseas-site-match-decisions'
 
 const logger = createLogger()
 
@@ -159,22 +167,28 @@ const nearMatchText = ({ reason, site, differences, pairedWith }, sites) =>
   ].join('. ')
 
 /**
- * One line for each candidate, saying what stops it pairing.
+ * One line for each candidate, saying what stops it pairing, after any lines
+ * about the site itself.
  *
  * @param {NearMatch[]} nearMatches
  * @param {(candidate: OverseasSiteRow) => ComparedSites} sitesWith
+ * @param {string[]} [siteLines]
  */
-const nearMatchesCell = (nearMatches, sitesWith) =>
-  nearMatches.length
+const nearMatchesCell = (nearMatches, sitesWith, siteLines = []) => {
+  const lines = [
+    ...siteLines,
+    ...nearMatches.map((nearMatch) =>
+      nearMatchText(nearMatch, sitesWith(nearMatch.site))
+    )
+  ]
+  return lines.length
     ? {
-        html: `<ul class="govuk-list">${nearMatches
-          .map(
-            (nearMatch) =>
-              `<li>${escapeHtml(nearMatchText(nearMatch, sitesWith(nearMatch.site)))}</li>`
-          )
+        html: `<ul class="govuk-list">${lines
+          .map((line) => `<li>${escapeHtml(line)}</li>`)
           .join('')}</ul>`
       }
     : { text: '-' }
+}
 
 /** @param {(string | number | null | undefined)[]} values */
 const cells = (values) =>
@@ -202,18 +216,31 @@ const applicationsHead = { text: 'Applications' }
 
 const candidatesHead = { text: 'Check' }
 
+/** @param {SiteMatchDecision} decision */
+const decidedText = ({ decidedBy, reason }) =>
+  `Decided by ${decidedBy.name ?? decidedBy.email}${reason ? `: ${reason}` : ''}`
+
+const decisionOutOfDateCheck = 'decision out of date'
+
 /** @param {SitePair} pair */
 const candidatesText = ({
+  decision,
+  decisionOutOfDate,
   severalCandidates,
   registrationService,
   formerName
 }) => {
   const checks = [
+    ...(decisionOutOfDate ? [decisionOutOfDateCheck] : []),
     ...(severalCandidates ? ['several candidates'] : []),
     ...(registrationService.severalNumbers ? ['several ORS IDs'] : []),
     ...(formerName ? ['former name'] : [])
   ]
-  return checks.length ? `Check: ${checks.join(', ')}` : '-'
+  const marks = [
+    ...(decision ? [decidedText(decision)] : []),
+    ...(checks.length ? [`Check: ${checks.join(', ')}`] : [])
+  ]
+  return marks.length ? marks.join('. ') : '-'
 }
 
 /** @param {RegistrationServiceSite} site */
@@ -334,11 +361,46 @@ const reExOnlyGroup = (sites) => ({
     { text: 'Compare with the registration service' },
     { text: 'ORS ID also held by' }
   ],
-  rows: sites.map(({ site, nearMatches, numberAlsoHeldBy }) => [
+  rows: sites.map(
+    ({ site, nearMatches, numberAlsoHeldBy, decisionOutOfDate }) => [
+      ...registrationCells(site),
+      ...cells([site.orsId]),
+      ...siteCells(site),
+      nearMatchesCell(
+        nearMatches,
+        (candidate) => [site, candidate],
+        decisionOutOfDate ? [`Check: ${decisionOutOfDateCheck}`] : []
+      ),
+      {
+        text: numberAlsoHeldByText(
+          site.orsId,
+          numberAlsoHeldBy ? [numberAlsoHeldBy] : []
+        )
+      }
+    ]
+  )
+})
+
+/** @param {OverseasSiteMatches['noCounterpart']} sites */
+const noCounterpartGroup = (sites) => ({
+  id: 'no-counterpart',
+  sharingNumber: sites.filter(({ numberAlsoHeldBy }) => numberAlsoHeldBy)
+    .length,
+  emptyText:
+    'No re-ex site has been decided to have no registration service site.',
+  showText: 'Show the re-ex sites decided to have no registration service site',
+  head: [
+    ...registrationHead,
+    { text: 'ORS ID' },
+    ...siteHead,
+    { text: 'Decision' },
+    { text: 'ORS ID also held by' }
+  ],
+  rows: sites.map(({ site, decision, numberAlsoHeldBy }) => [
     ...registrationCells(site),
     ...cells([site.orsId]),
     ...siteCells(site),
-    nearMatchesCell(nearMatches, (candidate) => [site, candidate]),
+    { text: decidedText(decision) },
     {
       text: numberAlsoHeldByText(
         site.orsId,
@@ -380,6 +442,7 @@ const toGroups = (matches) => ({
   sameNumber: sameNumberGroup(matches.sameNumber),
   differentNumber: differentNumberGroup(matches.differentNumber),
   reExOnly: reExOnlyGroup(matches.reExOnly),
+  noCounterpart: noCounterpartGroup(matches.noCounterpart),
   registrationServiceOnly: registrationServiceOnlyGroup(
     matches.registrationServiceOnly
   )
@@ -401,17 +464,22 @@ export const orsMatchesGetController = {
         )
       }
 
-      /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }]} */
-      const [reEx, registrationService] = await Promise.all([
+      /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }, SiteMatchDecisionsDocument]} */
+      const [reEx, registrationService, decisions] = await Promise.all([
         fetchJsonFromBackend(request, buildBackendPath({ year, all: true })),
-        fetchRegistrationServiceSites(request)
+        fetchRegistrationServiceSites(request),
+        fetchJsonFromBackend(request, siteMatchDecisionsPath)
       ])
 
       return h.view('routes/ors-upload/matches', {
         pageTitle,
         year,
         groups: toGroups(
-          matchOverseasSites(reEx.rows, registrationService.rows)
+          matchOverseasSites(
+            reEx.rows,
+            registrationService.rows,
+            decisions.data.map(({ attributes }) => attributes)
+          )
         )
       })
     } catch (error) {

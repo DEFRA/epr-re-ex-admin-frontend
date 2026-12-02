@@ -1,3 +1,4 @@
+import { decisionOn } from '#server/common/test-helpers/site-match-decisions.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
 
 /**
@@ -79,6 +80,8 @@ const numberReturns = (matches) =>
     ({
       reEx,
       registrationService,
+      decision,
+      decisionOutOfDate,
       severalCandidates,
       formerName,
       ...numberReturn
@@ -121,12 +124,15 @@ describe('matchOverseasSites', () => {
               }
             ]
           },
+          decision: null,
+          decisionOutOfDate: false,
           severalCandidates: false,
           formerName: false
         }
       ],
       differentNumber: [],
       reExOnly: [],
+      noCounterpart: [],
       registrationServiceOnly: []
     })
   })
@@ -276,7 +282,8 @@ describe('matchOverseasSites', () => {
         ],
         numberAlsoHeldBy: expect.objectContaining({
           overseasReprocessorName: 'Bengal Steelworks'
-        })
+        }),
+        decisionOutOfDate: false
       }
     ])
   })
@@ -301,7 +308,8 @@ describe('matchOverseasSites', () => {
             reason: 'noConflictingDetailsUnderFormerName'
           })
         ],
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       }
     ])
   })
@@ -383,7 +391,8 @@ describe('matchOverseasSites', () => {
           ],
           numberAlsoHeldBy: expect.objectContaining({
             [field]: registrationServiceValue
-          })
+          }),
+          decisionOutOfDate: false
         }
       ])
     }
@@ -578,6 +587,8 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '002' }),
         registrationService: expect.objectContaining({ orsId: '002' }),
+        decision: null,
+        decisionOutOfDate: false,
         severalCandidates: true,
         formerName: false
       }
@@ -613,6 +624,8 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '005' }),
         registrationService: expect.objectContaining({ orsId: '001' }),
+        decision: null,
+        decisionOutOfDate: false,
         severalCandidates: true,
         formerName: false,
         renumbering: 'free'
@@ -669,7 +682,8 @@ describe('matchOverseasSites', () => {
         nearMatches: [
           expect.objectContaining({ reason: 'noConflictingDetails' })
         ],
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       }
     ])
   })
@@ -766,7 +780,8 @@ describe('matchOverseasSites', () => {
       {
         site: expect.objectContaining({ orsId: '001' }),
         nearMatches: [],
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       }
     ])
   })
@@ -781,6 +796,8 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: '004' }),
+        decision: null,
+        decisionOutOfDate: false,
         severalCandidates: false,
         formerName: false,
         renumbering: 'free'
@@ -803,6 +820,8 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: '004' }),
+        decision: null,
+        decisionOutOfDate: false,
         severalCandidates: false,
         formerName: false,
         renumbering: 'clash',
@@ -1029,6 +1048,8 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '002' }),
         registrationService: expect.objectContaining({ orsId: '002' }),
+        decision: null,
+        decisionOutOfDate: false,
         severalCandidates: true,
         formerName: false
       }
@@ -1049,7 +1070,8 @@ describe('matchOverseasSites', () => {
             pairedWith: expect.objectContaining({ orsId: '002' })
           }
         ],
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       }
     ])
   })
@@ -1807,7 +1829,8 @@ describe('matchOverseasSites', () => {
             pairedWith: null
           }
         ],
-        numberAlsoHeldBy: expect.objectContaining(indusRecycling)
+        numberAlsoHeldBy: expect.objectContaining(indusRecycling),
+        decisionOutOfDate: false
       }
     ])
     expect(matches.registrationServiceOnly).toEqual([
@@ -1844,7 +1867,8 @@ describe('matchOverseasSites', () => {
 
     expect(matches.reExOnly).toEqual([
       expect.objectContaining({
-        numberAlsoHeldBy: expect.objectContaining({ orsId: '006' })
+        numberAlsoHeldBy: expect.objectContaining({ orsId: '006' }),
+        decisionOutOfDate: false
       })
     ])
     expect(matches.registrationServiceOnly).toEqual([
@@ -1890,7 +1914,8 @@ describe('matchOverseasSites', () => {
     expect(matches.reExOnly).toEqual([
       expect.objectContaining({
         site: expect.objectContaining(gangesMetals),
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       })
     ])
   })
@@ -1916,7 +1941,8 @@ describe('matchOverseasSites', () => {
     expect(matches.reExOnly).toEqual([
       expect.objectContaining({
         site: expect.objectContaining(gangesMetals),
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       })
     ])
   })
@@ -1946,6 +1972,8 @@ describe('matchOverseasSites', () => {
       {
         reEx: expect.objectContaining({ orsId: '001' }),
         registrationService: expect.objectContaining({ orsId: null }),
+        decision: null,
+        decisionOutOfDate: false,
         severalCandidates: false,
         formerName: false,
         renumbering: 'free'
@@ -1983,6 +2011,8 @@ describe('matchOverseasSites', () => {
             expect.objectContaining({ siteId: 2 })
           ]
         }),
+        decision: null,
+        decisionOutOfDate: false,
         severalCandidates: false,
         formerName: false
       }
@@ -2137,7 +2167,8 @@ describe('matchOverseasSites', () => {
             pairedWith: null
           }
         ],
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       },
       {
         site: expect.objectContaining({ orsId: '002' }),
@@ -2153,7 +2184,8 @@ describe('matchOverseasSites', () => {
             pairedWith: null
           }
         ],
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       }
     ])
   })
@@ -2182,7 +2214,8 @@ describe('matchOverseasSites', () => {
       {
         site: expect.objectContaining({ orsId: '002' }),
         nearMatches: [],
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       }
     ])
     expect(matches.registrationServiceOnly).toEqual([
@@ -2220,7 +2253,8 @@ describe('matchOverseasSites', () => {
           registrationNumber: 'R26ER5000490001ST'
         }),
         nearMatches: [],
-        numberAlsoHeldBy: null
+        numberAlsoHeldBy: null,
+        decisionOutOfDate: false
       }
     ])
     expect(matches.registrationServiceOnly).toHaveLength(2)
@@ -2260,5 +2294,222 @@ describe('matchOverseasSites', () => {
       [null, []],
       [null, []]
     ])
+  })
+
+  describe("A person's decision", () => {
+    const renamed = reExSite({ overseasReprocessorName: 'Acme Recycling' })
+
+    test('Should pair the sites a person decided are one, though the rules would not, with no checks', () => {
+      const copy = registrationServiceSite()
+      const decision = decisionOn(renamed, [copy])
+
+      const matches = matchOverseasSites([renamed], [copy], [decision])
+
+      expect(matches.sameNumber).toEqual([
+        {
+          reEx: renamed,
+          registrationService: expect.objectContaining({
+            overseasReprocessorName: 'Bengal Steelworks',
+            orsId: '001'
+          }),
+          decision,
+          decisionOutOfDate: false,
+          severalCandidates: false,
+          formerName: false
+        }
+      ])
+      expect(matches.reExOnly).toEqual([])
+      expect(matches.registrationServiceOnly).toEqual([])
+    })
+
+    test('Should pair decided sites before the rules, so the rules cannot give a decided copy to another site', () => {
+      const lookalike = reExSite({ orsId: '002' })
+      const copy = registrationServiceSite()
+
+      const matches = matchOverseasSites(
+        [renamed, lookalike],
+        [copy],
+        [decisionOn(renamed, [copy])]
+      )
+
+      expect(matches.sameNumber.map(({ reEx }) => reEx)).toEqual([renamed])
+      expect(matches.reExOnly).toEqual([
+        expect.objectContaining({
+          site: lookalike,
+          nearMatches: [expect.objectContaining({ pairedWith: renamed })]
+        })
+      ])
+    })
+
+    test('Should not count a decided site as another candidate for a pair the rules make', () => {
+      const lookalike = reExSite({ orsId: '002', addressLine1: null })
+      const decidedCopy = registrationServiceSite()
+      const otherCopy = registrationServiceSite({
+        siteId: 2,
+        orsId: '002',
+        addressLine1: '14 Mill Road'
+      })
+
+      const matches = matchOverseasSites(
+        [renamed, lookalike],
+        [decidedCopy, otherCopy],
+        [decisionOn(renamed, [decidedCopy])]
+      )
+
+      expect(matches.sameNumber).toEqual([
+        expect.objectContaining({ reEx: renamed }),
+        expect.objectContaining({ reEx: lookalike, severalCandidates: false })
+      ])
+    })
+
+    test('Should make the decided copies one site, though their details differ, with each application', () => {
+      const earlier = registrationServiceSite({
+        year: 2026,
+        applicationReference: 'APP-0',
+        orsId: '003',
+        addressLine1: '12 Mill Rd'
+      })
+      const later = registrationServiceSite({ orsId: '004' })
+
+      const matches = matchOverseasSites(
+        [renamed],
+        [earlier, later],
+        [decisionOn(renamed, [earlier, later])]
+      )
+
+      expect(matches.differentNumber).toEqual([
+        expect.objectContaining({
+          reEx: renamed,
+          registrationService: expect.objectContaining({
+            orsId: '004',
+            applications: [
+              expect.objectContaining({ year: 2026, orsId: '003' }),
+              expect.objectContaining({ year: 2027, orsId: '004' })
+            ]
+          }),
+          renumbering: 'free'
+        })
+      ])
+      expect(matches.registrationServiceOnly).toEqual([])
+    })
+
+    test('Should pair a decided copy on an application a summary log cannot use', () => {
+      const withdrawn = registrationServiceSite({
+        applicationStatus: 'Withdrawn'
+      })
+
+      const matches = matchOverseasSites(
+        [renamed],
+        [withdrawn],
+        [decisionOn(renamed, [withdrawn])]
+      )
+
+      expect(matches.sameNumber).toEqual([
+        expect.objectContaining({ reEx: renamed })
+      ])
+    })
+
+    test('Should work out how a decided pair takes its number back', () => {
+      const decided = reExSite({
+        orsId: '002',
+        overseasReprocessorName: 'Acme Recycling'
+      })
+      const copy = registrationServiceSite({ orsId: '005' })
+      const holder = registrationServiceSite({
+        siteId: 2,
+        orsId: '002',
+        ...indusRecycling
+      })
+
+      const matches = matchOverseasSites(
+        [decided],
+        [copy, holder],
+        [decisionOn(decided, [copy])]
+      )
+
+      expect(numberReturns(matches)).toEqual([
+        {
+          renumbering: 'clash',
+          holder: expect.objectContaining(indusRecycling)
+        }
+      ])
+      expect(matches.registrationServiceOnly).toEqual([
+        expect.objectContaining({
+          site: expect.objectContaining(indusRecycling),
+          numberNeededBy: [decided]
+        })
+      ])
+    })
+
+    test('Should show a site decided to have no counterpart as such, and offer it to no registration service site', () => {
+      const site = reExSite()
+      const decision = decisionOn(site, [])
+
+      const matches = matchOverseasSites(
+        [site],
+        [registrationServiceSite({ orsId: '004' })],
+        [decision]
+      )
+
+      expect(matches.noCounterpart).toEqual([
+        { site, decision, numberAlsoHeldBy: null }
+      ])
+      expect(matches.reExOnly).toEqual([])
+      expect(matches.sameNumber).toEqual([])
+      expect(matches.differentNumber).toEqual([])
+      expect(matches.registrationServiceOnly).toEqual([
+        expect.objectContaining({ nearMatches: [] })
+      ])
+    })
+
+    test('Should say which registration service site keeps the number of a site decided to have no counterpart', () => {
+      const site = reExSite()
+
+      const matches = matchOverseasSites(
+        [site],
+        [registrationServiceSite(indusRecycling)],
+        [decisionOn(site, [])]
+      )
+
+      expect(matches.noCounterpart).toEqual([
+        expect.objectContaining({
+          numberAlsoHeldBy: expect.objectContaining(indusRecycling)
+        })
+      ])
+      expect(matches.registrationServiceOnly).toEqual([
+        expect.objectContaining({ numberAlsoHeldBy: [site] })
+      ])
+    })
+
+    test('Should leave a site whose decision is out of date to the rules, marked for a person', () => {
+      const copy = registrationServiceSite()
+      const decision = decisionOn(reExSite(), [copy])
+      const edited = reExSite({ postcode: '700002' })
+
+      const matches = matchOverseasSites([edited], [copy], [decision])
+
+      expect(matches.sameNumber).toEqual([
+        expect.objectContaining({
+          reEx: edited,
+          decision: null,
+          decisionOutOfDate: true
+        })
+      ])
+    })
+
+    test('Should mark a site left unpaired when its decision is out of date', () => {
+      const copy = registrationServiceSite()
+      const decision = decisionOn(renamed, [copy])
+      const edited = reExSite({
+        overseasReprocessorName: 'Acme Recycling',
+        postcode: '700002'
+      })
+
+      const matches = matchOverseasSites([edited], [copy], [decision])
+
+      expect(matches.reExOnly).toEqual([
+        expect.objectContaining({ site: edited, decisionOutOfDate: true })
+      ])
+    })
   })
 })

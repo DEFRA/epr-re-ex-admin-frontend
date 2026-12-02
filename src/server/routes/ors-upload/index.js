@@ -61,6 +61,7 @@ export const orsUpload = {
           path: orsUploadRoutes.matches,
           ...orsMatchesGetController,
           options: {
+            pre: [requireScope(SCOPES.adminOverseasSiteMatchDecisions)],
             app: {
               pageTitle:
                 'Overseas reprocessing sites matched with the registration service'
