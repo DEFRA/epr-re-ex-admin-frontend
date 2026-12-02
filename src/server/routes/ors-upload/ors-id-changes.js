@@ -16,10 +16,10 @@ import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
  * the copy off a 2026 site's ORS ID and leaves its new one to the migration.
  * @typedef {{
  *   registrationNumber: string,
+ *   registrationMaterial: string | null,
  *   year: number,
  *   applicationReference: string | null,
  *   siteId: number,
- *   registrationMaterial: string | null,
  *   currentOrsId: string | null,
  *   newOrsId: string | null
  * }} OrsIdChange
@@ -58,10 +58,10 @@ const orsIdInRegistration = (site, orsId) => `${registrationOf(site)}#${orsId}`
  */
 const changeOf = (site, copy, newOrsId) => ({
   registrationNumber: String(site.registrationNumber),
+  registrationMaterial: site.packagingWasteCategory ?? null,
   year: copy.year,
   applicationReference: copy.applicationReference ?? null,
   siteId: copy.siteId,
-  registrationMaterial: site.packagingWasteCategory ?? null,
   currentOrsId: copy.orsId,
   newOrsId
 })
@@ -164,12 +164,12 @@ export const orsIdChangeList = ({
 
 const orsIdChangeCsvHeaders = [
   'Registration number',
+  'Registration material',
   'Application year',
   'Application reference',
   'Site ID',
   'Current ORS ID',
-  'New ORS ID',
-  'Registration material'
+  'New ORS ID'
 ]
 
 /** @param {OrsIdChange[]} changes */
@@ -178,11 +178,11 @@ export const orsIdChangesCsv = (changes) =>
     orsIdChangeCsvHeaders,
     ...changes.map((change) => [
       toCsvValue(change.registrationNumber),
+      toCsvValue(change.registrationMaterial),
       toCsvValue(change.year),
       toCsvValue(change.applicationReference),
       toCsvValue(change.siteId),
       toCsvValue(change.currentOrsId),
-      toCsvValue(change.newOrsId),
-      toCsvValue(change.registrationMaterial)
+      toCsvValue(change.newOrsId)
     ])
   ])

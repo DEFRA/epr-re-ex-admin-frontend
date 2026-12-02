@@ -56,10 +56,10 @@ describe('orsIdChangeList', () => {
     ).toEqual([
       {
         registrationNumber: 'R26ER5000490001ST',
+        registrationMaterial: 'steel',
         year: 2027,
         applicationReference: 'APP-1',
         siteId: 4,
-        registrationMaterial: 'steel',
         currentOrsId: '007',
         newOrsId: '002'
       }
@@ -416,28 +416,28 @@ describe('orsIdChangesCsv', () => {
     const csv = await orsIdChangesCsv([
       {
         registrationNumber: 'R26ER5000490001ST',
+        registrationMaterial: 'glass_re_melt',
         year: 2027,
         applicationReference: 'APP-1',
         siteId: 4,
-        registrationMaterial: 'glass_re_melt',
         currentOrsId: '007',
         newOrsId: '002'
       },
       {
         registrationNumber: 'R26ER5000490001ST',
+        registrationMaterial: null,
         year: 2027,
         applicationReference: null,
         siteId: 5,
-        registrationMaterial: null,
         currentOrsId: '002',
         newOrsId: null
       }
     ])
 
     expect(csv.replace(/^\uFEFF/, '').split('\n')).toEqual([
-      'Registration number,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Registration material',
-      'R26ER5000490001ST,2027,APP-1,4,007,002,glass_re_melt',
-      'R26ER5000490001ST,2027,,5,002,,'
+      'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID',
+      'R26ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002',
+      'R26ER5000490001ST,,2027,,5,002,'
     ])
   })
 })
