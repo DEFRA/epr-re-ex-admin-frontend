@@ -35,12 +35,14 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  * @import { SiteToDecide } from './site-decision-queue.js'
  */
 
+/** @typedef {{ text: string } | { html: string }} TableCell */
+
 /**
  * The column that links each re-ex site to its page on "Decide overseas site
  * matches", which only the year of the decided sites has.
  * @typedef {{
  *   head: { html: string }[],
- *   cells: (site: OverseasSiteRow) => ({ html: string } | { text: string })[]
+ *   cells: (site: OverseasSiteRow) => TableCell[]
  * }} DecideColumn
  */
 
@@ -62,7 +64,10 @@ const decideActionText = ({ needsPerson, decision }) => {
   return decision ? 'Change' : null
 }
 
-/** @param {SiteToDecide | undefined} toDecide */
+/**
+ * @param {SiteToDecide | undefined} toDecide
+ * @returns {TableCell}
+ */
 const decideCell = (toDecide) => {
   const action = toDecide ? decideActionText(toDecide) : null
   if (!toDecide || !action) {

@@ -64,7 +64,12 @@ const byRegistrationThenOrsId = (a, b) =>
  * @param {Pick<OverseasSiteRow, 'registrationNumber' | 'orsId'>} site
  */
 export const decideAddressOf = ({ registrationNumber, orsId }) =>
-  `${orsUploadRoutes.decide}/${encodeURIComponent(String(registrationNumber))}/${encodeURIComponent(String(orsId))}`
+  orsUploadRoutes.decideSite
+    .replace(
+      '{registrationNumber}',
+      encodeURIComponent(String(registrationNumber))
+    )
+    .replace('{orsId}', encodeURIComponent(String(orsId)))
 
 /**
  * Every 2026 site a person can decide among the matched sites, in the order
