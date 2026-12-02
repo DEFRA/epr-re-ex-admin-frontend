@@ -8,7 +8,7 @@ import {
 } from './site-comparison.js'
 import {
   applyDecisions,
-  isCopyNamed,
+  copyKeyOf,
   registrationOf
 } from './site-match-decisions.js'
 import {
@@ -689,9 +689,35 @@ const decidedSitesOf = (decisions, usableRows) => {
  *   reExSites: KeyedSite<OverseasSiteRow>[],
  *   registrationServiceSites: KeyedSite<RegistrationServiceSite>[],
  *   decisions: Map<OverseasSiteRow, AppliedDecision>,
- *   decidedSites: Map<RegistrationServiceSite, OverseasSiteRow>
+ *   decidedSites: Map<RegistrationServiceSite, OverseasSiteRow>,
+ *   choosersOf: (candidate: RegistrationServiceSite) => OverseasSiteRow[]
  * }} RegistrationSites
  */
+
+/**
+ * The 2026 sites whose decisions chose any copy of a registration service
+ * site.
+ *
+ * @param {Map<OverseasSiteRow, AppliedDecision>} decisions
+ * @returns {(candidate: RegistrationServiceSite) => OverseasSiteRow[]}
+ */
+const choosersByCopy = (decisions) => {
+  /** @type {Map<string, OverseasSiteRow[]>} */
+  const choosers = new Map()
+  for (const [site, { decision }] of decisions) {
+    for (const chosen of decision.counterpart) {
+      const key = copyKeyOf(chosen)
+      choosers.set(key, [...(choosers.get(key) ?? []), site])
+    }
+  }
+  return (candidate) => [
+    ...new Set(
+      candidate.applications.flatMap(
+        (application) => choosers.get(copyKeyOf(application)) ?? []
+      )
+    )
+  ]
+}
 
 /**
  * The pairs a registration's sites form, by a person's decision or by the
@@ -836,7 +862,7 @@ const matchUnpaired = (
  */
 const addCandidates = (
   matches,
-  { reExSites, registrationServiceSites, decisions },
+  { reExSites, registrationServiceSites, decisions, choosersOf },
   { pairs }
 ) => {
   /** @type {Map<KeyedSite<RegistrationServiceSite>, Pairing>} */
@@ -846,25 +872,19 @@ const addCandidates = (
       { site: r.site, by: decisions.has(r.site) ? 'decision' : 'rules' }
     ])
   )
-  /** @param {RegistrationServiceSite} candidate */
-  const choosersOf = (candidate) =>
-    [...decisions]
-      .filter(
-        ([
-          ,
-          {
-            decision: { counterpart }
-          }
-        ]) =>
-          candidate.applications.some((application) =>
-            counterpart.some((chosen) => isCopyNamed(application, chosen))
-          )
-      )
-      .map(([site]) => site)
+  const choosers = new Map(
+    registrationServiceSites.map(({ site }) => [site, choosersOf(site)])
+  )
   for (const r of reExSites) {
     matches.candidates.set(
       r.site,
-      rankedCandidatesOf(r, registrationServiceSites, pairings, choosersOf)
+      rankedCandidatesOf(
+        r,
+        registrationServiceSites,
+        pairings,
+        (candidate) =>
+          /** @type {OverseasSiteRow[]} */ (choosers.get(candidate))
+      )
     )
   }
 }
@@ -927,12 +947,14 @@ export const matchOverseasSites = (
   const registrations = [...registrationService].sort(([a], [b]) =>
     a.localeCompare(b)
   )
+  const choosersOf = choosersByCopy(applied)
   for (const [registration, registrationServiceSites] of registrations) {
     matchRegistration(matches, {
       reExSites: reEx.get(registration) ?? [],
       registrationServiceSites,
       decisions: applied,
-      decidedSites
+      decidedSites,
+      choosersOf
     })
   }
 

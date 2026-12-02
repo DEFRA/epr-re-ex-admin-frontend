@@ -80,40 +80,72 @@ const registrationOfDecision = ({ organisationNumber, registrationNumber }) =>
   registrationOf({ orgId: organisationNumber, registrationNumber })
 
 /**
- * @param {Pick<SiteApplication, 'year' | 'siteId' | 'applicationReference'>} row - a registration service copy
- * @param {ChosenCopy} chosen
+ * A key naming a registration service copy, equal for a row and a decision's
+ * chosen copy exactly when the decision names that row.
+ *
+ * @param {Pick<SiteApplication, 'year' | 'siteId'> & { applicationReference?: string | null }} copy
  */
-export const isCopyNamed = (row, chosen) =>
-  row.year === chosen.year &&
-  row.siteId === chosen.siteId &&
-  heldValue(row.applicationReference) === heldValue(chosen.applicationReference)
+export const copyKeyOf = ({ year, siteId, applicationReference }) =>
+  `${year}|${siteId}|${heldValue(applicationReference)}`
 
 /**
- * The 2026 site a decision is about, if it still exists.
+ * A key naming a 2026 site within its registration.
  *
- * @param {SiteMatchDecision} decision
+ * @param {string} registration
+ * @param {string | null | undefined} orsId
+ */
+const siteKeyOf = (registration, orsId) => `${registration}#${orsId}`
+
+/**
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => string} keyOf
+ * @returns {Map<string, T[]>}
+ */
+const groupBy = (items, keyOf) => {
+  /** @type {Map<string, T[]>} */
+  const groups = new Map()
+  for (const item of items) {
+    const key = keyOf(item)
+    groups.set(key, [...(groups.get(key) ?? []), item])
+  }
+  return groups
+}
+
+/**
+ * Finds, for a decision, its 2026 site and the rows of each copy it chose,
+ * looking each up once rather than searching every row.
+ *
  * @param {OverseasSiteRow[]} reExRows - the 2026 sites
- */
-const siteDecidedOn = (decision, reExRows) =>
-  reExRows.find(
-    (row) =>
-      registrationOf(row) === registrationOfDecision(decision) &&
-      row.orsId === decision.orsId
-  )
-
-/**
- * The registration service rows of a copy a decision chose.
- *
- * @param {SiteMatchDecision} decision
- * @param {ChosenCopy} chosen
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows
  */
-const rowsOfCopy = (decision, chosen, registrationServiceRows) =>
-  registrationServiceRows.filter(
-    (row) =>
-      registrationOf(row) === registrationOfDecision(decision) &&
-      isCopyNamed(row, chosen)
+const decisionLookups = (reExRows, registrationServiceRows) => {
+  const reExSites = groupBy(reExRows, (row) =>
+    siteKeyOf(registrationOf(row), row.orsId)
   )
+  const copies = groupBy(
+    registrationServiceRows,
+    (row) => `${registrationOf(row)}#${copyKeyOf(row)}`
+  )
+  return {
+    /**
+     * The 2026 site a decision is about, if it still exists.
+     * @param {SiteMatchDecision} decision
+     */
+    siteDecidedOn: (decision) =>
+      reExSites.get(
+        siteKeyOf(registrationOfDecision(decision), decision.orsId)
+      )?.[0],
+    /**
+     * The registration service rows of a copy a decision chose.
+     * @param {SiteMatchDecision} decision
+     * @param {ChosenCopy} chosen
+     */
+    rowsOfCopy: (decision, chosen) =>
+      copies.get(`${registrationOfDecision(decision)}#${copyKeyOf(chosen)}`) ??
+      []
+  }
+}
 
 /**
  * Applies each decision to its 2026 site, with the registration service rows
@@ -130,13 +162,17 @@ export const applyDecisions = (
   reExRows,
   registrationServiceRows
 ) => {
+  const { siteDecidedOn, rowsOfCopy } = decisionLookups(
+    reExRows,
+    registrationServiceRows
+  )
   /** @type {Map<OverseasSiteRow, AppliedDecision>} */
   const applied = new Map()
   for (const decision of decisions) {
-    const site = siteDecidedOn(decision, reExRows)
+    const site = siteDecidedOn(decision)
     if (site) {
       const copies = decision.counterpart.flatMap((chosen) =>
-        rowsOfCopy(decision, chosen, registrationServiceRows)
+        rowsOfCopy(decision, chosen)
       )
       applied.set(site, { decision, copies })
     }
@@ -153,14 +189,20 @@ export const applyDecisions = (
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
  * @returns {MissingCopy[]}
  */
-export const missingCopiesOf = (decisions, reExRows, registrationServiceRows) =>
-  decisions
-    .filter((decision) => siteDecidedOn(decision, reExRows))
+export const missingCopiesOf = (
+  decisions,
+  reExRows,
+  registrationServiceRows
+) => {
+  const { siteDecidedOn, rowsOfCopy } = decisionLookups(
+    reExRows,
+    registrationServiceRows
+  )
+  return decisions
+    .filter((decision) => siteDecidedOn(decision))
     .flatMap((decision) =>
       decision.counterpart
-        .filter(
-          (chosen) =>
-            rowsOfCopy(decision, chosen, registrationServiceRows).length === 0
-        )
+        .filter((chosen) => rowsOfCopy(decision, chosen).length === 0)
         .map((copy) => ({ decision, copy }))
     )
+}
