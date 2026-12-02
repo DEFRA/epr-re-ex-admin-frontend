@@ -52,7 +52,7 @@ const bullets = (html) => {
 }
 
 describe('siteDifferencesHtml', () => {
-  test('Should give one bullet per differing field, re-ex value removed and the registration service value added, each marked for a screen reader', () => {
+  test('Should give one bullet per differing field, re-ex value removed and the registration service value added, each marked by a sign and for a screen reader', () => {
     const html = siteDifferencesHtml(
       [site({}), site({ addressLine1: '14 Mill Road', cityOrTown: 'Howrah' })],
       ['addressLine1', 'cityOrTown']
@@ -60,17 +60,19 @@ describe('siteDifferencesHtml', () => {
 
     expect(bullets(html)).toEqual([
       {
-        text: 'Address line 1: re-ex has 12 Mill Road registration service has 14 Mill Road',
+        text: 'Address line 1: −re-ex has 12 Mill Road +registration service has 14 Mill Road',
         reEx: ['2'],
         registrationService: ['4']
       },
       {
-        text: 'Town: re-ex has Kolkata registration service has Howrah',
+        text: 'Town: −re-ex has Kolkata +registration service has Howrah',
         reEx: ['Kolkata'],
         registrationService: ['Howrah']
       }
     ])
     const $ = cheerio.load(html)
+    expect($('del [aria-hidden="true"]').first().text()).toBe('−')
+    expect($('ins [aria-hidden="true"]').first().text()).toBe('+')
     expect($('del .govuk-visually-hidden').first().text()).toBe('re-ex has ')
     expect($('ins .govuk-visually-hidden').first().text()).toBe(
       'registration service has '
@@ -85,7 +87,7 @@ describe('siteDifferencesHtml', () => {
 
     expect(bullets(html)).toEqual([
       {
-        text: 'Postcode: re-ex has 700001 registration service has blank',
+        text: 'Postcode: −re-ex has 700001 +registration service has blank',
         reEx: [],
         registrationService: []
       }
@@ -102,7 +104,7 @@ describe('siteDifferencesHtml', () => {
     )
 
     expect(bullets(html).map(({ text }) => text)).toEqual([
-      'Postcode: re-ex has blank registration service has 700001'
+      'Postcode: −re-ex has blank +registration service has 700001'
     ])
   })
 
@@ -113,8 +115,8 @@ describe('siteDifferencesHtml', () => {
     )
 
     expect(bullets(html).map(({ text }) => text)).toEqual([
-      'Address line 1: re-ex has 12 Mill Road registration service has 4 Port Lane',
-      'Town: re-ex has Kolkata registration service has blank',
+      'Address line 1: −re-ex has 12 Mill Road +registration service has 4 Port Lane',
+      'Town: −re-ex has Kolkata +registration service has blank',
       'Former name only, with no agreeing address line 1 or town'
     ])
   })
@@ -127,7 +129,7 @@ describe('siteDifferencesHtml', () => {
 
     expect(bullets(html)).toEqual([
       {
-        text: 'Name: re-ex has Bengal Steelworks registration service has Bengal <Steel>',
+        text: 'Name: −re-ex has Bengal Steelworks +registration service has Bengal <Steel>',
         reEx: ['works'],
         registrationService: ['<', '>']
       }

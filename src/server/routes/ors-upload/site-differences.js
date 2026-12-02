@@ -84,6 +84,15 @@ const valuesHtml = (reExValue, registrationServiceValue) => {
 }
 
 /**
+ * Marks whose value it is without relying on colour. A screen reader hears
+ * the service's name instead.
+ *
+ * @param {'−' | '+'} sign
+ */
+const signHtml = (sign) =>
+  `<span class="app-site-differences__sign" aria-hidden="true">${sign}</span>`
+
+/**
  * @param {ComparedSites} sites
  * @param {DifferingField} field
  */
@@ -91,8 +100,8 @@ const fieldHtml = ([reEx, registrationService], field) => {
   const values = valuesHtml(reEx[field], registrationService[field])
   return [
     `${escapeHtml(sentenceCase(fieldLabels[field]))}:`,
-    `<del class="app-site-differences__re-ex"><span class="govuk-visually-hidden">re-ex has </span>${values.reEx}</del>`,
-    `<ins class="app-site-differences__registration-service"><span class="govuk-visually-hidden">registration service has </span>${values.registrationService}</ins>`
+    `<del class="app-site-differences__re-ex">${signHtml('−')}<span class="govuk-visually-hidden">re-ex has </span>${values.reEx}</del>`,
+    `<ins class="app-site-differences__registration-service">${signHtml('+')}<span class="govuk-visually-hidden">registration service has </span>${values.registrationService}</ins>`
   ].join(' ')
 }
 
@@ -123,8 +132,9 @@ const fieldsToShow = (differences) => {
 
 /**
  * Lists how two sites differ, one bullet per field, as a code review shows a
- * change: re-ex's value removed in red and the registration service's added in
- * green, with the characters that differ marked more strongly.
+ * change: re-ex's value removed in red with a minus sign and the registration
+ * service's added in green with a plus sign, with the characters that differ
+ * marked more strongly.
  *
  * @param {ComparedSites} sites
  * @param {Difference[]} differences

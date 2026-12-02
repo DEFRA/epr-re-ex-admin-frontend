@@ -17,6 +17,11 @@
   color: govuk-colour('green', $variant: 'shade-50');
 }
 
+.app-site-differences__sign {
+  margin-right: govuk-spacing(1);
+  font-weight: $govuk-font-weight-bold;
+}
+
 .app-site-differences__changed {
   font-weight: $govuk-font-weight-bold;
 }
