@@ -16,6 +16,7 @@ import {
 import { buildBackendPath } from './helpers.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
 import { siteDifferencesHtml } from './site-differences.js'
+import { yearOfDecidedSites } from './site-match-decisions.js'
 
 /**
  * @import { Boom } from '@hapi/boom'
@@ -164,7 +165,9 @@ const candidatesHead = { text: 'Check' }
 
 /** @param {SiteMatchDecision} decision */
 const decidedText = ({ decidedBy, reason }) =>
-  `Decided by ${decidedBy.name ?? decidedBy.email}${reason ? `: ${reason}` : ''}`
+  [`Decided by ${decidedBy.name ?? decidedBy.email}`, reason]
+    .filter(Boolean)
+    .join(': ')
 
 const decisionOutOfDateCheck = 'decision out of date'
 
@@ -424,7 +427,9 @@ export const orsMatchesGetController = {
           matchOverseasSites(
             reEx.rows,
             registrationService.rows,
-            decisions.data.map(({ attributes }) => attributes)
+            year === yearOfDecidedSites
+              ? decisions.data.map(({ attributes }) => attributes)
+              : []
           )
         )
       })

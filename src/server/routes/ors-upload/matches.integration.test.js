@@ -180,10 +180,10 @@ describe('overseas sites matches integration', () => {
     return reExQueries
   }
 
-  const getPage = async () => {
+  const getPage = async (year = '2026') => {
     const { result, statusCode } = await server.inject({
       method: 'GET',
-      url: `${pagePath}?year=2026`,
+      url: `${pagePath}?year=${year}`,
       auth: { strategy: 'session', credentials: mockUserSession }
     })
     return { $: cheerio.load(result), statusCode }
@@ -702,6 +702,26 @@ describe('overseas sites matches integration', () => {
     ])
     expect($('[data-testid="re-ex-only"]')).toHaveLength(0)
     expect($('[data-testid="registration-service-only"]')).toHaveLength(0)
+  })
+
+  test('Should apply no decision to the sites of a year after 2026', async () => {
+    const site = reExSite('001', 'Acme Recycling', '12 Mill Road')
+    const copy = registrationServiceSite(
+      '004',
+      'Bengal Steelworks',
+      '12 Mill Road'
+    )
+    stubBackend({
+      reEx: [site],
+      registrationService: [copy],
+      decisions: [decisionOn(site, [copy])]
+    })
+
+    const { $ } = await getPage('2027')
+
+    expect($('[data-testid="different-number"]')).toHaveLength(0)
+    expect(tableRows($, 're-ex-only')).toHaveLength(1)
+    expect(tableRows($, 'registration-service-only')).toHaveLength(1)
   })
 
   test('Should name the person who decided by their email when they have no name', async () => {
