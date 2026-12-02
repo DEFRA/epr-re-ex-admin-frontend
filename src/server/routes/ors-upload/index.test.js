@@ -27,7 +27,7 @@ describe('#ors-upload routes plugin', () => {
 
     const registeredRoutes = mockServer.route.mock.calls[0][0]
 
-    expect(registeredRoutes).toHaveLength(9)
+    expect(registeredRoutes).toHaveLength(10)
     expect(registeredRoutes[0]).toMatchObject({
       method: 'GET',
       path: orsUploadRoutes.list,
@@ -74,6 +74,18 @@ describe('#ors-upload routes plugin', () => {
       }
     })
     expect(registeredRoutes[5].options.pre).toHaveLength(1)
+
+    expect(registeredRoutes[6]).toMatchObject({
+      method: 'GET',
+      path: orsUploadRoutes.orsIdChanges,
+      options: {
+        app: {
+          pageTitle:
+            'Overseas reprocessing sites matched with the registration service'
+        }
+      }
+    })
+    expect(registeredRoutes[6].options.pre).toHaveLength(1)
   })
 
   test('Should validate importId as a uuid on status route', async () => {
