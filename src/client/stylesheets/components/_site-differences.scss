@@ -17,6 +17,10 @@
   color: govuk-colour('green', $variant: 'shade-50');
 }
 
+.app-site-differences__changed {
+  font-weight: $govuk-font-weight-bold;
+}
+
 .app-site-differences__re-ex .app-site-differences__changed {
   background-color: govuk-colour('red', $variant: 'tint-50');
 }

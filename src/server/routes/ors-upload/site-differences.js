@@ -1,7 +1,6 @@
 import escapeHtml from 'lodash/escape.js'
 
 import { characterDiff } from '#server/common/helpers/character-diff.js'
-import { isNil } from '#server/common/helpers/is-nil.js'
 
 /**
  * @import { DiffSegment } from '#server/common/helpers/character-diff.js'
@@ -51,14 +50,16 @@ const segmentsHtml = (segments) =>
 const blankHtml = '<span class="app-site-differences__blank">blank</span>'
 
 /**
+ * Whether a service holds a value, which, as in matching, a value of only
+ * spaces is not.
+ *
  * @param {string | null | undefined} value
- * @returns {value is null | undefined | ''}
+ * @returns {value is string}
  */
-const isBlank = (value) => isNil(value) || value === ''
+const isHeld = (value) => Boolean(value?.trim())
 
 /** @param {string | null | undefined} value */
-const heldValueHtml = (value) =>
-  isBlank(value) ? blankHtml : escapeHtml(value)
+const heldValueHtml = (value) => (isHeld(value) ? escapeHtml(value) : blankHtml)
 
 /**
  * Each side's value of a field, with the characters the other side lacks
@@ -69,7 +70,7 @@ const heldValueHtml = (value) =>
  * @returns {{ reEx: string, registrationService: string }}
  */
 const valuesHtml = (reExValue, registrationServiceValue) => {
-  if (isBlank(reExValue) || isBlank(registrationServiceValue)) {
+  if (!isHeld(reExValue) || !isHeld(registrationServiceValue)) {
     return {
       reEx: heldValueHtml(reExValue),
       registrationService: heldValueHtml(registrationServiceValue)

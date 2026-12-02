@@ -46,10 +46,17 @@ describe('characterDiff', () => {
     })
   })
 
-  test('Should count a single common character between changes as changed, so unrelated values are not speckled', () => {
+  test('Should count a single common character between changes as changed, so unrelated names are not speckled', () => {
     expect(characterDiff('Kolkata', 'Howrah')).toEqual({
       removed: [{ text: 'Kolkata', changed: true }],
       added: [{ text: 'Howrah', changed: true }]
+    })
+  })
+
+  test('Should count two common characters between changes as changed, so unrelated addresses are not speckled', () => {
+    expect(characterDiff('3 River Street', '5 Quay Road')).toEqual({
+      removed: [{ text: '3 River Street', changed: true }],
+      added: [{ text: '5 Quay Road', changed: true }]
     })
   })
 

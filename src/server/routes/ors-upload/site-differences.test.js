@@ -95,6 +95,17 @@ describe('siteDifferencesHtml', () => {
     )
   })
 
+  test('Should show a value holding only spaces as blank, as matching treats it', () => {
+    const html = siteDifferencesHtml(
+      [site({ postcode: '  ' }), site({ postcode: '700001' })],
+      ['postcode']
+    )
+
+    expect(bullets(html).map(({ text }) => text)).toEqual([
+      'Postcode: re-ex has blank registration service has 700001'
+    ])
+  })
+
   test('Should explain a former name only after showing address line 1 and the town, each once', () => {
     const html = siteDifferencesHtml(
       [site({}), site({ addressLine1: '4 Port Lane', cityOrTown: null })],

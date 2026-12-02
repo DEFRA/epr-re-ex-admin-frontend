@@ -20,10 +20,10 @@
 
 /**
  * A common run shorter than this between two changes counts as changed,
- * because a lone shared letter inside two unrelated values says nothing about
- * them.
+ * because a shared letter or two inside two unrelated values says nothing
+ * about them.
  */
-const shortestCommonRun = 2
+const shortestCommonRun = 3
 
 /**
  * The longest middle, in characters, compared character by character. The
@@ -70,11 +70,18 @@ const stepsOf = (a, b) => {
   let j = 0
   while (i < a.length || j < b.length) {
     if (a[i] === b[j]) {
-      steps.push({ common: true, removed: [a[i++]], added: [b[j++]] })
-    } else if (i === a.length || lengths[i][j + 1] >= lengths[i + 1][j]) {
-      steps.push({ common: false, removed: [], added: [b[j++]] })
+      steps.push({ common: true, removed: [a[i]], added: [b[j]] })
+      i++
+      j++
+    } else if (
+      j === b.length ||
+      (i < a.length && lengths[i + 1][j] > lengths[i][j + 1])
+    ) {
+      steps.push({ common: false, removed: [a[i]], added: [] })
+      i++
     } else {
-      steps.push({ common: false, removed: [a[i++]], added: [] })
+      steps.push({ common: false, removed: [], added: [b[j]] })
+      j++
     }
   }
   return steps
