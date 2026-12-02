@@ -54,6 +54,16 @@ const registrationServiceSite = (overrides = {}) => ({
   ...overrides
 })
 
+/**
+ * A newer live application in the same year as the default approved one, so
+ * a summary log can use either.
+ */
+const laterApplication = {
+  applicationReference: 'APP-3',
+  applicationStatus: 'Started',
+  accreditationNumber: null
+}
+
 const indusRecycling = {
   overseasReprocessorName: 'Indus Recycling',
   addressLine1: '4 Port Lane',
@@ -554,7 +564,11 @@ describe('matchOverseasSites', () => {
           orsId: '001',
           ...indusRecycling
         }),
-        registrationServiceSite({ year: 2028, orsId: '004', ...indusRecycling })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '004',
+          ...indusRecycling
+        })
       ]
     )
 
@@ -956,7 +970,7 @@ describe('matchOverseasSites', () => {
     ])
   })
 
-  test('Should treat the copies of a site edited between years as one site, so the copy left unpaired gives up the number with the copy that moves', () => {
+  test('Should treat the copies of a site edited between applications as one site, so the copy left unpaired gives up the number with the copy that moves', () => {
     const matches = matchOverseasSites(
       [
         reExSite({ orsId: '001' }),
@@ -971,7 +985,7 @@ describe('matchOverseasSites', () => {
         }),
         registrationServiceSite({
           orsId: '001',
-          year: 2028,
+          ...laterApplication,
           ...indusRecycling,
           addressLine1: '4a Port Lane'
         })
@@ -1071,7 +1085,6 @@ describe('matchOverseasSites', () => {
         registrationServiceSite({ siteId: 1, year: 2027 }),
         registrationServiceSite({
           siteId: 7,
-          year: 2028,
           applicationReference: null,
           applicationStatus: 'Started',
           accreditationNumber: null
@@ -1083,7 +1096,7 @@ describe('matchOverseasSites', () => {
     expect(matches.sameNumber[0].registrationService.applications).toEqual([
       expect.objectContaining({ year: 2027, siteId: 1 }),
       {
-        year: 2028,
+        year: 2027,
         orsId: '001',
         applicationReference: null,
         applicationStatus: 'Started',
@@ -1105,7 +1118,7 @@ describe('matchOverseasSites', () => {
         }),
         registrationServiceSite({
           siteId: 7,
-          year: 2028,
+          ...laterApplication,
           orsId: '005',
           overseasReprocessorName: 'Bengal Steelworks Pvt Ltd',
           destinationCountry: 'Türkiye'
@@ -1121,7 +1134,10 @@ describe('matchOverseasSites', () => {
           orsId: '005',
           applications: [
             expect.objectContaining({ year: 2027, orsId: '001' }),
-            expect.objectContaining({ year: 2028, orsId: '005' })
+            expect.objectContaining({
+              applicationReference: 'APP-3',
+              orsId: '005'
+            })
           ]
         })
       })
@@ -1136,7 +1152,7 @@ describe('matchOverseasSites', () => {
         registrationServiceSite({ siteId: 2, orsId: '002' }),
         registrationServiceSite({
           siteId: 7,
-          year: 2028,
+          ...laterApplication,
           applicationReference: null,
           orsId: '002'
         })
@@ -1165,13 +1181,13 @@ describe('matchOverseasSites', () => {
         registrationServiceSite({ siteId: 2, orsId: '002' }),
         registrationServiceSite({
           siteId: 5,
-          year: 2028,
+          ...laterApplication,
           applicationReference: 'APP-2',
           orsId: '005'
         }),
         registrationServiceSite({
           siteId: 6,
-          year: 2028,
+          ...laterApplication,
           applicationReference: 'APP-2',
           orsId: '001'
         })
@@ -1274,7 +1290,7 @@ describe('matchOverseasSites', () => {
         }),
         registrationServiceSite({
           orsId: '003',
-          year: 2028,
+          ...laterApplication,
           applicationReference: 'APP-2',
           ...indusRecycling
         })
@@ -1401,7 +1417,7 @@ describe('matchOverseasSites', () => {
     ).toEqual([['005', ['001', '005'], true]])
   })
 
-  test('Should not mark a site as holding several numbers when its applications in its latest year agree, whatever earlier years held', () => {
+  test("Should not mark a site as holding several numbers when its applications in its registration's latest year agree, since earlier years no longer count", () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '005' })],
       [
@@ -1427,7 +1443,6 @@ describe('matchOverseasSites', () => {
     ).toEqual([
       [
         [
-          [2026, '001'],
           [2027, '005'],
           [2027, '005']
         ],
@@ -1536,8 +1551,12 @@ describe('matchOverseasSites', () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '002' })],
       [
-        registrationServiceSite({ siteId: 7, year: 2028, orsId: '003' }),
-        registrationServiceSite({ siteId: 1, year: 2027, orsId: '001' })
+        registrationServiceSite({ siteId: 1, year: 2027, orsId: '001' }),
+        registrationServiceSite({
+          siteId: 7,
+          ...laterApplication,
+          orsId: '003'
+        })
       ]
     )
 
@@ -1546,8 +1565,11 @@ describe('matchOverseasSites', () => {
         registrationService: expect.objectContaining({
           orsId: '003',
           applications: [
-            expect.objectContaining({ year: 2028, orsId: '003' }),
-            expect.objectContaining({ year: 2027, orsId: '001' })
+            expect.objectContaining({ year: 2027, orsId: '001' }),
+            expect.objectContaining({
+              applicationReference: 'APP-3',
+              orsId: '003'
+            })
           ]
         })
       })
@@ -1560,7 +1582,7 @@ describe('matchOverseasSites', () => {
       [reExSite({ orsId: '001' })],
       [
         registrationServiceSite({ year: 2027, orsId: '001' }),
-        registrationServiceSite({ year: 2028, orsId: '004' })
+        registrationServiceSite({ ...laterApplication, orsId: '004' })
       ]
     )
 
@@ -1578,7 +1600,11 @@ describe('matchOverseasSites', () => {
           orsId: '001',
           ...indusRecycling
         }),
-        registrationServiceSite({ year: 2028, orsId: '006', ...indusRecycling })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '006',
+          ...indusRecycling
+        })
       ]
     )
 
@@ -1608,13 +1634,17 @@ describe('matchOverseasSites', () => {
       [reExSite({ orsId: '002' }), reExSite({ orsId: '001', ...gangesMetals })],
       [
         registrationServiceSite({ year: 2027, orsId: '001' }),
-        registrationServiceSite({ year: 2028, orsId: '005' }),
+        registrationServiceSite({ ...laterApplication, orsId: '005' }),
         registrationServiceSite({
-          year: 2028,
+          ...laterApplication,
           orsId: '001',
           ...indusRecycling
         }),
-        registrationServiceSite({ year: 2028, orsId: '007', ...gangesMetals })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '007',
+          ...gangesMetals
+        })
       ]
     )
 
@@ -1650,7 +1680,11 @@ describe('matchOverseasSites', () => {
           orsId: '001',
           ...indusRecycling
         }),
-        registrationServiceSite({ year: 2028, orsId: '003', ...indusRecycling })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '003',
+          ...indusRecycling
+        })
       ]
     )
 
@@ -1672,13 +1706,17 @@ describe('matchOverseasSites', () => {
       ],
       [
         registrationServiceSite({ year: 2027, orsId: '003' }),
-        registrationServiceSite({ year: 2028, orsId: '005' }),
+        registrationServiceSite({ ...laterApplication, orsId: '005' }),
         registrationServiceSite({
-          year: 2028,
+          ...laterApplication,
           orsId: '001',
           ...indusRecycling
         }),
-        registrationServiceSite({ year: 2028, orsId: '003', ...gangesMetals })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '003',
+          ...gangesMetals
+        })
       ]
     )
 
@@ -1700,8 +1738,8 @@ describe('matchOverseasSites', () => {
       ],
       [
         registrationServiceSite({ year: 2027, orsId: '004' }),
-        registrationServiceSite({ year: 2028, orsId: '002' }),
-        registrationServiceSite({ orsId: '001', ...indusRecycling })
+        registrationServiceSite({ orsId: '001', ...indusRecycling }),
+        registrationServiceSite({ ...laterApplication, orsId: '002' })
       ]
     )
 
@@ -1716,10 +1754,22 @@ describe('matchOverseasSites', () => {
       [],
       [
         registrationServiceSite({ year: 2027, orsId: '001', ...noDetails }),
-        registrationServiceSite({ year: 2028, orsId: '001', ...noDetails }),
-        registrationServiceSite({ year: 2028, orsId: '002', ...noDetails }),
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '001',
+          ...noDetails
+        }),
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '002',
+          ...noDetails
+        }),
         registrationServiceSite({ year: 2027, orsId: null, ...noDetails }),
-        registrationServiceSite({ year: 2028, orsId: null, ...noDetails })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: null,
+          ...noDetails
+        })
       ]
     )
 
@@ -1759,7 +1809,7 @@ describe('matchOverseasSites', () => {
       [
         registrationServiceSite({ year: 2027 }),
         registrationServiceSite({
-          year: 2028,
+          ...laterApplication,
           overseasReprocessorName: 'Bengal Steel Mills'
         })
       ]
@@ -1848,7 +1898,11 @@ describe('matchOverseasSites', () => {
           orsId: '003',
           ...indusRecycling
         }),
-        registrationServiceSite({ year: 2028, orsId: '006', ...indusRecycling })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '006',
+          ...indusRecycling
+        })
       ]
     )
 
@@ -1875,7 +1929,11 @@ describe('matchOverseasSites', () => {
           orsId: '001',
           ...indusRecycling
         }),
-        registrationServiceSite({ year: 2028, orsId: '003', ...indusRecycling })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '003',
+          ...indusRecycling
+        })
       ]
     )
 
@@ -1981,7 +2039,7 @@ describe('matchOverseasSites', () => {
       [reExSite({ orsId: '001' })],
       [
         registrationServiceSite({ siteId: 1, year: 2027, orsId: '001' }),
-        registrationServiceSite({ siteId: 2, year: 2028, orsId: null })
+        registrationServiceSite({ siteId: 2, ...laterApplication, orsId: null })
       ]
     )
 
@@ -2065,7 +2123,11 @@ describe('matchOverseasSites', () => {
         registrationServiceSite({ orsId: null }),
         registrationServiceSite({ orsId: '001', ...indusRecycling }),
         registrationServiceSite({ year: 2027, orsId: '002', ...volgaFibres }),
-        registrationServiceSite({ year: 2028, orsId: '007', ...volgaFibres })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '007',
+          ...volgaFibres
+        })
       ]
     )
 
@@ -2092,13 +2154,17 @@ describe('matchOverseasSites', () => {
       [
         registrationServiceSite({ orsId: '005', ...gangesMetals }),
         registrationServiceSite({ year: 2027, orsId: '001' }),
-        registrationServiceSite({ year: 2028, orsId: '008' }),
+        registrationServiceSite({ ...laterApplication, orsId: '008' }),
         registrationServiceSite({
           year: 2027,
           orsId: '001',
           ...indusRecycling
         }),
-        registrationServiceSite({ year: 2028, orsId: '009', ...indusRecycling })
+        registrationServiceSite({
+          ...laterApplication,
+          orsId: '009',
+          ...indusRecycling
+        })
       ]
     )
 
@@ -2168,6 +2234,87 @@ describe('matchOverseasSites', () => {
         numberAlsoHeldBy: null
       }
     ])
+  })
+
+  test("Should leave out a registration's 2026 copies once it has a usable 2027 application, so a site whose 2027 copy moved and holds another number goes to a person", () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ year: 2026, orsId: '001' }),
+        registrationServiceSite({ orsId: '007', addressLine1: '14 Dock Road' })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.reExOnly).toEqual([
+      {
+        site: expect.objectContaining({ orsId: '001' }),
+        nearMatches: [
+          expect.objectContaining({
+            reason: 'sameName',
+            site: expect.objectContaining({
+              orsId: '007',
+              applications: [expect.objectContaining({ year: 2027 })]
+            })
+          })
+        ],
+        numberAlsoHeldBy: null
+      }
+    ])
+    expect(matches.registrationServiceOnly).toEqual([
+      expect.objectContaining({
+        site: expect.objectContaining({ orsId: '007' }),
+        nearMatches: [
+          expect.objectContaining({
+            site: expect.objectContaining({ orsId: '001' })
+          })
+        ]
+      })
+    ])
+  })
+
+  test("Should leave out a site whose only copies are from a year before its registration's latest", () => {
+    const matches = matchOverseasSites(
+      [reExSite()],
+      [
+        registrationServiceSite(),
+        registrationServiceSite({
+          year: 2026,
+          siteId: 2,
+          orsId: '002',
+          ...indusRecycling
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        reEx: expect.objectContaining({ orsId: '001' })
+      })
+    ])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
+  test('Should match a registration whose usable applications are all for 2026 through its 2026 copies, since its 2027 application will be made from them', () => {
+    const matches = matchOverseasSites(
+      [reExSite()],
+      [
+        registrationServiceSite({ year: 2026 }),
+        registrationServiceSite({
+          orsId: '002',
+          applicationStatus: 'Withdrawn'
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        registrationService: expect.objectContaining({
+          applications: [expect.objectContaining({ year: 2026 })]
+        })
+      })
+    ])
+    expect(matches.registrationServiceOnly).toEqual([])
   })
 
   test('Should list a site removed for the new year as re-ex only, and a site added as registration service only', () => {
@@ -2368,6 +2515,27 @@ describe('matchOverseasSites', () => {
         })
       ])
       expect(matches.registrationServiceOnly).toEqual([])
+    })
+
+    test('Should give the decided copies the number on the latest year, whatever order the person chose them in', () => {
+      const earlier = registrationServiceSite({
+        year: 2026,
+        applicationReference: 'APP-0',
+        orsId: '003'
+      })
+      const later = registrationServiceSite({ orsId: '004' })
+
+      const matches = matchOverseasSites(
+        [renamed],
+        [earlier, later],
+        [decisionOn(renamed, [later, earlier])]
+      )
+
+      expect(matches.differentNumber).toEqual([
+        expect.objectContaining({
+          registrationService: expect.objectContaining({ orsId: '004' })
+        })
+      ])
     })
 
     test('Should pair a decided copy on an application a summary log cannot use', () => {

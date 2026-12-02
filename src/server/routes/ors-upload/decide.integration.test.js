@@ -57,11 +57,16 @@ const gangesMetalsCopy = copy({
   cityOrTown: 'Kolkata'
 })
 
-/** The same registration service site on the previous year's application. */
-const gangesMetalsEarlierCopy = {
+/**
+ * The same registration service site on a newer application in the same year,
+ * listed after the others because the registration service lists its newest
+ * application last.
+ */
+const gangesMetalsNewerCopy = {
   ...gangesMetalsCopy,
-  year: 2026,
-  applicationReference: 'APP-0',
+  applicationReference: 'APP-2',
+  applicationStatus: 'Started',
+  accreditationNumber: null,
   siteId: 7
 }
 
@@ -407,10 +412,7 @@ describe('decide overseas site matches integration', () => {
 
   test('Should record every copy of the chosen registration service site, then open the next site', async () => {
     const writes = stubBackend({
-      registrationService: [
-        gangesMetalsEarlierCopy,
-        ...registrationServiceSites
-      ]
+      registrationService: [...registrationServiceSites, gangesMetalsNewerCopy]
     })
 
     const { statusCode, headers } = await postForm(sitePath('002'), {
@@ -434,8 +436,8 @@ describe('decide overseas site matches integration', () => {
               registrationNumber,
               orsId: '002',
               counterpart: [
-                { year: 2026, applicationReference: 'APP-0', siteId: 7 },
-                { year: 2027, applicationReference: 'APP-1', siteId: 2 }
+                { year: 2027, applicationReference: 'APP-1', siteId: 2 },
+                { year: 2027, applicationReference: 'APP-2', siteId: 7 }
               ],
               reason: 'Same company, town spelt differently'
             }
@@ -686,20 +688,14 @@ describe('decide overseas site matches integration', () => {
 
   test('Should settle a site with the decision it records, so the site leaves the queue', async () => {
     const writes = stubBackend({
-      registrationService: [
-        gangesMetalsEarlierCopy,
-        ...registrationServiceSites
-      ]
+      registrationService: [...registrationServiceSites, gangesMetalsNewerCopy]
     })
     await postForm(sitePath('002'), { choice: choiceOf(gangesMetalsCopy) })
     const [{ body }] = writes
     const recorded =
       /** @type {{ data: { attributes: Partial<SiteMatchDecision> } }} */ (body)
     stubBackend({
-      registrationService: [
-        gangesMetalsEarlierCopy,
-        ...registrationServiceSites
-      ],
+      registrationService: [...registrationServiceSites, gangesMetalsNewerCopy],
       decisions: [
         { ...decisionOn(gangesMetals, []), ...recorded.data.attributes }
       ]

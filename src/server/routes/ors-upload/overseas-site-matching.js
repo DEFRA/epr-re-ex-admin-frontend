@@ -367,6 +367,27 @@ const rowsOnUsableApplications = (rows) => {
 }
 
 /**
+ * The rows of each registration's latest year. The registration service makes
+ * a year's applications from the year before, so once a registration has a
+ * usable application in a year, its copies from earlier years no longer count.
+ *
+ * @param {RegistrationServiceSiteRow[]} rows
+ * @returns {RegistrationServiceSiteRow[]}
+ */
+const rowsOfLatestYear = (rows) => {
+  /** @type {Map<string, number>} */
+  const latestYears = new Map()
+  for (const row of rows) {
+    const registration = registrationOf(row)
+    latestYears.set(
+      registration,
+      Math.max(row.year, latestYears.get(registration) ?? row.year)
+    )
+  }
+  return rows.filter((row) => row.year === latestYears.get(registrationOf(row)))
+}
+
+/**
  * A registration service row with its place in the list.
  * @typedef {{ row: RegistrationServiceSiteRow, rowIndex: number }} ListedRow
  */
@@ -867,9 +888,10 @@ const matchRegistration = (matches, registration) => {
  * automatic rules then pair the rest only when they are the same site,
  * whatever their numbers. Every site left unpaired lists the sites
  * on the other side a person should compare it with. Only applications a
- * summary log can use count, unless a person chose a copy on another, and a
- * registration with none of them is left out, since its sites will get the
- * right number when it applies.
+ * summary log can use count, and only those in their registration's latest
+ * year, unless a person chose a copy on another. A registration with none of
+ * them is left out, since its sites will get the right number when it
+ * applies.
  *
  * @param {OverseasSiteRow[]} reExRows
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
@@ -881,7 +903,9 @@ export const matchOverseasSites = (
   registrationServiceRows,
   decisions = []
 ) => {
-  const usableRows = rowsOnUsableApplications(registrationServiceRows)
+  const usableRows = rowsOfLatestYear(
+    rowsOnUsableApplications(registrationServiceRows)
+  )
   const applied = applyDecisions(decisions, reExRows, registrationServiceRows)
   const { decidedSites, undecidedRows } = decidedSitesOf(applied, usableRows)
   const reEx = byRegistration(reExRows, numberOf)
