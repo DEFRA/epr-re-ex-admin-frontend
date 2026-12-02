@@ -8,6 +8,7 @@ import {
   reportYears
 } from '#server/common/helpers/report-year.js'
 import { orsUploadRoutes } from './constants.js'
+import { orsIdChangeList } from './ors-id-changes.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
 import {
   checksOfPair,
@@ -15,7 +16,6 @@ import {
   decideAddressOf
 } from './site-decision-queue.js'
 import { siteDifferencesHtml } from './site-differences.js'
-import { yearOfDecidedSites } from './site-match-decisions.js'
 import {
   applicationsText,
   checksText,
@@ -24,6 +24,7 @@ import {
   orsIdText,
   siteText
 } from './site-match-text.js'
+import { yearOfDecidedSites } from './site-match-decisions.js'
 import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
 
 /**
@@ -32,7 +33,10 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { ComparedSites } from './site-differences.js'
  * @import { NearMatch, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SitePair } from './overseas-site-matching.js'
+ * @import { OrsIdChangeList } from './ors-id-changes.js'
  * @import { SiteToDecide } from './site-decision-queue.js'
+ * @import { MissingCopy } from './site-match-decisions.js'
+ * @import { SitesToMatch } from './sites-to-match.js'
  */
 
 /** @typedef {{ text: string } | { html: string }} TableCell */
@@ -387,6 +391,56 @@ const toGroups = (matches, decide) => ({
   )
 })
 
+/** @param {MissingCopy} missingCopy */
+const missingCopyText = ({ decision, copy }) =>
+  [
+    `Registration ${decision.registrationNumber}, ORS ID ${decision.orsId}: the chosen ${copy.year} site ${copy.siteId}`,
+    ...(copy.applicationReference
+      ? [`on application ${copy.applicationReference}`]
+      : []),
+    'no longer exists'
+  ].join(' ')
+
+/**
+ * What the matching page says of the list of ORS ID changes: where to
+ * download it, or why it cannot be downloaded yet, with a link to decide each
+ * site again whose decision chose a copy that no longer exists.
+ * @typedef {{ ready: true, downloadUrl: string }
+ *   | {
+ *       ready: false,
+ *       sitesNeedingAPerson: number,
+ *       missingCopies: { text: string, href: string }[]
+ *     }
+ * } OrsIdChangesView
+ */
+
+/**
+ * @param {OrsIdChangeList} list
+ * @returns {OrsIdChangesView}
+ */
+const orsIdChangesView = (list) =>
+  list.ready
+    ? { ready: true, downloadUrl: orsUploadRoutes.orsIdChanges }
+    : {
+        ready: false,
+        sitesNeedingAPerson: list.sitesNeedingAPerson,
+        missingCopies: list.missingCopies.map((missingCopy) => ({
+          text: missingCopyText(missingCopy),
+          href: decideAddressOf(missingCopy.decision)
+        }))
+      }
+
+/**
+ * Whether the list of ORS ID changes can be downloaded, and why not. Only the
+ * year of the sites a person decides on has one.
+ *
+ * @param {string} year
+ * @param {SitesToMatch} sites
+ * @returns {OrsIdChangesView | null}
+ */
+const orsIdChangesOfYear = (year, sites) =>
+  year === yearOfDecidedSites ? orsIdChangesView(orsIdChangeList(sites)) : null
+
 export const orsMatchesGetController = {
   /**
    * @param {HapiRequest} request
@@ -403,8 +457,8 @@ export const orsMatchesGetController = {
         )
       }
 
-      const { reExRows, registrationServiceRows, decisions } =
-        await fetchSitesToMatch(request, year)
+      const sites = await fetchSitesToMatch(request, year)
+      const { reExRows, registrationServiceRows, decisions } = sites
       const matches = matchOverseasSites(
         reExRows,
         registrationServiceRows,
@@ -414,6 +468,7 @@ export const orsMatchesGetController = {
       return h.view('routes/ors-upload/matches', {
         pageTitle,
         year,
+        orsIdChanges: orsIdChangesOfYear(year, sites),
         groups: toGroups(
           matches,
           year === yearOfDecidedSites
