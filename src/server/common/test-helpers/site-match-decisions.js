@@ -32,3 +32,54 @@ export const decisionOn = (site, copies, overrides = {}) => ({
   decidedAt: '2026-12-01T10:00:00.000Z',
   ...overrides
 })
+
+/**
+ * A made-up 2026 overseas site.
+ *
+ * @param {Partial<OverseasSiteRow>} [overrides]
+ * @returns {OverseasSiteRow}
+ */
+export const madeUpReExSite = (overrides = {}) => ({
+  orgId: 500049,
+  registrationNumber: 'R26ER5000490001ST',
+  accreditationNumber: 'A26ER5000490001ST',
+  orsId: '001',
+  packagingWasteCategory: 'steel',
+  destinationCountry: 'India',
+  overseasReprocessorName: 'Bengal Steelworks',
+  addressLine1: '12 Mill Road',
+  addressLine2: null,
+  cityOrTown: 'Kolkata',
+  stateProvinceOrRegion: null,
+  postcode: '700001',
+  coordinates: null,
+  validFrom: '2026-01-01',
+  ...overrides
+})
+
+/**
+ * A made-up registration service copy of a site, on a 2027 application.
+ *
+ * @param {Partial<RegistrationServiceSiteRow>} [overrides]
+ * @returns {RegistrationServiceSiteRow}
+ */
+export const madeUpRegistrationServiceCopy = (overrides = {}) => ({
+  orgId: 500049,
+  registrationNumber: 'R26ER5000490001ST',
+  packagingWasteCategory: 'steel',
+  year: 2027,
+  applicationReference: 'APP-1',
+  applicationStatus: 'Approved',
+  accreditationNumber: 'A27ER5000490001ST',
+  siteId: 1,
+  orsId: '001',
+  selected: true,
+  overseasReprocessorName: 'Bengal Steelworks',
+  formattedAddress: '12 Mill Road, Kolkata, India',
+  destinationCountry: 'India',
+  addressLine1: '12 Mill Road',
+  addressLine2: null,
+  cityOrTown: 'Kolkata',
+  coordinates: null,
+  ...overrides
+})
