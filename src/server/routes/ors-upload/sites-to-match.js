@@ -53,10 +53,10 @@ export const readFailureMessage = (error) =>
 
 /**
  * The registration service's sites, kept by each instance for five minutes
- * after a read succeeds. A failed read is not kept. A read asks the registration service about every exporter
- * registration, which its per-client rate limit counts, and the sites change
- * seldom. Every route that reads through it requires the scope to decide site
- * matches, because a cached read never reaches the backend's own check.
+ * after a read succeeds. A read asks the registration service about every
+ * exporter registration, which its per-client rate limit counts, and the sites
+ * change seldom. A failed read is not kept. A read runs with the session of the
+ * person whose page started it, and every page that shares it waits on it.
  *
  * @type {ExpiringCache<{ rows: RegistrationServiceSiteRow[] }>}
  */
