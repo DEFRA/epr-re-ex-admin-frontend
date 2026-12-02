@@ -1,8 +1,10 @@
 {% extends 'layout.njk' %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "govuk/components/textarea/macro.njk" import govukTextarea %}
 
@@ -73,6 +75,18 @@
                 {% if candidate.differencesHtml %}
                   {{ candidate.differencesHtml | safe }}
                 {% endif %}
+                {% if candidate.mapLink %}
+                  <p class="govuk-body govuk-!-margin-bottom-1"><a href="{{ candidate.mapLink.href }}" class="govuk-link" target="_blank" rel="noopener noreferrer" data-testid="map-link">{{ candidate.mapLink.text }} (opens in new tab)</a></p>
+                {% endif %}
+                {{ govukDetails({
+                  summaryText: "Show full details",
+                  classes: "govuk-!-margin-bottom-2",
+                  attributes: { "data-testid": "full-details" },
+                  html: govukTable({
+                    head: [{ text: "Field" }, { text: "2026 site (re-ex)" }, { text: "This site (registration service)" }],
+                    rows: candidate.fullDetails
+                  })
+                }) }}
                 <p class="govuk-body govuk-!-font-weight-bold" data-testid="consequence">
                   {{ candidate.consequence }}
                   {% if candidate.unpairs %}
