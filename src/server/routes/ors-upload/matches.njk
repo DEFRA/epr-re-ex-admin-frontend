@@ -1,4 +1,5 @@
 {% extends 'layout.njk' %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
@@ -35,6 +36,32 @@
 
         {% if groups %}
           <p class="govuk-body"><a href="/overseas-sites/matches/decide" class="govuk-link" data-testid="decide-link">Decide the 2026 sites that need a person</a></p>
+
+          {% if orsIdChanges %}
+            <section data-testid="ors-id-changes">
+              <h2 class="govuk-heading-l">ORS ID changes</h2>
+              {% if orsIdChanges.ready %}
+                <p class="govuk-body">The list gives each 2026 site its 2026 ORS ID back in the registration service, and moves any other site off it. It is taken from the matching and people's decisions as they stand when you download it.</p>
+                {{ govukButton({
+                  text: "Download the ORS ID changes",
+                  href: orsIdChanges.downloadUrl,
+                  attributes: { "data-testid": "ors-id-changes-download" }
+                }) }}
+              {% else %}
+                {% if orsIdChanges.sitesNeedingAPerson %}
+                  <p class="govuk-body" data-testid="ors-id-changes-sites-needing-a-person">The list of ORS ID changes can be downloaded once no 2026 site needs a person. {{ orsIdChanges.sitesNeedingAPerson }} {{ "site needs" if orsIdChanges.sitesNeedingAPerson == 1 else "sites need" }} one.</p>
+                {% endif %}
+                {% if orsIdChanges.missingCopies.length %}
+                  <p class="govuk-body">The list of ORS ID changes cannot be downloaded while a decision chooses a registration service site that no longer exists. Decide each of these 2026 sites again:</p>
+                  <ul class="govuk-list govuk-list--bullet" data-testid="ors-id-changes-missing-copies">
+                    {% for missingCopy in orsIdChanges.missingCopies %}
+                      <li><a href="{{ missingCopy.href }}" class="govuk-link">{{ missingCopy.text }}</a></li>
+                    {% endfor %}
+                  </ul>
+                {% endif %}
+              {% endif %}
+            </section>
+          {% endif %}
 
           <p class="govuk-body" data-testid="matching-summary">Two sites in a registration match when their destination country and reprocessor name agree, and each address field and the packaging waste category agree too wherever both sides hold them. The ORS ID plays no part in matching, and decides only which group a pair shows under. Anything marked "Check" needs a person to judge it.</p>
 
