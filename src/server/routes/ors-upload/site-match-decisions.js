@@ -295,6 +295,15 @@ const leavesOutACopy = (decision, registrationServiceSites) => {
 }
 
 /**
+ * Whether a decision names exactly one 2026 site, as the person saw it.
+ *
+ * @param {OverseasSiteRow[]} sites - the 2026 sites the decision names
+ * @param {SiteMatchDecision} decision
+ */
+const isOneSiteAsSeen = (sites, decision) =>
+  sites.length === 1 && siteIsAsSeen(sites[0], decision.site)
+
+/**
  * The registration service sites that the rows on usable applications form
  * together with the given rows, such as copies a person chose on an
  * application since replaced.
@@ -341,7 +350,7 @@ export const judgeDecisions = (
     )
     const [site] = sites
     const copies = copiesAsSeen(decision, registrationServiceRows)
-    if (sites.length !== 1 || !siteIsAsSeen(site, decision.site) || !copies) {
+    if (!copies || !isOneSiteAsSeen(sites, decision)) {
       sites.forEach(goStale)
       continue
     }
