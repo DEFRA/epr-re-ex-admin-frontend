@@ -2685,7 +2685,7 @@ describe('matchOverseasSites', () => {
       ])
     })
 
-    test('Should put first the candidate sharing the most telling thing, whatever the order of ORS IDs', () => {
+    test('Should put candidates sharing the name first, then those sharing the ORS ID, then the rest', () => {
       const site = reExSite({ orsId: '003' })
       const sharesNumber = registrationServiceSite({
         orsId: '003',
@@ -2715,18 +2715,49 @@ describe('matchOverseasSites', () => {
           pairedWith: null
         },
         {
-          orsId: '002',
-          reason: 'sameAddressLine1',
-          agreeingFields: 4,
-          pairedWith: null
-        },
-        {
           orsId: '003',
           reason: 'sameOrsId',
           agreeingFields: 3,
           pairedWith: null
+        },
+        {
+          orsId: '002',
+          reason: 'sameAddressLine1',
+          agreeingFields: 4,
+          pairedWith: null
         }
       ])
+    })
+
+    test('Should put a candidate sharing only a former name after one sharing the current name, and before one sharing only the ORS ID', () => {
+      const site = reExSite({
+        orsId: '003',
+        overseasReprocessorName: 'Bengal Steelworks (formerly Acme Recycling)'
+      })
+      const sharesNumber = registrationServiceSite({
+        orsId: '003',
+        ...volgaFibres
+      })
+      const sharesFormerName = registrationServiceSite({
+        siteId: 2,
+        orsId: '002',
+        overseasReprocessorName: 'Acme Recycling',
+        addressLine1: '9 Dock Road'
+      })
+      const sharesName = registrationServiceSite({
+        siteId: 3,
+        orsId: '001',
+        addressLine1: '1 Other Road'
+      })
+
+      const matches = matchOverseasSites(
+        [site],
+        [sharesNumber, sharesFormerName, sharesName]
+      )
+
+      expect(
+        matches.candidates.get(site)?.map(({ site: { orsId } }) => orsId)
+      ).toEqual(['001', '002', '003'])
     })
 
     test('Should put first, of candidates sharing the same thing, the one with more fields agreeing', () => {

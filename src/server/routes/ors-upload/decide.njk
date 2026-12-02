@@ -122,6 +122,9 @@
             }) }}
 
             <h2 class="govuk-heading-m" id="candidates">Registration service candidates</h2>
+            {% if takenToggle %}
+              <p class="govuk-body"><a href="{{ takenToggle.href }}" class="govuk-link" data-testid="taken-toggle">{{ takenToggle.text }}</a></p>
+            {% endif %}
 
             {% for candidate in candidates %}
               <div class="app-candidate" data-testid="candidate">

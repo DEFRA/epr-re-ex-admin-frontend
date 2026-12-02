@@ -222,7 +222,7 @@ describe('decide overseas site matches integration', () => {
    * @param {Record<string, string>} form
    */
   const postForm = async (url, form) => {
-    const pageUrl = url.replace(/\/(flag|flag\/clear)$/, '')
+    const pageUrl = url.replace(/\/(flag|flag\/clear)(?=\?|$)/, '')
     const { cookie, crumb } = await getCsrfToken(server, pageUrl, auth)
     const { result, statusCode, headers } = await server.inject({
       method: 'POST',
@@ -1119,6 +1119,72 @@ describe('decide overseas site matches integration', () => {
       expect($('.govuk-error-summary').text()).toContain(
         'There was a problem matching the overseas reprocessing sites. Please try again.'
       )
+    })
+  })
+
+  describe('hiding candidates matched to another 2026 site', () => {
+    const hidden = (path) => `${path}?hide=taken`
+
+    test('Should offer to hide the candidates the rules matched to another 2026 site, showing them all until asked', async () => {
+      stubBackend({})
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="taken-toggle"]').text()).toBe(
+        'Hide candidates already matched to another 2026 site (1)'
+      )
+      expect($('[data-testid="taken-toggle"]').attr('href')).toBe(
+        hidden(sitePath('002'))
+      )
+      expect($('[data-testid="candidate"]')).toHaveLength(2)
+    })
+
+    test('Should hide them when asked, offering to show them again and keeping them hidden on the next site', async () => {
+      stubBackend({})
+
+      const { $ } = await getPage(hidden(sitePath('002')))
+
+      expect(textsOf($, '[data-testid="candidate"] h3')).toEqual([
+        'Ganges Metals'
+      ])
+      expect($('[data-testid="taken-toggle"]').text()).toBe(
+        'Show candidates already matched to another 2026 site (1)'
+      )
+      expect($('[data-testid="taken-toggle"]').attr('href')).toBe(
+        sitePath('002')
+      )
+      expect($('[data-testid="skip"]').attr('href')).toBe(
+        hidden(sitePath('003'))
+      )
+    })
+
+    test('Should offer nothing to hide when no candidate is matched to another 2026 site', async () => {
+      stubBackend({})
+
+      const { $ } = await getPage(sitePath('005'))
+
+      expect($('[data-testid="taken-toggle"]')).toHaveLength(0)
+    })
+
+    test('Should keep them hidden on the site opened after a decision, a flag or clearing a flag', async () => {
+      stubBackend({ flags: [flagOn(volgaFibres, '')] })
+
+      const decided = await postForm(hidden(sitePath('002')), {
+        choice: 'none'
+      })
+      const flagged = await postForm(hidden(`${sitePath('002')}/flag`), {
+        note: ''
+      })
+      const cleared = await postForm(
+        hidden(`${sitePath('003')}/flag/clear`),
+        {}
+      )
+      const queue = await getPage(hidden(queuePath))
+
+      expect(decided.headers.location).toBe(hidden(sitePath('003')))
+      expect(flagged.headers.location).toBe(hidden(sitePath('003')))
+      expect(cleared.headers.location).toBe(hidden(sitePath('003')))
+      expect(queue.headers.location).toBe(hidden(sitePath('002')))
     })
   })
 

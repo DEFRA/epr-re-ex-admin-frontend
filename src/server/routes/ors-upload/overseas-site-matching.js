@@ -4,6 +4,7 @@ import {
   isSameSite,
   nearMatchTests,
   sameSiteUnder,
+  sharedNameOf,
   sharesNumber
 } from './site-comparison.js'
 import {
@@ -227,10 +228,14 @@ const reasonRank = (reason) => {
   return rank === -1 ? nearMatchTests.length : rank
 }
 
+/** @type {Record<'current' | 'former' | 'none', number>} */
+const nameRanks = { current: 0, former: 1, none: 2 }
+
 /**
  * Every registration service site in a 2026 site's registration, most likely
- * first: by the strongest thing it shares with the site, then by how many
- * fields agree, then by whether it is paired.
+ * first: those sharing its current name, then a former name, then those
+ * sharing its ORS ID, then by the strongest thing it shares with the site, by
+ * how many fields agree, and by whether it is paired.
  *
  * @param {KeyedSite<OverseasSiteRow>} site
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
@@ -249,20 +254,28 @@ const rankedCandidatesOf = (
       const found = nearMatchTests.find(([, test]) => test(site, other))
       const { differences, agreeingFields } = comparisonOf(site.key, other.key)
       return {
-        reason: found ? found[0] : null,
-        site: other.site,
-        differences,
-        agreeingFields,
-        pairing: pairings.get(other) ?? null,
-        chosenBy: choosersOf(other.site)
+        nameRank: nameRanks[sharedNameOf(site.key, other.key) ?? 'none'],
+        orsIdRank: Number(!sharesNumber(site, other)),
+        candidate: {
+          reason: found ? found[0] : null,
+          site: other.site,
+          differences,
+          agreeingFields,
+          pairing: pairings.get(other) ?? null,
+          chosenBy: choosersOf(other.site)
+        }
       }
     })
     .sort(
       (a, b) =>
-        reasonRank(a.reason) - reasonRank(b.reason) ||
-        b.agreeingFields - a.agreeingFields ||
-        pairingRank(site.site, a.pairing) - pairingRank(site.site, b.pairing)
+        a.nameRank - b.nameRank ||
+        a.orsIdRank - b.orsIdRank ||
+        reasonRank(a.candidate.reason) - reasonRank(b.candidate.reason) ||
+        b.candidate.agreeingFields - a.candidate.agreeingFields ||
+        pairingRank(site.site, a.candidate.pairing) -
+          pairingRank(site.site, b.candidate.pairing)
     )
+    .map(({ candidate }) => candidate)
 
 /**
  * The site's copy that one application holds is the same site as another's
