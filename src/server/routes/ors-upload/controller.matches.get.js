@@ -1,6 +1,5 @@
 import escapeHtml from 'lodash/escape.js'
 
-import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
 import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import {
@@ -9,56 +8,24 @@ import {
   reportYears
 } from '#server/common/helpers/report-year.js'
 import { orsUploadRoutes } from './constants.js'
-import {
-  registrationServiceErrorMessages,
-  registrationServiceSitesPath
-} from './controller.registration-service-download.js'
-import { buildBackendPath } from './helpers.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
 import { siteDifferencesHtml } from './site-differences.js'
-import { yearOfDecidedSites } from './site-match-decisions.js'
+import {
+  RegistrationServiceError,
+  fetchSitesToMatch,
+  matchingErrorMessage
+} from './sites-to-match.js'
 
 /**
- * @import { Boom } from '@hapi/boom'
  * @import { ResponseToolkit } from '@hapi/hapi'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
- * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { ComparedSites } from './site-differences.js'
  * @import { NearMatch, NearMatchReason, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SiteApplication, SitePair } from './overseas-site-matching.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  */
 
-/**
- * Every person's decision, as the backend serves it in JSON:API.
- * @typedef {{ data: { attributes: SiteMatchDecision }[] }} SiteMatchDecisionsDocument
- */
-
-const siteMatchDecisionsPath = '/overseas-site-match-decisions'
-
 const logger = createLogger()
-
-const defaultErrorMessage =
-  'There was a problem matching the overseas reprocessing sites. Please try again.'
-
-/** A failure reading the registration service's sites, told to the admin as its message. */
-class RegistrationServiceError extends Error {}
-
-/**
- * @param {HapiRequest} request
- * @returns {Promise<{ rows: RegistrationServiceSiteRow[] }>}
- */
-const fetchRegistrationServiceSites = (request) =>
-  fetchJsonFromBackend(request, registrationServiceSitesPath).catch(
-    /** @param {Boom} cause - fetchJsonFromBackend fails only with a Boom */
-    (cause) => {
-      throw new RegistrationServiceError(
-        registrationServiceErrorMessages[cause.output.statusCode] ??
-          defaultErrorMessage,
-        { cause }
-      )
-    }
-  )
 
 /** @type {Record<Exclude<NearMatchReason, 'sameOrsId'>, string>} */
 const nearMatchReasons = {
@@ -413,24 +380,14 @@ export const orsMatchesGetController = {
         )
       }
 
-      /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }, SiteMatchDecisionsDocument]} */
-      const [reEx, registrationService, decisions] = await Promise.all([
-        fetchJsonFromBackend(request, buildBackendPath({ year, all: true })),
-        fetchRegistrationServiceSites(request),
-        fetchJsonFromBackend(request, siteMatchDecisionsPath)
-      ])
+      const { reExRows, registrationServiceRows, decisions } =
+        await fetchSitesToMatch(request, year)
 
       return h.view('routes/ors-upload/matches', {
         pageTitle,
         year,
         groups: toGroups(
-          matchOverseasSites(
-            reEx.rows,
-            registrationService.rows,
-            year === yearOfDecidedSites
-              ? decisions.data.map(({ attributes }) => attributes)
-              : []
-          )
+          matchOverseasSites(reExRows, registrationServiceRows, decisions)
         )
       })
     } catch (error) {
@@ -444,7 +401,7 @@ export const orsMatchesGetController = {
         error:
           error instanceof RegistrationServiceError
             ? error.message
-            : defaultErrorMessage
+            : matchingErrorMessage
       })
     }
   }
