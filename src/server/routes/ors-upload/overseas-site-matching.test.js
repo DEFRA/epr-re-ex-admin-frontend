@@ -1400,13 +1400,15 @@ describe('matchOverseasSites', () => {
     ).toEqual([['005', ['001', '005'], true]])
   })
 
-  test('Should not mark a site as holding several numbers when its applications in its latest year agree, whatever earlier years held', () => {
+  test('Should not mark a site as holding several numbers when its applications in its latest year agree, whatever earlier years held, and leave out its copies before 2027', () => {
     const matches = matchOverseasSites(
       [reExSite({ orsId: '005' })],
       [
-        registrationServiceSite({ year: 2026, orsId: '001' }),
-        registrationServiceSite({ orsId: '005' }),
+        registrationServiceSite({ year: 2026, orsId: '003' }),
+        registrationServiceSite({ orsId: '001' }),
+        registrationServiceSite({ year: 2028, orsId: '005' }),
         registrationServiceSite({
+          year: 2028,
           orsId: '005',
           applicationReference: 'APP-2',
           applicationStatus: 'Started',
@@ -1426,9 +1428,9 @@ describe('matchOverseasSites', () => {
     ).toEqual([
       [
         [
-          [2026, '001'],
-          [2027, '005'],
-          [2027, '005']
+          [2027, '001'],
+          [2028, '005'],
+          [2028, '005']
         ],
         false
       ]
@@ -2167,6 +2169,48 @@ describe('matchOverseasSites', () => {
         numberAlsoHeldBy: null
       }
     ])
+  })
+
+  test('Should leave out copies on applications before 2027, so a site whose 2027 copy moved and holds another number goes to a person', () => {
+    const matches = matchOverseasSites(
+      [reExSite({ orsId: '001' })],
+      [
+        registrationServiceSite({ year: 2026, orsId: '001' }),
+        registrationServiceSite({ orsId: '007', addressLine1: '14 Dock Road' })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([])
+    expect(matches.reExOnly).toEqual([
+      {
+        site: expect.objectContaining({ orsId: '001' }),
+        nearMatches: [
+          expect.objectContaining({
+            reason: 'sameName',
+            site: expect.objectContaining({
+              orsId: '007',
+              applications: [expect.objectContaining({ year: 2027 })]
+            })
+          })
+        ],
+        numberAlsoHeldBy: null
+      }
+    ])
+  })
+
+  test('Should leave out a registration whose only registration service applications are before 2027', () => {
+    const matches = matchOverseasSites(
+      [reExSite()],
+      [registrationServiceSite({ year: 2026 })]
+    )
+
+    expect(matches).toEqual({
+      sameNumber: [],
+      differentNumber: [],
+      reExOnly: [],
+      noCounterpart: [],
+      registrationServiceOnly: []
+    })
   })
 
   test('Should list a site removed for the new year as re-ex only, and a site added as registration service only', () => {
