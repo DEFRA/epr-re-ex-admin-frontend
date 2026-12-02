@@ -130,8 +130,7 @@ describe('matchOverseasSites', () => {
                 applicationStatus: 'Approved',
                 accreditationNumber: 'A27ER5000490001ST',
                 siteId: 1,
-                selected: true,
-                packagingWasteCategory: 'steel'
+                selected: true
               }
             ]
           },
@@ -1103,8 +1102,7 @@ describe('matchOverseasSites', () => {
         applicationStatus: 'Started',
         accreditationNumber: null,
         siteId: 7,
-        selected: true,
-        packagingWasteCategory: 'steel'
+        selected: true
       }
     ])
   })
