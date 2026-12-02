@@ -37,16 +37,18 @@
           <span class="govuk-caption-m" data-testid="site-heading">{{ siteHeading }}</span>
           <h2 class="govuk-heading-l" data-testid="site-name">{{ siteName }}</h2>
 
-          {% if staleDecision %}
+          {% if decision and decision.changed %}
             {% set staleHtml %}
-              <p class="govuk-notification-banner__heading">{{ staleDecision.decided }}</p>
-              <p class="govuk-body">{{ staleDecision.changed }}</p>
+              <p class="govuk-notification-banner__heading">{{ decision.decided }}</p>
+              <p class="govuk-body">{{ decision.changed }}</p>
             {% endset %}
             {{ govukNotificationBanner({
               titleText: "Decision out of date",
               html: staleHtml,
               attributes: { "data-testid": "stale-decision" }
             }) }}
+          {% elif decision %}
+            <p class="govuk-body" data-testid="current-decision">{{ decision.decided }}</p>
           {% endif %}
 
           {{ govukSummaryList({
@@ -80,6 +82,9 @@
                 {% if candidate.pairing %}
                   <p class="govuk-body govuk-!-margin-bottom-1">{{ candidate.pairing }}</p>
                 {% endif %}
+                {% if candidate.decidedFor %}
+                  <p class="govuk-body govuk-!-margin-bottom-1" data-testid="decided-for"><a href="{{ candidate.decidedFor.href }}" class="govuk-link">{{ candidate.decidedFor.text }}</a></p>
+                {% endif %}
                 {% if candidate.differencesHtml %}
                   {{ candidate.differencesHtml | safe }}
                 {% endif %}
@@ -92,12 +97,14 @@
                     {{ govukTag({ text: candidate.unpairs, classes: "govuk-tag--orange" }) }}
                   {% endif %}
                 </p>
-                {{ govukButton({
-                  text: "This one",
-                  name: "choice",
-                  value: candidate.choice,
-                  classes: "govuk-!-margin-bottom-0"
-                }) }}
+                {% if candidate.choice %}
+                  {{ govukButton({
+                    text: "This one",
+                    name: "choice",
+                    value: candidate.choice,
+                    classes: "govuk-!-margin-bottom-0"
+                  }) }}
+                {% endif %}
               </div>
             {% endfor %}
 

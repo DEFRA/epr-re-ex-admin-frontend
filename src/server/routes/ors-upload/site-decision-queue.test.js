@@ -3,7 +3,7 @@ import {
   madeUpRegistrationServiceCopy as copy,
   madeUpReExSite as reExSite
 } from '#server/common/test-helpers/site-match-decisions.js'
-import { sitesToDecide } from './site-decision-queue.js'
+import { decidableSites, sitesToDecide } from './site-decision-queue.js'
 
 /** @import { SiteToDecide } from './site-decision-queue.js' */
 
@@ -33,7 +33,8 @@ describe('sitesToDecide', () => {
         pairedWith: null,
         checks: [],
         numberAlsoHeldBy: null,
-        staleDecision: undefined,
+        decision: undefined,
+        needsPerson: true,
         candidates: [
           expect.objectContaining({
             reason: null,
@@ -94,6 +95,24 @@ describe('sitesToDecide', () => {
     ])
   })
 
+  test('Should not ask again about a site whose decision holds, though its registration service site has several ORS IDs', () => {
+    const site = reExSite()
+    const inProgress = copy({
+      applicationReference: 'APP-2',
+      applicationStatus: 'In progress',
+      accreditationNumber: null,
+      orsId: '002'
+    })
+
+    expect(
+      sitesToDecide(
+        [site],
+        [copy(), inProgress],
+        [decisionOn(site, [copy(), inProgress])]
+      )
+    ).toEqual([])
+  })
+
   test('Should not ask about a pair with nothing to check, or a site whose decision holds', () => {
     const paired = reExSite()
     const decidedNone = reExSite({ orsId: '002', ...volgaFibres })
@@ -127,7 +146,10 @@ describe('sitesToDecide', () => {
       'R26ER5000490001ST 002'
     ])
     expect(queue[0]).toEqual(
-      expect.objectContaining({ checks: ['decisionOutOfDate'], staleDecision })
+      expect.objectContaining({
+        checks: ['decisionOutOfDate'],
+        decision: staleDecision
+      })
     )
   })
 
@@ -139,7 +161,7 @@ describe('sitesToDecide', () => {
       expect.objectContaining({
         site,
         checks: ['decisionOutOfDate'],
-        staleDecision
+        decision: staleDecision
       })
     ])
   })
@@ -170,5 +192,35 @@ describe('sitesToDecide', () => {
     const site = reExSite({ orsId: null, ...volgaFibres })
 
     expect(sitesToDecide([site], [copy()], [])).toEqual([])
+  })
+})
+
+describe('decidableSites', () => {
+  test('Should describe a site a person has decided, with its decision, though it needs no person', () => {
+    const renamed = reExSite({ overseasReprocessorName: 'Acme Recycling' })
+    const decidedNone = reExSite({ orsId: '002', ...volgaFibres })
+    const decisions = [
+      decisionOn(renamed, [copy()]),
+      decisionOn(decidedNone, [])
+    ]
+
+    expect(decidableSites([renamed, decidedNone], [copy()], decisions)).toEqual(
+      [
+        expect.objectContaining({
+          site: renamed,
+          pairedWith: expect.objectContaining({ orsId: '001' }),
+          checks: [],
+          decision: decisions[0],
+          needsPerson: false
+        }),
+        expect.objectContaining({
+          site: decidedNone,
+          pairedWith: null,
+          checks: [],
+          decision: decisions[1],
+          needsPerson: false
+        })
+      ]
+    )
   })
 })

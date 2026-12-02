@@ -38,6 +38,16 @@ export const matchingErrorMessage =
 export class RegistrationServiceError extends Error {}
 
 /**
+ * What to tell an admin when the sites to match could not be read.
+ *
+ * @param {Error} error
+ */
+export const readFailureMessage = (error) =>
+  error instanceof RegistrationServiceError
+    ? error.message
+    : matchingErrorMessage
+
+/**
  * @param {HapiRequest} request
  * @returns {Promise<{ rows: RegistrationServiceSiteRow[] }>}
  */

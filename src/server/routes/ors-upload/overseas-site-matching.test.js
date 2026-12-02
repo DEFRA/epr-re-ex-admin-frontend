@@ -2542,11 +2542,11 @@ describe('matchOverseasSites', () => {
     const candidatesOf = (matches, site) =>
       matches.candidates
         .get(site)
-        ?.map(({ site: candidate, reason, agreeingFields, pairedWith }) => ({
+        ?.map(({ site: candidate, reason, agreeingFields, pairing }) => ({
           orsId: candidate.orsId,
           reason,
           agreeingFields,
-          pairedWith: pairedWith?.orsId ?? null
+          pairedWith: pairing?.site.orsId ?? null
         }))
 
     test('Should list every registration service site in the registration as a candidate, with what it shares and the fields that agree', () => {
@@ -2569,7 +2569,7 @@ describe('matchOverseasSites', () => {
           site: expect.objectContaining({ orsId: '001' }),
           differences: [],
           agreeingFields: 5,
-          pairedWith: site
+          pairing: { site, by: 'rules' }
         },
         {
           reason: null,
@@ -2582,7 +2582,7 @@ describe('matchOverseasSites', () => {
             'packagingWasteCategory'
           ],
           agreeingFields: 0,
-          pairedWith: null
+          pairing: null
         }
       ])
     })
@@ -2711,7 +2711,7 @@ describe('matchOverseasSites', () => {
       ])
     })
 
-    test('Should list as candidates the registration service copies a person decided, with the site they are paired with', () => {
+    test('Should list as candidates the registration service copies a person decided, paired by that decision', () => {
       const renamed = reExSite({ overseasReprocessorName: 'Acme Recycling' })
       const copy = registrationServiceSite()
 
@@ -2721,6 +2721,10 @@ describe('matchOverseasSites', () => {
         [decisionOn(renamed, [copy])]
       )
 
+      expect(matches.candidates.get(renamed)?.[0].pairing).toEqual({
+        site: renamed,
+        by: 'decision'
+      })
       expect(candidatesOf(matches, renamed)).toEqual([
         {
           orsId: '001',

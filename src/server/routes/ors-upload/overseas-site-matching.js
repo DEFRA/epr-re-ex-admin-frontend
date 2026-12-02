@@ -83,16 +83,22 @@ import {
  */
 
 /**
+ * The 2026 site a registration service site is paired with, and whether a
+ * person's decision or the automatic rules paired them.
+ * @typedef {{ site: OverseasSiteRow, by: 'decision' | 'rules' }} Pairing
+ */
+
+/**
  * A registration service site in a 2026 site's registration that a person
  * could decide is that site: what it shares with it, if anything, what stops
- * the two being the same site, how many fields both hold and agree on, and the
- * 2026 site it is paired with, if any.
+ * the two being the same site, how many fields both hold and agree on, and its
+ * pairing, if it has one.
  * @typedef {{
  *   reason: NearMatchReason | null,
  *   site: RegistrationServiceSite,
  *   differences: Difference[],
  *   agreeingFields: number,
- *   pairedWith: OverseasSiteRow | null
+ *   pairing: Pairing | null
  * }} Candidate
  */
 
@@ -412,13 +418,13 @@ const nearMatchesOf = (site, others, partners) =>
  * another site.
  *
  * @param {OverseasSiteRow} site
- * @param {OverseasSiteRow | null} pairedWith
+ * @param {Pairing | null} pairing
  */
-const pairingRank = (site, pairedWith) => {
-  if (pairedWith === site) {
+const pairingRank = (site, pairing) => {
+  if (pairing?.site === site) {
     return 0
   }
-  return pairedWith === null ? 1 : 2
+  return pairing === null ? 1 : 2
 }
 
 /** @param {NearMatchReason | null} reason */
@@ -434,10 +440,10 @@ const reasonRank = (reason) => {
  *
  * @param {KeyedSite<OverseasSiteRow>} site
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
- * @param {Map<KeyedSite<RegistrationServiceSite>, KeyedSite<OverseasSiteRow>>} partners - each paired registration service site to its partner
+ * @param {Map<KeyedSite<RegistrationServiceSite>, Pairing>} pairings - each paired registration service site's pairing
  * @returns {Candidate[]}
  */
-const candidatesOf = (site, registrationServiceSites, partners) =>
+const candidatesOf = (site, registrationServiceSites, pairings) =>
   registrationServiceSites
     .map((other) => {
       const found = nearMatchTests.find(([, test]) => test(site, other))
@@ -447,15 +453,14 @@ const candidatesOf = (site, registrationServiceSites, partners) =>
         site: other.site,
         differences,
         agreeingFields,
-        pairedWith: partners.get(other)?.site ?? null
+        pairing: pairings.get(other) ?? null
       }
     })
     .sort(
       (a, b) =>
         reasonRank(a.reason) - reasonRank(b.reason) ||
         b.agreeingFields - a.agreeingFields ||
-        pairingRank(site.site, a.pairedWith) -
-          pairingRank(site.site, b.pairedWith)
+        pairingRank(site.site, a.pairing) - pairingRank(site.site, b.pairing)
     )
 
 /**
@@ -1011,16 +1016,20 @@ const matchUnpaired = (
  */
 const addCandidates = (
   matches,
-  { reExSites, registrationServiceSites },
+  { reExSites, registrationServiceSites, decisions },
   { pairs }
 ) => {
-  const partnersOfRegistrationService = new Map(
-    [...pairs].map(([r, s]) => [s, r])
+  /** @type {Map<KeyedSite<RegistrationServiceSite>, Pairing>} */
+  const pairings = new Map(
+    [...pairs].map(([r, s]) => [
+      s,
+      { site: r.site, by: decisions.current.has(r.site) ? 'decision' : 'rules' }
+    ])
   )
   for (const r of reExSites) {
     matches.candidates.set(
       r.site,
-      candidatesOf(r, registrationServiceSites, partnersOfRegistrationService)
+      candidatesOf(r, registrationServiceSites, pairings)
     )
   }
 }

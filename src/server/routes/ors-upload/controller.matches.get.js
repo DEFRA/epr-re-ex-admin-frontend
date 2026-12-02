@@ -14,16 +14,13 @@ import { siteDifferencesHtml } from './site-differences.js'
 import {
   applicationsText,
   checkTexts,
+  checksText,
   decidedText,
   nearMatchReasonText,
   orsIdText,
   siteText
 } from './site-match-text.js'
-import {
-  RegistrationServiceError,
-  fetchSitesToMatch,
-  matchingErrorMessage
-} from './sites-to-match.js'
+import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
 
 /**
  * @import { ResponseToolkit } from '@hapi/hapi'
@@ -113,10 +110,10 @@ const candidatesHead = { text: 'Check' }
 /** @param {SitePair} pair */
 const candidatesText = (pair) => {
   const { decision } = pair
-  const checks = checksOfPair(pair).map((check) => checkTexts[check])
+  const checks = checksOfPair(pair)
   const marks = [
     ...(decision ? [decidedText(decision)] : []),
-    ...(checks.length ? [`Check: ${checks.join(', ')}`] : [])
+    ...(checks.length ? [checksText(checks)] : [])
   ]
   return marks.length ? marks.join('. ') : '-'
 }
@@ -352,10 +349,7 @@ export const orsMatchesGetController = {
 
       return h.view('routes/ors-upload/matches', {
         pageTitle,
-        error:
-          error instanceof RegistrationServiceError
-            ? error.message
-            : matchingErrorMessage
+        error: readFailureMessage(error)
       })
     }
   }

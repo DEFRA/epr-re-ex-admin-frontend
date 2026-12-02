@@ -228,14 +228,13 @@ describe('decide overseas site matches integration', () => {
         return $candidate.root().text().replaceAll(/\s+/g, ' ').trim()
       })
 
-  /** The value of the "This one" button of each candidate. */
-  const choiceOf = (
-    /** @type {RegistrationServiceSiteRow} */ {
-      year,
-      applicationReference,
-      siteId
-    }
-  ) => `${year}|${applicationReference ?? ''}|${siteId}`
+  /**
+   * The value of a candidate's "This one" button.
+   *
+   * @param {RegistrationServiceSiteRow} copyChosen
+   */
+  const choiceOf = ({ year, applicationReference, siteId }) =>
+    `${year}|${applicationReference ?? ''}|${siteId}`
 
   test('Should return unauthorised when the user is not signed in', async () => {
     vi.mocked(getUserSession).mockResolvedValue(null)
@@ -376,10 +375,10 @@ describe('decide overseas site matches integration', () => {
     expect($('[data-testid="skip"]').attr('href')).toBe(sitePath('002'))
   })
 
-  test('Should open the first site that needs a person when the address names a site that does not', async () => {
+  test('Should open the first site that needs a person when the address names no 2026 site', async () => {
     stubBackend({})
 
-    const { statusCode, headers } = await getPage(sitePath('005'))
+    const { statusCode, headers } = await getPage(sitePath('009'))
 
     expect(statusCode).toBe(statusCodes.found)
     expect(headers.location).toBe(queuePath)
@@ -591,10 +590,17 @@ describe('decide overseas site matches integration', () => {
     )
   })
 
-  test('Should open the first site that needs a person when a decision is sent for a site that does not', async () => {
+  test('Should open the first site that needs a person when a decision is sent for no 2026 site', async () => {
     const writes = stubBackend({})
+    const { cookie, crumb } = await getCsrfToken(server, sitePath('002'), auth)
 
-    const { headers } = await postForm(sitePath('005'), { choice: 'none' })
+    const { headers } = await server.inject({
+      method: 'POST',
+      url: sitePath('009'),
+      auth,
+      headers: { cookie },
+      payload: { crumb, choice: 'none' }
+    })
 
     expect(headers.location).toBe(queuePath)
     expect(writes).toEqual([])
@@ -637,6 +643,107 @@ describe('decide overseas site matches integration', () => {
 
     expect($('.govuk-error-summary').text()).toContain(
       'The registration service did not respond. Please try again later.'
+    )
+  })
+
+  test('Should show a site a person has decided, with its decision, and skip on to the first site that needs a person', async () => {
+    const renamed = { ...metalWorks, overseasReprocessorName: 'Metal Works' }
+    stubBackend({
+      reEx: [gangesMetals, renamed, volgaFibres],
+      decisions: [decisionOn(renamed, [metalWorksCopy], { reason: 'Renamed' })]
+    })
+
+    const { $ } = await getPage(sitePath('005'))
+
+    expect($('[data-testid="current-decision"]').text().trim()).toBe(
+      'Decided by Ann Maintainer on 1 December 2026: Renamed'
+    )
+    expect(
+      textsOf($, '[data-testid="site-details"] .govuk-summary-list__key')
+    ).toEqual(['Address', 'Country', 'Packaging waste category'])
+    expect(
+      textsOf($, '[data-testid="candidate"] [data-testid="chosen-before"]')
+    ).toEqual(['Chosen before'])
+    expect($('[data-testid="skip"]').attr('href')).toBe(sitePath('002'))
+  })
+
+  test('Should change the decision of a site whose decision holds', async () => {
+    const renamed = { ...metalWorks, overseasReprocessorName: 'Metal Works' }
+    const writes = stubBackend({
+      reEx: [gangesMetals, renamed, volgaFibres],
+      decisions: [decisionOn(renamed, [metalWorksCopy])]
+    })
+
+    const { headers } = await postForm(sitePath('005'), { choice: 'none' })
+
+    expect(writes.map(({ method }) => method)).toEqual(['PATCH'])
+    expect(headers.location).toBe(sitePath('002'))
+  })
+
+  test('Should offer no choice of a registration service site another decision chose, linking to that site instead', async () => {
+    const renamed = { ...metalWorks, overseasReprocessorName: 'Metal Works' }
+    stubBackend({
+      reEx: [gangesMetals, renamed, volgaFibres],
+      decisions: [decisionOn(renamed, [metalWorksCopy])]
+    })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    const [, decidedElsewhere] = $('[data-testid="candidate"]').toArray()
+    expect(
+      $(decidedElsewhere).find('[data-testid="decided-for"] a').text()
+    ).toBe('Decided for 2026 site 005, Metal Works, 3 River Street')
+    expect(
+      $(decidedElsewhere).find('[data-testid="decided-for"] a').attr('href')
+    ).toBe(sitePath('005'))
+    expect($(decidedElsewhere).find('button')).toHaveLength(0)
+    expect($(decidedElsewhere).text()).not.toContain('Unpairs')
+  })
+
+  test('Should refuse to record a registration service site another decision chose', async () => {
+    const renamed = { ...metalWorks, overseasReprocessorName: 'Metal Works' }
+    const writes = stubBackend({
+      reEx: [gangesMetals, renamed, volgaFibres],
+      decisions: [decisionOn(renamed, [metalWorksCopy])]
+    })
+
+    const { $ } = await postForm(sitePath('002'), {
+      choice: choiceOf(metalWorksCopy)
+    })
+
+    expect(writes).toEqual([])
+    expect($('.govuk-error-summary').text()).toContain(
+      'Another 2026 site is decided to be the registration service site you chose. Change that decision first.'
+    )
+  })
+
+  test('Should settle a site with the decision it records, so the site leaves the queue', async () => {
+    const writes = stubBackend({
+      registrationService: [
+        gangesMetalsEarlierCopy,
+        ...registrationServiceSites
+      ]
+    })
+    await postForm(sitePath('002'), { choice: choiceOf(gangesMetalsCopy) })
+    const [{ body }] = writes
+    const recorded =
+      /** @type {{ data: { attributes: Partial<SiteMatchDecision> } }} */ (body)
+    stubBackend({
+      registrationService: [
+        gangesMetalsEarlierCopy,
+        ...registrationServiceSites
+      ],
+      decisions: [
+        { ...decisionOn(gangesMetals, []), ...recorded.data.attributes }
+      ]
+    })
+
+    const { headers } = await getPage(queuePath)
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(headers.location).toBe(sitePath('003'))
+    expect($('[data-testid="current-decision"]').text().trim()).toBe(
+      'Decided by Ann Maintainer on 1 December 2026'
     )
   })
 

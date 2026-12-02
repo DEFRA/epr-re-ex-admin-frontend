@@ -51,6 +51,10 @@ export const checkTexts = {
   formerName: 'former name'
 }
 
+/** @param {Check[]} checks */
+export const checksText = (checks) =>
+  `Check: ${checks.map((check) => checkTexts[check]).join(', ')}`
+
 /** @param {SiteApplication} application */
 const applicationText = ({ year, applicationStatus, orsId, selected }) =>
   `${year} ${applicationStatus}, ORS ID ${orsIdText(orsId)}${selected ? '' : ' (deselected)'}`
