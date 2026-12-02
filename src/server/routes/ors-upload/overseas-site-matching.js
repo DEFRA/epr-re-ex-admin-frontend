@@ -7,6 +7,7 @@ import {
   sharedNameOf,
   sharesNumber
 } from './site-comparison.js'
+import { metresBetween, pointOf } from './site-map-link.js'
 import {
   applyDecisions,
   copyKeyOf,
@@ -231,11 +232,30 @@ const reasonRank = (reason) => {
 /** @type {Record<'current' | 'former' | 'none', number>} */
 const nameRanks = { current: 0, former: 1, none: 2 }
 
+const nearbyMetres = 50000
+
+/**
+ * Sites within 50 km of each other first, then those whose distance cannot be
+ * told, then those further apart.
+ *
+ * @param {OverseasSiteRow} a
+ * @param {OverseasSiteRow} b
+ */
+const distanceRank = (a, b) => {
+  const pointA = pointOf(a.coordinates)
+  const pointB = pointOf(b.coordinates)
+  if (!pointA || !pointB) {
+    return 1
+  }
+  return metresBetween(pointA, pointB) <= nearbyMetres ? 0 : 2
+}
+
 /**
  * Every registration service site in a 2026 site's registration, most likely
  * first: those sharing its current name, then a former name, then those
- * sharing its ORS ID, then by the strongest thing it shares with the site, by
- * how many fields agree, and by whether it is paired.
+ * sharing its ORS ID, then those within 50 km, those with no distance, and
+ * those further, then by the strongest thing it shares with the site, by how
+ * many fields agree, and by whether it is paired.
  *
  * @param {KeyedSite<OverseasSiteRow>} site
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
@@ -256,6 +276,7 @@ const rankedCandidatesOf = (
       return {
         nameRank: nameRanks[sharedNameOf(site.key, other.key) ?? 'none'],
         orsIdRank: Number(!sharesNumber(site, other)),
+        distanceRank: distanceRank(site.site, other.site),
         candidate: {
           reason: found ? found[0] : null,
           site: other.site,
@@ -270,6 +291,7 @@ const rankedCandidatesOf = (
       (a, b) =>
         a.nameRank - b.nameRank ||
         a.orsIdRank - b.orsIdRank ||
+        a.distanceRank - b.distanceRank ||
         reasonRank(a.candidate.reason) - reasonRank(b.candidate.reason) ||
         b.candidate.agreeingFields - a.candidate.agreeingFields ||
         pairingRank(site.site, a.candidate.pairing) -
