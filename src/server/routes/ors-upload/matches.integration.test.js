@@ -878,13 +878,33 @@ describe('overseas sites matches integration', () => {
       '12 Mill Road'
     )
     const unpairedSite = reExSite('002', 'Ganges Metals', '3 River Street')
+    const keptSite = reExSite('003', 'Indus Recycling', '4 Port Lane')
+    const keptCopy = registrationServiceSite(
+      '003',
+      'Delta Steel',
+      '9 Dock Road',
+      {
+        siteId: 2
+      }
+    )
     stubBackend({
-      reEx: [pairedSite, unpairedSite],
-      registrationService: [copy],
-      decisions: [decisionOn(pairedSite, [copy]), decisionOn(unpairedSite, [])]
+      reEx: [pairedSite, unpairedSite, keptSite],
+      registrationService: [copy, keptCopy],
+      decisions: [
+        decisionOn(pairedSite, [copy]),
+        decisionOn(unpairedSite, []),
+        decisionOn(keptSite, [keptCopy])
+      ]
     })
 
     const { $ } = await getPage()
+
+    expect(actionsOf($, 'same-number')).toEqual([
+      {
+        text: 'Change ORS ID 003 in registration R26ER5000490001ST',
+        href: '/overseas-sites/matches/decide/R26ER5000490001ST/003'
+      }
+    ])
 
     expect(actionsOf($, 'different-number')).toEqual([
       {
