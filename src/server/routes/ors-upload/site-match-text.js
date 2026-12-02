@@ -3,7 +3,8 @@ import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { ComparedSites } from './site-differences.js'
- * @import { NearMatchReason, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
+ * @import { RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
+ * @import { NearMatchReason } from './site-comparison.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  * @import { Check } from './site-decision-queue.js'
  */

@@ -27,6 +27,43 @@ const decideSiteParams = Joi.object({
   orsId: Joi.string().required()
 })
 
+/** The pages where a person decides which registration service site each 2026 site is. */
+const decideRoutes = [
+  {
+    method: 'GET',
+    path: orsUploadRoutes.decide,
+    ...orsDecideQueueGetController,
+    options: { pre: requireMatchDecisions, app: decidePage }
+  },
+  {
+    method: 'GET',
+    path: orsUploadRoutes.decideSite,
+    ...orsDecideSiteGetController,
+    options: {
+      pre: requireMatchDecisions,
+      app: decidePage,
+      validate: { params: decideSiteParams }
+    }
+  },
+  {
+    method: 'POST',
+    path: orsUploadRoutes.decideSite,
+    ...orsDecideSitePostController,
+    options: {
+      pre: requireMatchDecisions,
+      app: decidePage,
+      validate: {
+        params: decideSiteParams,
+        payload: Joi.object({
+          crumb: Joi.string(),
+          choice: Joi.string().required(),
+          reason: Joi.string().trim().allow('').default('')
+        })
+      }
+    }
+  }
+]
+
 export const orsUpload = {
   plugin: {
     name: 'ors-upload',
@@ -84,39 +121,7 @@ export const orsUpload = {
             }
           }
         },
-        {
-          method: 'GET',
-          path: orsUploadRoutes.decide,
-          ...orsDecideQueueGetController,
-          options: { pre: requireMatchDecisions, app: decidePage }
-        },
-        {
-          method: 'GET',
-          path: orsUploadRoutes.decideSite,
-          ...orsDecideSiteGetController,
-          options: {
-            pre: requireMatchDecisions,
-            app: decidePage,
-            validate: { params: decideSiteParams }
-          }
-        },
-        {
-          method: 'POST',
-          path: orsUploadRoutes.decideSite,
-          ...orsDecideSitePostController,
-          options: {
-            pre: requireMatchDecisions,
-            app: decidePage,
-            validate: {
-              params: decideSiteParams,
-              payload: Joi.object({
-                crumb: Joi.string(),
-                choice: Joi.string().required(),
-                reason: Joi.string().trim().allow('').default('')
-              })
-            }
-          }
-        }
+        ...decideRoutes
       ])
     }
   }

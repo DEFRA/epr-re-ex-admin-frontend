@@ -5,7 +5,7 @@ import { characterDiff } from '#server/common/helpers/character-diff.js'
 /**
  * @import { DiffSegment } from '#server/common/helpers/character-diff.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
- * @import { Difference } from './overseas-site-matching.js'
+ * @import { Difference } from './site-comparison.js'
  */
 
 /**
