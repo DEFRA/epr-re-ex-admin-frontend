@@ -59,6 +59,8 @@ const view = 'routes/ors-upload/decide'
 
 const noneChoice = 'none'
 
+const chosenText = 'Chosen for this 2026 site'
+
 const notRecordedMessage = 'Your decision was not recorded. Please try again.'
 
 const choiceChangedMessage =
@@ -247,7 +249,7 @@ const consequenceText = (site, candidate) =>
  */
 const pairingText = (site, { pairing }) => {
   if (pairing === null || pairing.by === 'decision') {
-    return pairing?.site === site ? 'Chosen for this 2026 site' : null
+    return pairing?.site === site ? chosenText : null
   }
   return pairing.site === site
     ? 'Paired with this 2026 site now'
@@ -305,6 +307,7 @@ const siteView = (read, toDecide, failure) => {
     decided: decision ? decidedOnText(decision) : null,
     candidates: toDecide.candidates.map(candidateView(toDecide)),
     noneChoice,
+    noneChosen: decision?.counterpart.length === 0 ? chosenText : null,
     postUrl: decideAddressOf(site),
     skipUrl: nextAddress(read.queue, toDecide)
   }
