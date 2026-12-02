@@ -3,6 +3,7 @@ import { isNil } from '#server/common/helpers/is-nil.js'
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
+ * @import { RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
  */
 
 /** The year of the overseas sites a person decides on. */
@@ -137,7 +138,7 @@ const registrationOfDecision = ({ organisationNumber, registrationNumber }) =>
   registrationOf({ orgId: organisationNumber, registrationNumber })
 
 /**
- * @param {RegistrationServiceSiteRow} row
+ * @param {Pick<SiteApplication, 'year' | 'siteId' | 'applicationReference'>} row - a registration service copy
  * @param {CopyAsSeen} seen
  */
 const isCopyNamed = (row, seen) =>
@@ -164,26 +165,62 @@ const copiesAsSeen = (decision, registrationServiceRows) => {
 }
 
 /**
+ * Whether a registration service site the decision chose a copy of has a copy
+ * the decision does not name, such as one on a later application.
+ *
+ * @param {SiteMatchDecision} decision
+ * @param {RegistrationServiceSite[]} registrationServiceSites
+ */
+const leavesOutACopy = (decision, registrationServiceSites) => {
+  /** @param {SiteApplication} application */
+  const isNamed = (application) =>
+    decision.counterpart.some((seen) => isCopyNamed(application, seen))
+  return registrationServiceSites.some(
+    (site) =>
+      registrationOf(site) === registrationOfDecision(decision) &&
+      site.applications.some(isNamed) &&
+      !site.applications.every(isNamed)
+  )
+}
+
+/**
+ * The registration service sites that the rows on usable applications form
+ * together with the given rows, such as copies a person chose on an
+ * application since replaced.
+ * @callback SitesFormedWith
+ * @param {RegistrationServiceSiteRow[]} chosenRows
+ * @returns {RegistrationServiceSite[]}
+ */
+
+/**
  * Judges each decision against both sides as they are now. A decision holds
- * while its 2026 site and each chosen copy are as the person saw them, and no
- * other decision that holds chose one of its copies. Otherwise it is stale,
- * and its site needs a person again. A decision whose 2026 site is gone is
- * about nothing on the page, so it is neither.
+ * while its 2026 site and each chosen copy are as the person saw them, it
+ * names every copy of each site it chose, and no other decision that holds
+ * chose one of its copies. Otherwise it is stale, and its site needs a person
+ * again. A decision whose 2026 site is gone is about nothing on the page, so
+ * it is neither.
  *
  * @param {SiteMatchDecision[]} decisions
  * @param {OverseasSiteRow[]} reExRows - the 2026 sites
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
+ * @param {SitesFormedWith} sitesFormedWith
  * @returns {JudgedDecisions}
  */
 export const judgeDecisions = (
   decisions,
   reExRows,
-  registrationServiceRows
+  registrationServiceRows,
+  sitesFormedWith
 ) => {
   /** @type {JudgedDecisions} */
   const judged = { current: new Map(), stale: new Set() }
   /** @type {Map<RegistrationServiceSiteRow, OverseasSiteRow[]>} */
   const choosersOfCopy = new Map()
+  /** @param {OverseasSiteRow} site */
+  const goStale = (site) => {
+    judged.current.delete(site)
+    judged.stale.add(site)
+  }
 
   for (const decision of decisions) {
     const sites = reExRows.filter(
@@ -194,7 +231,7 @@ export const judgeDecisions = (
     const [site] = sites
     const copies = copiesAsSeen(decision, registrationServiceRows)
     if (sites.length !== 1 || !siteIsAsSeen(site, decision.site) || !copies) {
-      sites.forEach((row) => judged.stale.add(row))
+      sites.forEach(goStale)
       continue
     }
     judged.current.set(site, { decision, copies })
@@ -205,10 +242,14 @@ export const judgeDecisions = (
 
   for (const choosers of choosersOfCopy.values()) {
     if (choosers.length > 1) {
-      for (const site of choosers) {
-        judged.current.delete(site)
-        judged.stale.add(site)
-      }
+      choosers.forEach(goStale)
+    }
+  }
+
+  const registrationServiceSites = sitesFormedWith([...choosersOfCopy.keys()])
+  for (const [site, { decision }] of judged.current) {
+    if (leavesOutACopy(decision, registrationServiceSites)) {
+      goStale(site)
     }
   }
   return judged

@@ -956,10 +956,17 @@ export const matchOverseasSites = (
   registrationServiceRows,
   decisions = []
 ) => {
-  const judged = judgeDecisions(decisions, reExRows, registrationServiceRows)
+  const usableRows = rowsOnUsableApplications(registrationServiceRows)
+  const judged = judgeDecisions(
+    decisions,
+    reExRows,
+    registrationServiceRows,
+    (chosenRows) =>
+      collapseApplications([...new Set([...usableRows, ...chosenRows])])
+  )
   const { decidedSites, undecidedRows } = decidedSitesOf(
     judged.current,
-    rowsOnUsableApplications(registrationServiceRows)
+    usableRows
   )
   const reEx = byRegistration(reExRows, numberOf)
   const registrationService = byRegistration(
