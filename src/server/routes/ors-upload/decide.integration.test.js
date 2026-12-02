@@ -8,6 +8,8 @@ import { getCsrfToken } from '#server/common/test-helpers/csrf-helper.js'
 import { mockUserSession } from '#server/common/test-helpers/fixtures.js'
 import {
   decisionOn,
+  flagOn,
+  investigationFlagsDocument,
   madeUpRegistrationServiceCopy as copy,
   madeUpReExSite as reExSite
 } from '#server/common/test-helpers/site-match-decisions.js'
@@ -28,6 +30,7 @@ vi.mock('#server/common/helpers/fetch-waste-record-years.js', () => ({
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
+ * @import { InvestigationFlag } from './investigation-flags.js'
  */
 
 const registrationNumber = 'R26ER5000490001ST'
@@ -126,9 +129,12 @@ describe('decide overseas site matches integration', () => {
    *   registrationService?: RegistrationServiceSiteRow[] | number,
    *   decisions?: SiteMatchDecision[],
    *   decisionsAfterWrite?: SiteMatchDecision[] | number,
-   *   writeStatus?: number
+   *   flags?: InvestigationFlag[],
+   *   writeStatus?: number,
+   *   clearFlagStatus?: number
    * }} answers - a number answers that request with that status, and the
-   *   decisions after a write are those read once the page has written one
+   *   decisions after a write are those read once the page has written one;
+   *   clearFlagStatus answers only the clearing of a flag
    * @returns {{ method: string, path: string, contentType: string | null, accept: string | null, body: unknown }[]} the writes the page made
    */
   const stubBackend = ({
@@ -136,28 +142,55 @@ describe('decide overseas site matches integration', () => {
     registrationService = registrationServiceSites,
     decisions = [],
     decisionsAfterWrite = decisions,
-    writeStatus
+    flags = [],
+    writeStatus,
+    clearFlagStatus = writeStatus
   }) => {
     /** @type {{ method: string, path: string, contentType: string | null, accept: string | null, body: unknown }[]} */
     const writes = []
     /**
      * @param {Request} request
      * @param {number} status
+     * @param {number | undefined} [failWith]
      */
-    const recordWrite = async (request, status) => {
+    const recordWrite = async (request, status, failWith = writeStatus) => {
+      const isDelete = request.method === 'DELETE'
       writes.push({
         method: request.method,
         path: new URL(request.url).pathname,
         contentType: request.headers.get('content-type'),
         accept: request.headers.get('accept'),
-        body: await request.json()
+        body: isDelete ? null : await request.json()
       })
-      return new HttpResponse(writeStatus === undefined ? '{}' : null, {
-        status: writeStatus ?? status,
-        headers: { 'content-type': jsonApi }
-      })
+      return new HttpResponse(
+        failWith === undefined && !isDelete ? '{}' : null,
+        {
+          status: failWith ?? status,
+          headers: { 'content-type': jsonApi }
+        }
+      )
     }
+    const siteResource =
+      '/organisations/:organisationNumber/registrations/:registrationNumber/overseas-sites/:orsId'
     mswServer.use(
+      http.get(`${backendUrl}/overseas-site-investigation-flags`, () =>
+        HttpResponse.json(investigationFlagsDocument(flags), {
+          headers: { 'content-type': jsonApi }
+        })
+      ),
+      http.post(
+        `${backendUrl}/overseas-site-investigation-flags`,
+        ({ request }) => recordWrite(request, statusCodes.created)
+      ),
+      http.delete(
+        `${backendUrl}${siteResource}/investigation-flag`,
+        ({ request }) =>
+          recordWrite(request, statusCodes.noContent, clearFlagStatus)
+      ),
+      http.delete(
+        `${backendUrl}${siteResource}/match-decision`,
+        ({ request }) => recordWrite(request, statusCodes.noContent)
+      ),
       http.get(`${backendUrl}/v1/admin/overseas-sites`, () =>
         Array.isArray(reEx)
           ? HttpResponse.json({ rows: reEx, pagination: {} })
@@ -201,11 +234,14 @@ describe('decide overseas site matches integration', () => {
   }
 
   /**
+   * Sends a form from the site page it is on, taking that page's crumb.
+   *
    * @param {string} url
    * @param {Record<string, string>} form
    */
   const postForm = async (url, form) => {
-    const { cookie, crumb } = await getCsrfToken(server, url, auth)
+    const pageUrl = url.replace(/\/(flag|flag\/clear|decision\/clear)$/, '')
+    const { cookie, crumb } = await getCsrfToken(server, pageUrl, auth)
     const { result, statusCode, headers } = await server.inject({
       method: 'POST',
       url,
@@ -409,7 +445,9 @@ describe('decide overseas site matches integration', () => {
     expect(candidatesOf($)).toEqual([
       'Acme Recycling ORS ID 001 Applications: 2027 Approved, ORS ID 001 Shares: no conflicting details under a former name Paired with this 2026 site now ORS ID stays 001 This one'
     ])
-    expect($('button[name="choice"]').first().val()).toBe('2027||1')
+    expect(
+      $('[data-testid="candidate"] button[name="choice"]').first().val()
+    ).toBe('2027||1')
   })
 
   test('Should say a candidate shares nothing when it shares nothing that pairs sites', async () => {
@@ -467,7 +505,7 @@ describe('decide overseas site matches integration', () => {
 
     const { $ } = await getPage(sitePath('002'))
 
-    expect($('[data-testid="current-decision"]').text().trim()).toBe(
+    expect($('[data-testid="matched-by"]').text().trim()).toBe(
       'Decided by tim@example.com on 1 December 2026'
     )
   })
@@ -676,7 +714,7 @@ describe('decide overseas site matches integration', () => {
 
     const { $ } = await getPage(sitePath('005'))
 
-    expect($('[data-testid="current-decision"]').text().trim()).toBe(
+    expect($('[data-testid="matched-by"]').text().trim()).toBe(
       'Decided by Ann Maintainer on 1 December 2026: Renamed'
     )
     expect(
@@ -767,7 +805,7 @@ describe('decide overseas site matches integration', () => {
     const { $ } = await getPage(sitePath('002'))
 
     expect(headers.location).toBe(sitePath('003'))
-    expect($('[data-testid="current-decision"]').text().trim()).toBe(
+    expect($('[data-testid="matched-by"]').text().trim()).toBe(
       'Decided by Ann Maintainer on 1 December 2026'
     )
   })
@@ -789,6 +827,336 @@ describe('decide overseas site matches integration', () => {
     const { $ } = await getPage('/overseas-sites/matches?year=2026')
 
     expect($('[data-testid="decide-link"]').attr('href')).toBe(queuePath)
+  })
+
+  describe('the current match', () => {
+    test('Should show the registration service site the rules matched a site with, and offer to unmatch it', async () => {
+      stubBackend({})
+
+      const { $ } = await getPage(sitePath('005'))
+
+      const banner = $('[data-testid="current-match"]')
+      expect(banner.find('.govuk-notification-banner__heading').text()).toBe(
+        'Currently matched with'
+      )
+      expect(
+        textsOf(cheerio.load(banner.html() ?? ''), '.govuk-summary-list__row')
+      ).toEqual([
+        'Registration service site Ganges Metal Works',
+        'Address 3 River Street, Kolkata',
+        'ORS ID 005',
+        'Applications 2027 Approved, ORS ID 005'
+      ])
+      expect($('[data-testid="matched-by"]').text()).toBe(
+        'Matched by the matching rules'
+      )
+      expect($('[data-testid="unmatch"]').val()).toBe('none')
+      expect($('[data-testid="clear-decision"]')).toHaveLength(0)
+    })
+
+    test('Should say who matched a site a person decided, and offer to clear the decision', async () => {
+      stubBackend({ decisions: [decisionOn(gangesMetals, [gangesMetalsCopy])] })
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="matched-by"]').text()).toBe(
+        'Decided by Ann Maintainer on 1 December 2026'
+      )
+      expect($('[data-testid="unmatch"]')).toHaveLength(1)
+      expect(
+        $('[data-testid="clear-decision"]').closest('form').attr('action')
+      ).toBe(`${sitePath('002')}/decision/clear`)
+    })
+
+    test('Should say a person matched a site with no registration service site, with nothing to unmatch', async () => {
+      stubBackend({ decisions: [decisionOn(gangesMetals, [])] })
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect(
+        $(
+          '[data-testid="current-match"] .govuk-notification-banner__heading'
+        ).text()
+      ).toBe('Currently matched with no registration service site')
+      expect($('[data-testid="unmatch"]')).toHaveLength(0)
+      expect($('[data-testid="clear-decision"]')).toHaveLength(1)
+    })
+
+    test('Should show no current match for a site that is matched with nothing yet', async () => {
+      stubBackend({})
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="current-match"]')).toHaveLength(0)
+    })
+
+    test('Should unmatch a site by recording that it has no registration service site', async () => {
+      const writes = stubBackend({})
+
+      await postForm(sitePath('005'), { choice: 'none' })
+
+      expect(writes).toEqual([
+        expect.objectContaining({
+          method: 'POST',
+          path: '/overseas-site-match-decisions',
+          body: {
+            data: {
+              type: 'overseasSiteMatchDecisions',
+              attributes: expect.objectContaining({
+                orsId: '005',
+                counterpart: []
+              })
+            }
+          }
+        })
+      ])
+    })
+
+    test('Should clear a decision, then show the site again', async () => {
+      const writes = stubBackend({ decisions: [decisionOn(gangesMetals, [])] })
+
+      const { statusCode, headers } = await postForm(
+        `${sitePath('002')}/decision/clear`,
+        {}
+      )
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(sitePath('002'))
+      expect(writes).toEqual([
+        {
+          method: 'DELETE',
+          path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/match-decision`,
+          contentType: 'application/json',
+          accept: jsonApi,
+          body: null
+        }
+      ])
+    })
+
+    test('Should say the decision was not cleared when the backend refuses, keeping the site open', async () => {
+      stubBackend({
+        decisions: [decisionOn(gangesMetals, [])],
+        writeStatus: statusCodes.internalServerError
+      })
+
+      const { $ } = await postForm(`${sitePath('002')}/decision/clear`, {})
+
+      expect($('.govuk-error-summary').text()).toContain(
+        'The decision was not cleared. Please try again.'
+      )
+      expect($('[data-testid="site-name"]').text().trim()).toBe('Ganges Metals')
+    })
+  })
+
+  describe('flagging a site for investigation', () => {
+    const note = 'Two sites at one address'
+
+    test('Should flag a site with what needs investigating, then open the next site', async () => {
+      const writes = stubBackend({})
+
+      const { statusCode, headers } = await postForm(
+        `${sitePath('002')}/flag`,
+        {
+          note
+        }
+      )
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(sitePath('003'))
+      expect(writes).toEqual([
+        {
+          method: 'POST',
+          path: '/overseas-site-investigation-flags',
+          contentType: jsonApi,
+          accept: jsonApi,
+          body: {
+            data: {
+              type: 'overseasSiteInvestigationFlags',
+              attributes: {
+                organisationNumber: '500049',
+                registrationNumber,
+                orsId: '002',
+                note
+              }
+            }
+          }
+        }
+      ])
+    })
+
+    test('Should ask what needs investigating when the note is empty, flagging nothing', async () => {
+      const writes = stubBackend({})
+
+      const { $ } = await postForm(`${sitePath('002')}/flag`, { note: '  ' })
+
+      expect(writes).toEqual([])
+      expect($('.govuk-error-summary a').attr('href')).toBe('#note')
+      expect($('#note-error').text()).toContain(
+        'Enter what needs investigating'
+      )
+      expect(
+        $('[data-testid="flag-for-investigation"]').attr('open')
+      ).toBeDefined()
+    })
+
+    test('Should say the site was not flagged when the backend refuses, keeping the note', async () => {
+      stubBackend({ writeStatus: statusCodes.internalServerError })
+
+      const { $ } = await postForm(`${sitePath('002')}/flag`, { note })
+
+      expect($('.govuk-error-summary').text()).toContain(
+        'The site was not flagged. Please try again.'
+      )
+      expect($('#note').text()).toBe(note)
+    })
+
+    test('Should leave a flag already on the site, opening the next site', async () => {
+      const writes = stubBackend({ flags: [flagOn(gangesMetals, note)] })
+
+      const { headers } = await postForm(`${sitePath('002')}/flag`, { note })
+
+      expect(writes).toEqual([])
+      expect(headers.location).toBe(sitePath('003'))
+    })
+
+    test('Should show who flagged a site and why, offering to clear it instead of flagging it again', async () => {
+      stubBackend({ flags: [flagOn(gangesMetals, note)] })
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="flagged"]').text()).toBe(
+        `Flagged for investigation by Ann Maintainer on 2 December 2026: ${note}`
+      )
+      expect($('[data-testid="clear-flag"]')).toHaveLength(1)
+      expect($('[data-testid="flag-for-investigation"]')).toHaveLength(0)
+    })
+
+    test('Should name by email a person with no name who flagged a site', async () => {
+      stubBackend({
+        flags: [
+          flagOn(gangesMetals, note, {
+            flaggedBy: { id: 'user-2', email: 'tim@example.com' }
+          })
+        ]
+      })
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="flagged"]').text()).toBe(
+        `Flagged for investigation by tim@example.com on 2 December 2026: ${note}`
+      )
+    })
+
+    test('Should clear a flag, then show the site again', async () => {
+      const writes = stubBackend({ flags: [flagOn(gangesMetals, note)] })
+
+      const { headers } = await postForm(`${sitePath('002')}/flag/clear`, {})
+
+      expect(headers.location).toBe(sitePath('002'))
+      expect(writes).toEqual([
+        expect.objectContaining({
+          method: 'DELETE',
+          path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/investigation-flag`
+        })
+      ])
+    })
+
+    test('Should say the flag was not cleared when the backend refuses', async () => {
+      stubBackend({
+        flags: [flagOn(gangesMetals, note)],
+        writeStatus: statusCodes.internalServerError
+      })
+
+      const { $ } = await postForm(`${sitePath('002')}/flag/clear`, {})
+
+      expect($('.govuk-error-summary').text()).toContain(
+        'The flag was not cleared. Please try again.'
+      )
+    })
+
+    test('Should ask about flagged sites after every other site, counting them', async () => {
+      stubBackend({ flags: [flagOn(gangesMetals, note)] })
+
+      const { headers } = await getPage(queuePath)
+      const { $ } = await getPage(sitePath('003'))
+
+      expect(headers.location).toBe(sitePath('003'))
+      expect($('[data-testid="still-to-decide"]').text().trim()).toBe(
+        '2 sites still need a person (1 flagged for investigation).'
+      )
+      expect($('[data-testid="skip"]').attr('href')).toBe(sitePath('002'))
+    })
+
+    test('Should ask a person about a flagged site the rules settled', async () => {
+      stubBackend({ flags: [flagOn(metalWorks, note)] })
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="still-to-decide"]').text().trim()).toBe(
+        '3 sites still need a person (1 flagged for investigation).'
+      )
+    })
+
+    test('Should clear the flag on a site once its decision is recorded', async () => {
+      const writes = stubBackend({ flags: [flagOn(gangesMetals, note)] })
+
+      await postForm(sitePath('002'), { choice: 'none' })
+
+      expect(writes.map(({ method, path }) => `${method} ${path}`)).toEqual([
+        'POST /overseas-site-match-decisions',
+        `DELETE /organisations/500049/registrations/${registrationNumber}/overseas-sites/002/investigation-flag`
+      ])
+    })
+
+    test('Should still open the next site when the flag cannot be cleared after a decision', async () => {
+      stubBackend({
+        flags: [flagOn(gangesMetals, note)],
+        clearFlagStatus: statusCodes.internalServerError
+      })
+
+      const { statusCode } = await postForm(sitePath('002'), { choice: 'none' })
+
+      expect(statusCode).toBe(statusCodes.found)
+    })
+
+    test('Should open the first site that needs a person when a flag is sent for no 2026 site', async () => {
+      stubBackend({})
+
+      const { headers } = await postForm(`${sitePath('404')}/flag`, { note })
+
+      expect(headers.location).toBe(queuePath)
+    })
+
+    test('Should explain a failure to read the sites before flagging one', async () => {
+      stubBackend({ reEx: statusCodes.internalServerError })
+
+      const { $ } = await postForm(`${sitePath('002')}/flag`, { note })
+
+      expect($('.govuk-error-summary').text()).toContain(
+        'There was a problem matching the overseas reprocessing sites. Please try again.'
+      )
+    })
+  })
+
+  describe('the coordinates of each candidate', () => {
+    test('Should say roughly how far apart the 2026 site and each candidate are', async () => {
+      stubBackend({
+        reEx: [{ ...gangesMetals, coordinates: '22.5893, 88.3472' }],
+        registrationService: [
+          { ...gangesMetalsCopy, coordinates: '22.5911, 88.3472' },
+          metalWorksCopy
+        ]
+      })
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect(
+        textsOf($, '[data-testid="candidate"] [data-testid="distance"]')
+      ).toEqual([
+        'About 200 metres apart',
+        'No distance: the registration service site has no coordinates that can be read'
+      ])
+    })
   })
 
   describe('reading the registration service at most once every five minutes', () => {

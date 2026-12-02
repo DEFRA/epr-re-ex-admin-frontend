@@ -9,9 +9,15 @@ const bingMaps = 'https://www.bing.com/maps'
 const maxLatitude = 90
 const maxLongitude = 180
 const decimalPlaces = 6
+const minutesPerDegree = 60
+const secondsPerDegree = 3600
+const earthRadiusMetres = 6371000
+const metresPerKilometre = 1000
+const metresRoundedTo = 10
+const degreesPerHalfTurn = 180
 
 /** Divisors of degrees, minutes and seconds. */
-const unitsPerDegree = [1, 60, 3600]
+const unitsPerDegree = [1, minutesPerDegree, secondsPerDegree]
 
 /** A number, or a hemisphere letter standing alone. */
 const tokenPattern = /-?\d+(?:\.\d+)?|(?<![A-Za-z])[NSEW](?![A-Za-z])/g
@@ -32,7 +38,7 @@ const coordinateTokensOf = (tokens) => {
   /** @type {string[][]} */
   const coordinates = [[]]
   for (const token of tokens) {
-    coordinates[coordinates.length - 1].push(token)
+    ;/** @type {string[]} */ (coordinates.at(-1)).push(token)
     if (isHemisphere(token)) {
       coordinates.push([])
     }
@@ -114,5 +120,65 @@ export const satelliteMapLinkOf = (site, candidate) => {
         ? 'Satellite map of both sites'
         : `Satellite map of the ${pins[0].title.toLowerCase()} only`,
     href: `${bingMaps}?sp=${sp}&style=h`
+  }
+}
+
+/** @param {string} point - "lat,lng" */
+const radiansOf = (point) =>
+  point
+    .split(',')
+    .map((degrees) => (Number(degrees) * Math.PI) / degreesPerHalfTurn)
+
+/**
+ * The great-circle distance between two points, in metres.
+ *
+ * @param {string} a - "lat,lng"
+ * @param {string} b - "lat,lng"
+ */
+export const metresBetween = (a, b) => {
+  const [lat1, lng1] = radiansOf(a)
+  const [lat2, lng2] = radiansOf(b)
+  const h =
+    Math.sin((lat2 - lat1) / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin((lng2 - lng1) / 2) ** 2
+  return 2 * earthRadiusMetres * Math.asin(Math.sqrt(h))
+}
+
+/** @param {number} metres */
+export const distanceText = (metres) => {
+  if (metres < metresRoundedTo) {
+    return `Within ${metresRoundedTo} metres of each other`
+  }
+  return metres < metresPerKilometre
+    ? `About ${Math.round(metres / metresRoundedTo) * metresRoundedTo} metres apart`
+    : `About ${(metres / metresPerKilometre).toFixed(1)} km apart`
+}
+
+/**
+ * A satellite map of a 2026 site and a candidate, and how far apart they are,
+ * or null when neither has coordinates that can be read.
+ *
+ * @param {OverseasSiteRow} site
+ * @param {OverseasSiteRow} candidate
+ * @returns {{ mapLink: MapLink, distance: string } | null}
+ */
+export const coordinatesComparisonOf = (site, candidate) => {
+  const mapLink = satelliteMapLinkOf(site, candidate)
+  if (!mapLink) {
+    return null
+  }
+  const sitePoint = pointOf(site.coordinates)
+  const candidatePoint = pointOf(candidate.coordinates)
+  if (!sitePoint) {
+    return {
+      mapLink,
+      distance: 'No distance: the 2026 site has no coordinates that can be read'
+    }
+  }
+  return {
+    mapLink,
+    distance: candidatePoint
+      ? distanceText(metresBetween(sitePoint, candidatePoint))
+      : 'No distance: the registration service site has no coordinates that can be read'
   }
 }

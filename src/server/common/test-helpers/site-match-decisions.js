@@ -4,6 +4,7 @@ import { chosenCopyOf } from '#server/routes/ors-upload/site-match-decisions.js'
  * @import { OverseasSiteRow } from '#server/routes/ors-upload/overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from '#server/routes/ors-upload/controller.registration-service-download.js'
  * @import { SiteMatchDecision } from '#server/routes/ors-upload/site-match-decisions.js'
+ * @import { InvestigationFlag } from '#server/routes/ors-upload/investigation-flags.js'
  */
 
 /**
@@ -78,4 +79,40 @@ export const madeUpRegistrationServiceCopy = (overrides = {}) => ({
   cityOrTown: 'Kolkata',
   coordinates: null,
   ...overrides
+})
+
+/**
+ * A flag that a 2026 site needs investigating.
+ *
+ * @param {OverseasSiteRow} site
+ * @param {string} note
+ * @param {Partial<InvestigationFlag>} [overrides]
+ * @returns {InvestigationFlag}
+ */
+export const flagOn = (site, note, overrides = {}) => ({
+  organisationNumber: String(site.orgId),
+  registrationNumber: String(site.registrationNumber),
+  orsId: String(site.orsId),
+  note,
+  flaggedBy: {
+    id: 'user-1',
+    email: 'maintainer@example.com',
+    name: 'Ann Maintainer'
+  },
+  flaggedAt: '2026-12-02T10:00:00.000Z',
+  ...overrides
+})
+
+/**
+ * The flags as the backend lists them in JSON:API.
+ *
+ * @param {InvestigationFlag[]} flags
+ */
+export const investigationFlagsDocument = (flags) => ({
+  data: flags.map((attributes) => ({
+    type: 'overseasSiteInvestigationFlags',
+    id: `${attributes.organisationNumber}/${attributes.registrationNumber}/${attributes.orsId}`,
+    attributes
+  })),
+  links: { self: '/overseas-site-investigation-flags' }
 })

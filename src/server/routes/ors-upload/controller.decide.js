@@ -2,15 +2,23 @@ import { formatDate } from '#config/nunjucks/filters/format-date.js'
 import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import { orsUploadRoutes } from './constants.js'
-import { recordSiteMatchDecision } from './record-site-match-decision.js'
+import {
+  clearInvestigationFlag,
+  recordInvestigationFlag
+} from './investigation-flags.js'
+import {
+  clearSiteMatchDecision,
+  recordSiteMatchDecision
+} from './record-site-match-decision.js'
 import { matchOverseasSitesTimed } from './kept-site-matches.js'
 import { decidableSitesOf, decideAddressOf } from './site-decision-queue.js'
 import { siteDifferencesHtml } from './site-differences.js'
-import { satelliteMapLinkOf } from './site-map-link.js'
+import { coordinatesComparisonOf } from './site-map-link.js'
 import { registrationOf, yearOfDecidedSites } from './site-match-decisions.js'
 import {
   applicationsText,
   checksText,
+  flaggedText,
   nearMatchReasonText,
   orsIdText,
   siteText
@@ -39,6 +47,14 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
 
 /** @typedef {{ choice: string, reason: string }} DecisionForm */
 
+/** @typedef {{ note: string }} FlagForm */
+
+/**
+ * Why a form on the page was refused, and what the person typed, to show
+ * again.
+ * @typedef {{ error: string, reason?: string, note?: string }} Failure
+ */
+
 /**
  * A candidate as the page shows it. A candidate another site's decision chose
  * offers no choice, only a link to that site.
@@ -50,7 +66,7 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  *   pairing: string | null,
  *   decidedFor: { text: string, href: string } | null,
  *   differencesHtml: string | null,
- *   mapLink: MapLink | null,
+ *   coordinates: { mapLink: MapLink, distance: string } | null,
  *   fullDetails: { text: string }[][],
  *   consequence: string,
  *   unpairs: string | null,
@@ -88,7 +104,7 @@ const readQueue = async (request) => {
     read.decisions
   )
   const matched = performance.now()
-  const sites = decidableSitesOf(matches, read.decisions)
+  const sites = decidableSitesOf(matches, read.decisions, read.flags)
   const queued = performance.now()
   logger.info({
     message: [
@@ -329,7 +345,7 @@ const candidateView =
       differencesHtml: candidate.differences.length
         ? siteDifferencesHtml([site, candidate.site], candidate.differences)
         : null,
-      mapLink: satelliteMapLinkOf(site, candidate.site),
+      coordinates: coordinatesComparisonOf(site, candidate.site),
       fullDetails: fullDetailsRows(site, candidate.site),
       consequence: consequenceText(site, candidate),
       unpairs:
@@ -341,24 +357,84 @@ const candidateView =
   }
 
 /**
+ * What the site is matched with now, and who matched it: the registration
+ * service site it is paired with, or none when a person decided it has none.
+ *
+ * @param {SiteToDecide} toDecide
+ */
+const currentMatchView = ({ pairedWith, decision }) => {
+  const matchedBy = decision
+    ? decidedOnText(decision)
+    : 'Matched by the matching rules'
+  if (pairedWith) {
+    return {
+      heading: 'Currently matched with',
+      rows: [
+        {
+          key: { text: 'Registration service site' },
+          value: { text: toDisplayValue(pairedWith.overseasReprocessorName) }
+        },
+        { key: { text: 'Address' }, value: { text: addressText(pairedWith) } },
+        {
+          key: { text: 'ORS ID' },
+          value: { text: orsIdText(pairedWith.orsId) }
+        },
+        {
+          key: { text: 'Applications' },
+          value: { text: applicationsText(pairedWith) }
+        }
+      ],
+      matchedBy,
+      canUnmatch: true
+    }
+  }
+  return decision
+    ? {
+        heading: 'Currently matched with no registration service site',
+        rows: [],
+        matchedBy,
+        canUnmatch: false
+      }
+    : null
+}
+
+/** @param {SiteToDecide[]} queue */
+const stillToDecideText = (queue) => {
+  const flagged = queue.filter(({ flag }) => flag).length
+  return [
+    `${queue.length} ${queue.length === 1 ? 'site still needs' : 'sites still need'} a person`,
+    flagged ? ` (${flagged} flagged for investigation)` : '',
+    '.'
+  ].join('')
+}
+
+/**
  * @param {DecideQueue} read
  * @param {SiteToDecide} toDecide
- * @param {{ error: string, reason: string }} [failure] - why a decision was not recorded, and the reason the person gave
+ * @param {Failure} [failure] - why a form was refused, and what the person typed
  */
 const siteView = (read, toDecide, failure) => {
-  const { site, decision } = toDecide
+  const { site, decision, flag } = toDecide
+  const address = decideAddressOf(site)
   return {
     error: failure?.error,
+    errorHref: failure?.note === undefined ? '#candidates' : '#note',
     reason: failure?.reason,
+    note: failure?.note,
     siteHeading: `Registration ${site.registrationNumber}, 2026 ORS ID ${site.orsId}`,
     siteName: toDisplayValue(site.overseasReprocessorName),
     siteDetails: detailsRows(toDecide),
-    stillToDecide: `${read.queue.length} ${read.queue.length === 1 ? 'site still needs' : 'sites still need'} a person.`,
-    decided: decision ? decidedOnText(decision) : null,
+    stillToDecide: stillToDecideText(read.queue),
+    currentMatch: currentMatchView(toDecide),
+    hasDecision: decision !== undefined,
+    flagged: flag ? flaggedText(flag) : null,
     candidates: toDecide.candidates.map(candidateView(toDecide)),
     noneChoice,
     noneChosen: decision?.counterpart.length === 0 ? chosenText : null,
-    postUrl: decideAddressOf(site),
+    postUrl: address,
+    flagUrl: `${address}/flag`,
+    clearFlagUrl: `${address}/flag/clear`,
+    clearDecisionUrl: `${address}/decision/clear`,
     skipUrl: nextAddress(read.queue, toDecide)
   }
 }
@@ -490,6 +566,156 @@ export const orsDecideSitePostController = {
         ...siteView(read, toDecide, { error: notRecordedMessage, reason })
       })
     }
+    if (toDecide.flag) {
+      await clearFlagAfterDecision(request, toDecide.site)
+    }
     return h.redirect(await addressAfterDecision(request, read.queue, toDecide))
   }
+}
+
+/**
+ * A decision settles what a flag asked to investigate. The decision is
+ * recorded either way, so a failure to clear the flag leaves it to clear by
+ * hand.
+ *
+ * @param {HapiRequest} request
+ * @param {OverseasSiteRow} site
+ */
+const clearFlagAfterDecision = async (request, site) => {
+  try {
+    await clearInvestigationFlag(request, site)
+  } catch (error) {
+    logger.error({
+      err: error,
+      message:
+        'Failed to clear an overseas site investigation flag after its decision'
+    })
+  }
+}
+
+/**
+ * Runs an action on the 2026 site the address names, once the sites are
+ * read, or opens the queue when the address names no site.
+ *
+ * @param {HapiRequest & { params: SiteParams }} request
+ * @param {ResponseToolkit} h
+ * @param {(read: DecideQueue, toDecide: SiteToDecide) => Promise<unknown>} act
+ */
+const onSite = async (request, h, act) => {
+  /** @type {DecideQueue} */
+  let read
+  try {
+    read = await readQueue(request)
+  } catch (error) {
+    return readFailure(h, request, error)
+  }
+  const toDecide = findSite(read.sites, request.params)
+  return toDecide ? act(read, toDecide) : h.redirect(orsUploadRoutes.decide)
+}
+
+/**
+ * Shows the site again, saying why an action on it failed.
+ *
+ * @param {HapiRequest} request
+ * @param {ResponseToolkit} h
+ * @param {DecideQueue} read
+ * @param {SiteToDecide} toDecide
+ * @param {Failure} failure
+ */
+const siteFailure = (request, h, read, toDecide, failure) =>
+  h.view(view, {
+    pageTitle: request.route.settings.app?.pageTitle,
+    ...siteView(read, toDecide, failure)
+  })
+
+const noteMissingMessage = 'Enter what needs investigating'
+
+const notFlaggedMessage = 'The site was not flagged. Please try again.'
+
+const flagNotClearedMessage = 'The flag was not cleared. Please try again.'
+
+const decisionNotClearedMessage =
+  'The decision was not cleared. Please try again.'
+
+export const orsDecideFlagPostController = {
+  /**
+   * Flags the site for investigation, then opens the next site.
+   *
+   * @param {HapiRequest & { params: SiteParams, payload: FlagForm }} request
+   * @param {ResponseToolkit} h
+   */
+  handler: (request, h) =>
+    onSite(request, h, async (read, toDecide) => {
+      const { note } = request.payload
+      if (!note) {
+        return siteFailure(request, h, read, toDecide, {
+          error: noteMissingMessage,
+          note
+        })
+      }
+      if (!toDecide.flag) {
+        try {
+          await recordInvestigationFlag(request, toDecide.site, note)
+        } catch (error) {
+          logger.error({
+            err: error,
+            message: 'Failed to flag an overseas site for investigation'
+          })
+          return siteFailure(request, h, read, toDecide, {
+            error: notFlaggedMessage,
+            note
+          })
+        }
+      }
+      return h.redirect(nextAddress(read.queue, toDecide))
+    })
+}
+
+export const orsDecideClearFlagPostController = {
+  /**
+   * Clears the site's flag, then shows the site again.
+   *
+   * @param {HapiRequest & { params: SiteParams }} request
+   * @param {ResponseToolkit} h
+   */
+  handler: (request, h) =>
+    onSite(request, h, async (read, toDecide) => {
+      try {
+        await clearInvestigationFlag(request, toDecide.site)
+      } catch (error) {
+        logger.error({
+          err: error,
+          message: 'Failed to clear an overseas site investigation flag'
+        })
+        return siteFailure(request, h, read, toDecide, {
+          error: flagNotClearedMessage
+        })
+      }
+      return h.redirect(decideAddressOf(toDecide.site))
+    })
+}
+
+export const orsDecideClearDecisionPostController = {
+  /**
+   * Removes the person's decision on the site, so the matching rules decide
+   * it again, then shows the site again.
+   *
+   * @param {HapiRequest & { params: SiteParams }} request
+   * @param {ResponseToolkit} h
+   */
+  handler: (request, h) =>
+    onSite(request, h, async (read, toDecide) => {
+      try {
+        await clearSiteMatchDecision(request, toDecide.site)
+      } catch (error) {
+        logger.error({
+          err: error,
+          message: 'Failed to clear an overseas site match decision'
+        })
+        return siteFailure(request, h, read, toDecide, {
+          error: decisionNotClearedMessage
+        })
+      }
+      return h.redirect(decideAddressOf(toDecide.site))
+    })
 }

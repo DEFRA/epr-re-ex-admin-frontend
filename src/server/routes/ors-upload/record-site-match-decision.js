@@ -26,6 +26,23 @@ const jsonApiMediaType = 'application/vnd.api+json'
 /** @param {string} value */
 const segment = (value) => encodeURIComponent(value)
 
+/** @param {OverseasSiteRow} site */
+const decisionAddressOf = (site) =>
+  `/organisations/${segment(String(site.orgId))}/registrations/${segment(String(site.registrationNumber))}/overseas-sites/${segment(String(site.orsId))}/match-decision`
+
+/**
+ * Removes a person's decision about a 2026 site through epr-backend, so the
+ * matching rules decide it again.
+ *
+ * @param {HapiRequest} request
+ * @param {OverseasSiteRow} site
+ */
+export const clearSiteMatchDecision = (request, site) =>
+  fetchJsonFromBackend(request, decisionAddressOf(site), {
+    method: 'DELETE',
+    headers: { Accept: jsonApiMediaType }
+  })
+
 /**
  * Records a person's decision through epr-backend, creating it, or changing
  * the decision the site already has.
@@ -48,21 +65,17 @@ export const recordSiteMatchDecision = (
   const headers = { 'Content-Type': jsonApiMediaType, Accept: jsonApiMediaType }
 
   if (siteHasDecision) {
-    return fetchJsonFromBackend(
-      request,
-      `/organisations/${segment(key.organisationNumber)}/registrations/${segment(key.registrationNumber)}/overseas-sites/${segment(key.orsId)}/match-decision`,
-      {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          data: {
-            type: resourceType,
-            id: `${key.organisationNumber}/${key.registrationNumber}/${key.orsId}`,
-            attributes: decided
-          }
-        })
-      }
-    )
+    return fetchJsonFromBackend(request, decisionAddressOf(site), {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({
+        data: {
+          type: resourceType,
+          id: `${key.organisationNumber}/${key.registrationNumber}/${key.orsId}`,
+          attributes: decided
+        }
+      })
+    })
   }
   return fetchJsonFromBackend(request, siteMatchDecisionsPath, {
     method: 'POST',

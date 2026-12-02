@@ -1,4 +1,10 @@
-import { pointOf, satelliteMapLinkOf } from './site-map-link.js'
+import {
+  coordinatesComparisonOf,
+  distanceText,
+  metresBetween,
+  pointOf,
+  satelliteMapLinkOf
+} from './site-map-link.js'
 
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
@@ -66,5 +72,62 @@ describe('satelliteMapLinkOf', () => {
 
   test('Should offer no map when neither site has readable coordinates', () => {
     expect(satelliteMapLinkOf(siteAt(null), siteAt(''))).toBeNull()
+  })
+})
+
+describe('metresBetween', () => {
+  test('Should measure a degree of latitude as about 111 km', () => {
+    expect(Math.round(metresBetween('0,0', '1,0'))).toBe(111195)
+  })
+
+  test('Should measure no distance between a point and itself', () => {
+    expect(metresBetween('22.5893,88.3472', '22.5893,88.3472')).toBe(0)
+  })
+})
+
+describe('distanceText', () => {
+  test.each([
+    [4, 'Within 10 metres of each other'],
+    [10, 'About 10 metres apart'],
+    [204, 'About 200 metres apart'],
+    [996, 'About 1000 metres apart'],
+    [1000, 'About 1.0 km apart'],
+    [3449, 'About 3.4 km apart']
+  ])('Should describe %s metres as "%s"', (metres, text) => {
+    expect(distanceText(metres)).toBe(text)
+  })
+})
+
+describe('coordinatesComparisonOf', () => {
+  test('Should give the map of both sites and how far apart they are', () => {
+    expect(coordinatesComparisonOf(siteAt('0, 0'), siteAt('0.001, 0'))).toEqual(
+      {
+        mapLink: expect.objectContaining({
+          text: 'Satellite map of both sites'
+        }),
+        distance: 'About 110 metres apart'
+      }
+    )
+  })
+
+  test('Should say there is no distance when the 2026 site has no coordinates', () => {
+    expect(coordinatesComparisonOf(siteAt(null), siteAt('0, 0'))).toEqual({
+      mapLink: expect.objectContaining({
+        text: 'Satellite map of the registration service site only'
+      }),
+      distance: 'No distance: the 2026 site has no coordinates that can be read'
+    })
+  })
+
+  test('Should say there is no distance when the candidate has no coordinates', () => {
+    expect(
+      coordinatesComparisonOf(siteAt('0, 0'), siteAt('somewhere'))?.distance
+    ).toBe(
+      'No distance: the registration service site has no coordinates that can be read'
+    )
+  })
+
+  test('Should give nothing when neither site has coordinates', () => {
+    expect(coordinatesComparisonOf(siteAt(null), siteAt(null))).toBeNull()
   })
 })
