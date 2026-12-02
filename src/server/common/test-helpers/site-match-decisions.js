@@ -1,7 +1,4 @@
-import {
-  copyAsSeen,
-  siteAsSeen
-} from '#server/routes/ors-upload/site-match-decisions.js'
+import { chosenCopyOf } from '#server/routes/ors-upload/site-match-decisions.js'
 
 /**
  * @import { OverseasSiteRow } from '#server/routes/ors-upload/overseas-sites-csv.js'
@@ -10,8 +7,8 @@ import {
  */
 
 /**
- * A decision that the 2026 site is the given registration service copies,
- * made on the sites as they are. No copies means it has no counterpart.
+ * A decision that the 2026 site is the given registration service copies.
+ * No copies means it has no counterpart.
  *
  * @param {OverseasSiteRow} site
  * @param {RegistrationServiceSiteRow[]} copies
@@ -22,8 +19,7 @@ export const decisionOn = (site, copies, overrides = {}) => ({
   organisationNumber: String(site.orgId),
   registrationNumber: String(site.registrationNumber),
   orsId: String(site.orsId),
-  site: siteAsSeen(site),
-  counterpart: copies.map(copyAsSeen),
+  counterpart: copies.map(chosenCopyOf),
   decidedBy: {
     id: 'user-1',
     email: 'maintainer@example.com',

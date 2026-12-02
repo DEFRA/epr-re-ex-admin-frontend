@@ -14,7 +14,6 @@ import {
 import { createMockOidcServer } from '#server/common/test-helpers/mock-oidc.js'
 import { createServer } from '#server/server.js'
 import { HttpResponse, http, server as mswServer } from '#vite/setup-msw.js'
-import { copyAsSeen, siteAsSeen } from './site-match-decisions.js'
 
 vi.mock('#server/common/helpers/auth/get-user-session.js', () => ({
   getUserSession: vi.fn().mockReturnValue(null)
@@ -390,50 +389,10 @@ describe('decide overseas site matches integration', () => {
     expect(headers.location).toBe(queuePath)
   })
 
-  test('Should show who made a decision that has gone stale, when, what changed and which site they chose', async () => {
-    const asDecided = { ...gangesMetals, cityOrTown: 'Kolkata' }
+  test('Should name by email a person with no name who decided a site', async () => {
     stubBackend({
       decisions: [
-        decisionOn(asDecided, [gangesMetalsCopy], { reason: 'Same site' })
-      ]
-    })
-
-    const { $ } = await getPage(sitePath('002'))
-
-    expect(textsOf($, '[data-testid="stale-decision"] p')).toEqual([
-      'Decided by Ann Maintainer on 1 December 2026: Same site',
-      "Since then, the 2026 site's town has changed. Check it again."
-    ])
-    expect(
-      textsOf($, '[data-testid="candidate"] [data-testid="chosen-before"]')
-    ).toEqual(['Chosen before'])
-  })
-
-  test("Should name the chosen site's fields that changed since a stale decision", async () => {
-    const asDecidedCopy = { ...gangesMetalsCopy, addressLine2: 'Block B' }
-    stubBackend({ decisions: [decisionOn(gangesMetals, [asDecidedCopy])] })
-
-    const { $ } = await getPage(sitePath('002'))
-
-    expect(textsOf($, '[data-testid="stale-decision"] p')).toEqual([
-      'Decided by Ann Maintainer on 1 December 2026',
-      "Since then, the chosen registration service site's address line 2 has changed. Check it again."
-    ])
-    expect(textsOf($, '[data-testid="changed-since"]')).toEqual([
-      'Changed since the decision: address line 2'
-    ])
-  })
-
-  test('Should list everything that changed since a stale decision, naming by email a person with no name', async () => {
-    const asDecided = {
-      ...gangesMetals,
-      cityOrTown: 'Kolkata',
-      postcode: '711106'
-    }
-    const asDecidedCopy = { ...gangesMetalsCopy, addressLine2: 'Block B' }
-    stubBackend({
-      decisions: [
-        decisionOn(asDecided, [asDecidedCopy], {
+        decisionOn(gangesMetals, [gangesMetalsCopy], {
           decidedBy: { id: 'user-2', email: 'tim@example.com' }
         })
       ]
@@ -441,85 +400,8 @@ describe('decide overseas site matches integration', () => {
 
     const { $ } = await getPage(sitePath('002'))
 
-    expect(textsOf($, '[data-testid="stale-decision"] p')).toEqual([
-      'Decided by tim@example.com on 1 December 2026',
-      "Since then, the 2026 site's town and postcode have changed and the chosen registration service site's address line 2 has changed. Check it again."
-    ])
-  })
-
-  test('Should say when a chosen registration service site has gone since a stale decision', async () => {
-    const goneCopy = copy({ siteId: 9, orsId: '009' })
-    stubBackend({ decisions: [decisionOn(gangesMetals, [goneCopy])] })
-
-    const { $ } = await getPage(sitePath('002'))
-
-    expect(textsOf($, '[data-testid="stale-decision"] p')[1]).toBe(
-      'Since then, a registration service site it chose has gone. Check it again.'
-    )
-  })
-
-  test('Should name the other 2026 site whose decision chose the same registration service site, offering it no choice', async () => {
-    const otherSite = { ...volgaFibres, orsId: '008' }
-    const writes = stubBackend({
-      reEx: [...reExSites, otherSite],
-      decisions: [
-        decisionOn(gangesMetals, [gangesMetalsCopy]),
-        decisionOn(otherSite, [gangesMetalsCopy])
-      ]
-    })
-
-    const { $ } = await getPage(sitePath('002'))
-    const { $: $refused } = await postForm(sitePath('002'), {
-      choice: choiceOf(gangesMetalsCopy)
-    })
-
-    expect(textsOf($, '[data-testid="stale-decision"] p')[1]).toBe(
-      'Since then, the decision for 2026 site 008, Volga Fibres, 5 Quay Road chose the same registration service site. Check it again.'
-    )
-    const [contested] = $('[data-testid="candidate"]').toArray()
-    expect(
-      $(contested).find('[data-testid="decided-for"] a').attr('href')
-    ).toBe(sitePath('008'))
-    expect($(contested).find('button')).toHaveLength(0)
-    expect(writes).toEqual([])
-    expect($refused('.govuk-error-summary').text()).toContain(
-      'Another 2026 site is decided to be the registration service site you chose. Change that decision first.'
-    )
-  })
-
-  test('Should offer a registration service site that a decision stale for another reason also chose', async () => {
-    const otherSite = { ...volgaFibres, orsId: '008' }
-    stubBackend({
-      reEx: [...reExSites, otherSite],
-      decisions: [
-        decisionOn(gangesMetals, [gangesMetalsCopy]),
-        decisionOn(otherSite, [
-          gangesMetalsCopy,
-          copy({ siteId: 9, orsId: '009' })
-        ])
-      ]
-    })
-
-    const { $ } = await getPage(sitePath('002'))
-
-    const [chosen] = $('[data-testid="candidate"]').toArray()
-    expect($(chosen).find('[data-testid="decided-for"]')).toHaveLength(0)
-    expect($(chosen).find('button').val()).toBe(choiceOf(gangesMetalsCopy))
-  })
-
-  test('Should say when the chosen registration service site gained a copy the decision does not name', async () => {
-    stubBackend({
-      registrationService: [
-        gangesMetalsEarlierCopy,
-        ...registrationServiceSites
-      ],
-      decisions: [decisionOn(gangesMetals, [gangesMetalsCopy])]
-    })
-
-    const { $ } = await getPage(sitePath('002'))
-
-    expect(textsOf($, '[data-testid="stale-decision"] p')[1]).toBe(
-      'Since then, the registration service site it chose has gained a copy the decision does not name. Check it again.'
+    expect($('[data-testid="current-decision"]').text().trim()).toBe(
+      'Decided by tim@example.com on 1 December 2026'
     )
   })
 
@@ -551,10 +433,9 @@ describe('decide overseas site matches integration', () => {
               organisationNumber: '500049',
               registrationNumber,
               orsId: '002',
-              site: siteAsSeen(gangesMetals),
               counterpart: [
-                copyAsSeen(gangesMetalsEarlierCopy),
-                copyAsSeen(gangesMetalsCopy)
+                { year: 2026, applicationReference: 'APP-0', siteId: 7 },
+                { year: 2027, applicationReference: 'APP-1', siteId: 2 }
               ],
               reason: 'Same company, town spelt differently'
             }
@@ -582,8 +463,7 @@ describe('decide overseas site matches integration', () => {
   })
 
   test('Should change the decision of a site that already has one', async () => {
-    const asDecided = { ...gangesMetals, cityOrTown: 'Kolkata' }
-    const writes = stubBackend({ decisions: [decisionOn(asDecided, [])] })
+    const writes = stubBackend({ decisions: [decisionOn(gangesMetals, [])] })
 
     await postForm(sitePath('002'), { choice: 'none' })
 
@@ -597,11 +477,7 @@ describe('decide overseas site matches integration', () => {
           data: {
             type: 'overseasSiteMatchDecisions',
             id: `500049/${registrationNumber}/002`,
-            attributes: {
-              site: siteAsSeen(gangesMetals),
-              counterpart: [],
-              reason: ''
-            }
+            attributes: { counterpart: [], reason: '' }
           }
         }
       }
@@ -742,14 +618,11 @@ describe('decide overseas site matches integration', () => {
     expect(
       textsOf($, '[data-testid="site-details"] .govuk-summary-list__key')
     ).toEqual(['Address', 'Country', 'Packaging waste category'])
-    expect(
-      textsOf($, '[data-testid="candidate"] [data-testid="chosen-before"]')
-    ).toEqual([])
     expect(candidatesOf($)[0]).toContain('Chosen for this 2026 site')
     expect($('[data-testid="skip"]').attr('href')).toBe(sitePath('002'))
   })
 
-  test('Should change the decision of a site whose decision holds', async () => {
+  test('Should change the decision of a site a person has decided', async () => {
     const renamed = { ...metalWorks, overseasReprocessorName: 'Metal Works' }
     const writes = stubBackend({
       reEx: [gangesMetals, renamed, volgaFibres],

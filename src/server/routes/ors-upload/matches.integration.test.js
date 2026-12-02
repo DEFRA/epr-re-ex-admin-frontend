@@ -428,7 +428,6 @@ describe('overseas sites matches integration', () => {
         .map((key) => $(key).text().trim())
     ).toEqual([
       'Decided by …',
-      'Check: decision out of date',
       'Check: former name',
       'Check: several candidates',
       'Check: several ORS IDs',
@@ -794,51 +793,6 @@ describe('overseas sites matches integration', () => {
       ]
     ])
     expect($('[data-testid="re-ex-only"]')).toHaveLength(0)
-  })
-
-  test('Should send a site whose decision is out of date back to a person', async () => {
-    const site = reExSite('001', 'Acme Recycling', '12 Mill Road')
-    const copy = registrationServiceSite(
-      '004',
-      'Bengal Steelworks',
-      '12 Mill Road'
-    )
-    stubBackend({
-      reEx: [site],
-      registrationService: [{ ...copy, cityOrTown: 'Howrah' }],
-      decisions: [decisionOn(site, [copy])]
-    })
-
-    const { $ } = await getPage()
-
-    expect(
-      $('[data-testid="re-ex-only"] tbody td > ul > li')
-        .toArray()
-        .map((item) => textOf($(item).html()))
-    ).toEqual([
-      'Check: decision out of date',
-      'Check: ORS ID 004, Bengal Steelworks, 12 Mill Road (same address line 1) • Name: −re-ex has Acme Recycling +registration service has Bengal Steelworks • Town: −re-ex has Kolkata +registration service has Howrah'
-    ])
-  })
-
-  test('Should mark a pair the rules made for a site whose decision is out of date', async () => {
-    const site = reExSite('001', 'Bengal Steelworks', '12 Mill Road')
-    const copy = registrationServiceSite(
-      '001',
-      'Bengal Steelworks',
-      '12 Mill Road'
-    )
-    stubBackend({
-      reEx: [site],
-      registrationService: [copy],
-      decisions: [decisionOn({ ...site, postcode: '700002' }, [copy])]
-    })
-
-    const { $ } = await getPage()
-
-    expect(tableRows($, 'same-number')[0].at(-1)).toBe(
-      'Check: decision out of date'
-    )
   })
 
   test('Should show no groups when the decisions cannot be read', async () => {

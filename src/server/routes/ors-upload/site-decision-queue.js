@@ -10,7 +10,7 @@ import { registrationOf } from './site-match-decisions.js'
 
 /**
  * Why a person should check the site, as the matching page marks it.
- * @typedef {'decisionOutOfDate' | 'severalCandidates' | 'severalOrsIds' | 'formerName'} Check
+ * @typedef {'severalCandidates' | 'severalOrsIds' | 'formerName'} Check
  */
 
 /**
@@ -43,7 +43,6 @@ const checkWhere = (applies, check) => (applies ? [check] : [])
  * @param {SitePair} pair
  */
 export const checksOfPair = (pair) => [
-  ...checkWhere(pair.decisionOutOfDate, 'decisionOutOfDate'),
   ...checkWhere(pair.severalCandidates, 'severalCandidates'),
   ...checkWhere(pair.registrationService.severalNumbers, 'severalOrsIds'),
   ...checkWhere(pair.formerName, 'formerName')
@@ -53,19 +52,16 @@ export const checksOfPair = (pair) => [
  * @param {SiteToDecide} a
  * @param {SiteToDecide} b
  */
-const staleFirstThenByKey = (a, b) =>
-  Number(!a.checks.includes('decisionOutOfDate')) -
-    Number(!b.checks.includes('decisionOutOfDate')) ||
+const byRegistrationThenOrsId = (a, b) =>
   String(a.site.registrationNumber).localeCompare(
     String(b.site.registrationNumber)
-  ) ||
-  String(a.site.orsId).localeCompare(String(b.site.orsId))
+  ) || String(a.site.orsId).localeCompare(String(b.site.orsId))
 
 /**
- * Every 2026 site a person can decide, in the order they are asked about:
- * those whose decision has gone stale first, then by registration number and
- * ORS ID. A site needs a person when the matching page pairs it with a Check
- * mark and no decision holds for it, or when it is in re-ex only. A site with
+ * Every 2026 site a person can decide, in the order they are asked about, by
+ * registration number and ORS ID. A site needs a person when the matching page
+ * pairs it with a Check mark and no decision pairs it, or when it is in re-ex
+ * only. A site with
  * no ORS ID is left out, since a decision is recorded against its ORS ID, and
  * so is a site in a registration the registration service holds no sites for.
  *
@@ -106,14 +102,10 @@ export const decidableSites = (
       needsPerson: checks.length > 0
     })
   }
-  for (const {
-    site,
-    numberAlsoHeldBy,
-    decisionOutOfDate
-  } of matches.reExOnly) {
+  for (const { site, numberAlsoHeldBy } of matches.reExOnly) {
     details.set(site, {
       pairedWith: null,
-      checks: checkWhere(decisionOutOfDate, 'decisionOutOfDate'),
+      checks: [],
       numberAlsoHeldBy,
       needsPerson: true
     })
@@ -134,7 +126,7 @@ export const decidableSites = (
         ? [{ site, ...detailsOfSite, decision: decisionOf(site), candidates }]
         : []
     })
-    .sort(staleFirstThenByKey)
+    .sort(byRegistrationThenOrsId)
 }
 
 /**

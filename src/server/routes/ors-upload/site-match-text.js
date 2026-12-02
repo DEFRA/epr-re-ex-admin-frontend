@@ -46,7 +46,6 @@ export const decidedText = ({ decidedBy, reason }) =>
 
 /** @type {Record<Check, string>} */
 export const checkTexts = {
-  decisionOutOfDate: 'decision out of date',
   severalCandidates: 'several candidates',
   severalOrsIds: 'several ORS IDs',
   formerName: 'former name'

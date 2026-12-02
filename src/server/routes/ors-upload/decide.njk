@@ -2,7 +2,6 @@
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
-{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/tag/macro.njk" import govukTag %}
 {% from "govuk/components/textarea/macro.njk" import govukTextarea %}
@@ -37,18 +36,8 @@
           <span class="govuk-caption-m" data-testid="site-heading">{{ siteHeading }}</span>
           <h2 class="govuk-heading-l" data-testid="site-name">{{ siteName }}</h2>
 
-          {% if decision and decision.changed %}
-            {% set staleHtml %}
-              <p class="govuk-notification-banner__heading">{{ decision.decided }}</p>
-              <p class="govuk-body">{{ decision.changed }}</p>
-            {% endset %}
-            {{ govukNotificationBanner({
-              titleText: "Decision out of date",
-              html: staleHtml,
-              attributes: { "data-testid": "stale-decision" }
-            }) }}
-          {% elif decision %}
-            <p class="govuk-body" data-testid="current-decision">{{ decision.decided }}</p>
+          {% if decided %}
+            <p class="govuk-body" data-testid="current-decision">{{ decided }}</p>
           {% endif %}
 
           {{ govukSummaryList({
@@ -71,12 +60,7 @@
 
             {% for candidate in candidates %}
               <div class="app-candidate" data-testid="candidate">
-                <h3 class="govuk-heading-s app-candidate__name">
-                  {{ candidate.name }}
-                  {% if candidate.chosenBefore %}
-                    {{ govukTag({ text: "Chosen before", classes: "govuk-tag--blue", attributes: { "data-testid": "chosen-before" } }) }}
-                  {% endif %}
-                </h3>
+                <h3 class="govuk-heading-s app-candidate__name">{{ candidate.name }}</h3>
                 <p class="govuk-body govuk-!-margin-bottom-1">ORS ID {{ candidate.orsId }}</p>
                 <p class="govuk-body govuk-!-margin-bottom-1">Applications: {{ candidate.applications }}</p>
                 <p class="govuk-body govuk-!-margin-bottom-1" data-testid="shares">Shares: {{ candidate.shares }}</p>
@@ -88,9 +72,6 @@
                 {% endif %}
                 {% if candidate.differencesHtml %}
                   {{ candidate.differencesHtml | safe }}
-                {% endif %}
-                {% if candidate.changedSince %}
-                  <p class="govuk-body" data-testid="changed-since">{{ candidate.changedSince }}</p>
                 {% endif %}
                 <p class="govuk-body govuk-!-font-weight-bold" data-testid="consequence">
                   {{ candidate.consequence }}

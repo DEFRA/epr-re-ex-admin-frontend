@@ -113,7 +113,7 @@ describe('sitesToDecide', () => {
     ).toEqual([])
   })
 
-  test('Should not ask about a pair with nothing to check, or a site whose decision holds', () => {
+  test('Should not ask about a pair with nothing to check, or a site a person has decided', () => {
     const paired = reExSite()
     const decidedNone = reExSite({ orsId: '002', ...volgaFibres })
     const renamed = reExSite({
@@ -129,41 +129,6 @@ describe('sitesToDecide', () => {
         [decisionOn(decidedNone, []), decisionOn(renamed, [renamedCopy])]
       )
     ).toEqual([])
-  })
-
-  test('Should ask first about the sites whose decision has gone stale, giving the decision', () => {
-    const undecided = reExSite({ orsId: '002', ...volgaFibres })
-    const changed = reExSite({ orsId: '005', overseasReprocessorName: 'Ural' })
-    const staleDecision = decisionOn(
-      reExSite({ orsId: '005', overseasReprocessorName: 'Ural Metals' }),
-      []
-    )
-
-    const queue = sitesToDecide([undecided, changed], [copy()], [staleDecision])
-
-    expect(keysOf(queue)).toEqual([
-      'R26ER5000490001ST 005',
-      'R26ER5000490001ST 002'
-    ])
-    expect(queue[0]).toEqual(
-      expect.objectContaining({
-        checks: ['decisionOutOfDate'],
-        decision: staleDecision
-      })
-    )
-  })
-
-  test('Should mark a pair the rules made for a site whose decision has gone stale', () => {
-    const site = reExSite()
-    const staleDecision = decisionOn(reExSite({ cityOrTown: 'Howrah' }), [])
-
-    expect(sitesToDecide([site], [copy()], [staleDecision])).toEqual([
-      expect.objectContaining({
-        site,
-        checks: ['decisionOutOfDate'],
-        decision: staleDecision
-      })
-    ])
   })
 
   test('Should ask about each site by registration number, then ORS ID', () => {

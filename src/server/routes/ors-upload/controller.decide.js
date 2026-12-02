@@ -4,13 +4,8 @@ import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import { orsUploadRoutes } from './constants.js'
 import { recordSiteMatchDecision } from './record-site-match-decision.js'
 import { decidableSites } from './site-decision-queue.js'
-import { fieldLabels, siteDifferencesHtml } from './site-differences.js'
-import {
-  changesSinceDecision,
-  isCopyNamed,
-  registrationOf,
-  yearOfDecidedSites
-} from './site-match-decisions.js'
+import { siteDifferencesHtml } from './site-differences.js'
+import { registrationOf, yearOfDecidedSites } from './site-match-decisions.js'
 import {
   applicationsText,
   checksText,
@@ -27,7 +22,7 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { Candidate, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
  * @import { SiteToDecide } from './site-decision-queue.js'
- * @import { SiteField, SiteMatchDecision } from './site-match-decisions.js'
+ * @import { SiteMatchDecision } from './site-match-decisions.js'
  * @import { SitesToMatch } from './sites-to-match.js'
  */
 
@@ -40,13 +35,6 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
 /** @typedef {{ registrationNumber: string, orsId: string }} SiteParams */
 
 /** @typedef {{ choice: string, reason: string }} DecisionForm */
-
-/** @typedef {ReturnType<typeof changesSinceDecision>} ChangesSinceDecision */
-
-/**
- * A decision about the site that has gone stale, and what has changed since.
- * @typedef {{ decision: SiteMatchDecision, changes: ChangesSinceDecision }} StaleDecision
- */
 
 /**
  * A candidate as the page shows it. A candidate another site's decision chose
@@ -61,8 +49,6 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  *   differencesHtml: string | null,
  *   consequence: string,
  *   unpairs: string | null,
- *   chosenBefore: boolean,
- *   changedSince: string | null,
  *   choice: string | null
  * }} CandidateView
  */
@@ -80,9 +66,6 @@ const choiceChangedMessage =
 
 const choiceDecidedElsewhereMessage =
   'Another 2026 site is decided to be the registration service site you chose. Change that decision first.'
-
-/** @type {Record<SiteField | 'orsId', string>} */
-const changeLabels = { ...fieldLabels, orsId: 'ORS ID' }
 
 /** @param {OverseasSiteRow} site */
 const addressOfSite = ({ registrationNumber, orsId }) =>
@@ -167,8 +150,7 @@ const isChosen = (candidate, choice) =>
   )
 
 /**
- * The 2026 site, other than this one, whose decision chose the candidate and
- * holds, or is stale only because another decision chose it too.
+ * The 2026 site, other than this one, whose decision chose the candidate.
  *
  * @param {OverseasSiteRow} site
  * @param {Candidate} candidate
@@ -191,49 +173,6 @@ const copiesOf = (candidateSite, rows) =>
         choiceOf(row) === choiceOf(application)
     )
   )
-
-/** @param {string[]} labels */
-const listText = (labels) =>
-  labels.length > 1
-    ? `${labels.slice(0, -1).join(', ')} and ${labels.at(-1)}`
-    : labels.join('')
-
-/** @param {(SiteField | 'orsId')[]} fields */
-const fieldsText = (fields) =>
-  listText([...new Set(fields)].map((field) => changeLabels[field]))
-
-/** @param {(SiteField | 'orsId')[]} fields */
-const fieldsChangedText = (fields) =>
-  `${fieldsText(fields)} ${new Set(fields).size > 1 ? 'have' : 'has'} changed`
-
-/** @param {OverseasSiteRow} site */
-const decisionForText = (site) =>
-  `the decision for 2026 site ${orsIdText(site.orsId)}, ${siteText(site)} chose the same registration service site`
-
-/**
- * @param {ChangesSinceDecision} changes
- * @param {OverseasSiteRow[]} contestedBy - the other 2026 sites whose decisions chose the same registration service site
- */
-const whatChangedText = (changes, contestedBy) => {
-  const copyFields = changes.copies.flatMap(({ changed }) => changed)
-  const parts = [
-    ...(changes.site.length
-      ? [`the 2026 site's ${fieldsChangedText(changes.site)}`]
-      : []),
-    ...(copyFields.length
-      ? [
-          `the chosen registration service site's ${fieldsChangedText(copyFields)}`
-        ]
-      : []),
-    ...(changes.gone.length
-      ? ['a registration service site it chose has gone']
-      : []),
-    ...contestedBy.map(decisionForText)
-  ]
-  return parts.length
-    ? listText(parts)
-    : 'the registration service site it chose has gained a copy the decision does not name'
-}
 
 /** @param {SiteMatchDecision} decision */
 const decidedOnText = ({ decidedBy, decidedAt, reason }) =>
@@ -318,42 +257,13 @@ const pairingText = (site, { pairing }) => {
 }
 
 /**
- * @param {Candidate} candidate
- * @param {SiteMatchDecision} decision
- */
-const isChosenBefore = (candidate, decision) =>
-  decision.counterpart.some((seen) =>
-    candidate.site.applications.some((application) =>
-      isCopyNamed(application, seen)
-    )
-  )
-
-/**
- * The fields of a candidate's copies that changed since a stale decision
- * chose them.
- *
- * @param {Candidate} candidate
- * @param {StaleDecision | null} stale
- */
-const changedFieldsOf = (candidate, stale) =>
-  (stale?.changes.copies ?? [])
-    .filter(({ seen }) =>
-      candidate.site.applications.some((application) =>
-        isCopyNamed(application, seen)
-      )
-    )
-    .flatMap(({ changed }) => changed)
-
-/**
  * @param {SiteToDecide} toDecide
- * @param {StaleDecision | null} stale
  * @returns {(candidate: Candidate) => CandidateView}
  */
 const candidateView =
-  ({ site }, stale) =>
+  ({ site }) =>
   (candidate) => {
     const decidedFor = decidedForOtherSite(site, candidate)
-    const changedFields = changedFieldsOf(candidate, stale)
     return {
       name: toDisplayValue(candidate.site.overseasReprocessorName),
       orsId: orsIdText(candidate.site.orsId),
@@ -376,40 +286,9 @@ const candidateView =
         candidate.pairing?.by === 'rules' && candidate.pairing.site !== site
           ? `Unpairs 2026 site ${orsIdText(candidate.pairing.site.orsId)}`
           : null,
-      chosenBefore: stale !== null && isChosenBefore(candidate, stale.decision),
-      changedSince: changedFields.length
-        ? `Changed since the decision: ${fieldsText(changedFields)}`
-        : null,
       choice: decidedFor ? null : choiceOf(candidate.site.applications[0])
     }
   }
-
-/**
- * The person's decision about the site, as the page shows it: one that has
- * gone stale says what changed since.
- *
- * @param {SiteToDecide} toDecide
- * @param {StaleDecision | null} stale
- */
-const decisionView = ({ site, decision, candidates }, stale) => {
-  if (!decision) {
-    return null
-  }
-  const contestedBy = [
-    ...new Set(
-      candidates
-        .filter((candidate) => isChosenBefore(candidate, decision))
-        .flatMap(({ chosenBy }) => chosenBy)
-        .filter((chooser) => chooser !== site)
-    )
-  ]
-  return {
-    decided: decidedOnText(decision),
-    changed: stale
-      ? `Since then, ${whatChangedText(stale.changes, contestedBy)}. Check it again.`
-      : null
-  }
-}
 
 /**
  * @param {DecideQueue} read
@@ -417,19 +296,7 @@ const decisionView = ({ site, decision, candidates }, stale) => {
  * @param {{ error: string, reason: string }} [failure] - why a decision was not recorded, and the reason the person gave
  */
 const siteView = (read, toDecide, failure) => {
-  const { site, decision, checks } = toDecide
-  /** @type {StaleDecision | null} */
-  const stale =
-    decision && checks.includes('decisionOutOfDate')
-      ? {
-          decision,
-          changes: changesSinceDecision(
-            decision,
-            site,
-            read.registrationServiceRows
-          )
-        }
-      : null
+  const { site, decision } = toDecide
   return {
     error: failure?.error,
     reason: failure?.reason,
@@ -437,8 +304,8 @@ const siteView = (read, toDecide, failure) => {
     siteName: toDisplayValue(site.overseasReprocessorName),
     siteDetails: detailsRows(toDecide),
     stillToDecide: `${read.queue.length} ${read.queue.length === 1 ? 'site still needs' : 'sites still need'} a person.`,
-    decision: decisionView(toDecide, stale),
-    candidates: toDecide.candidates.map(candidateView(toDecide, stale)),
+    decided: decision ? decidedOnText(decision) : null,
+    candidates: toDecide.candidates.map(candidateView(toDecide)),
     noneChoice,
     postUrl: addressOfSite(site),
     skipUrl: nextAddress(read.queue, toDecide)

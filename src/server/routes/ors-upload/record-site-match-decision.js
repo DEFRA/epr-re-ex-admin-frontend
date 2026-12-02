@@ -1,5 +1,5 @@
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
-import { copyAsSeen, siteAsSeen } from './site-match-decisions.js'
+import { chosenCopyOf } from './site-match-decisions.js'
 import { siteMatchDecisionsPath } from './sites-to-match.js'
 
 /**
@@ -44,11 +44,7 @@ export const recordSiteMatchDecision = (
     registrationNumber: String(site.registrationNumber),
     orsId: String(site.orsId)
   }
-  const decided = {
-    site: siteAsSeen(site),
-    counterpart: copies.map(copyAsSeen),
-    reason
-  }
+  const decided = { counterpart: copies.map(chosenCopyOf), reason }
   const headers = { 'Content-Type': jsonApiMediaType, Accept: jsonApiMediaType }
 
   if (siteHasDecision) {
