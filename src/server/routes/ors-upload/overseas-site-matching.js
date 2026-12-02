@@ -1,5 +1,5 @@
 import { countryKeyOf, nameKeysOf, normalise } from './site-comparison-keys.js'
-import { judgeDecisions } from './site-match-decisions.js'
+import { judgeDecisions, registrationOf } from './site-match-decisions.js'
 
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
@@ -374,9 +374,6 @@ const nearMatchesOf = (site, others, partners) =>
         ]
       : []
   })
-
-/** @param {OverseasSiteRow} site */
-const registrationOf = (site) => `${site.orgId}|${site.registrationNumber}`
 
 /**
  * The site's copy that one application holds is the same site as another's

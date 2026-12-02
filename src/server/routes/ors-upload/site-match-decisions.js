@@ -121,8 +121,12 @@ const siteIsAsSeen = (row, seen) =>
 const copyIsAsSeen = (row, seen) =>
   siteIsAsSeen(row, seen) && heldValue(row.orsId) === heldValue(seen.orsId)
 
-/** @param {{ orgId?: number | string | null, registrationNumber?: string | null }} site */
-const registrationOf = ({ orgId, registrationNumber }) =>
+/**
+ * The registration a 2026 site or a registration service copy belongs to.
+ *
+ * @param {{ orgId?: number | string | null, registrationNumber?: string | null }} site
+ */
+export const registrationOf = ({ orgId, registrationNumber }) =>
   `${orgId}|${registrationNumber}`
 
 /** @param {SiteMatchDecision} decision */
