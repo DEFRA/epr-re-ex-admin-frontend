@@ -1,6 +1,8 @@
+import { formatDate } from '#config/nunjucks/filters/format-date.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 
 /**
+ * @import { InvestigationFlag } from './site-match-decisions.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { ComparedSites } from './site-differences.js'
  * @import { RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
@@ -21,6 +23,10 @@ const nearMatchReasons = {
 
 /** @param {string | null | undefined} orsId */
 export const orsIdText = (orsId) => orsId ?? 'None'
+
+/** @param {InvestigationFlag} flag */
+export const flaggedText = ({ decidedBy, decidedAt, reason }) =>
+  `Flagged for investigation by ${decidedBy.name ?? decidedBy.email} on ${formatDate(decidedAt, 'd MMMM yyyy')}: ${reason}`
 
 /** @param {Pick<OverseasSiteRow, 'overseasReprocessorName' | 'addressLine1'>} site */
 export const siteText = (site) =>

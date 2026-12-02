@@ -14,11 +14,11 @@ const jsonApiMediaType = 'application/vnd.api+json'
 
 /**
  * A person's decision about a 2026 site: the registration service copies it
- * is, none meaning it has no counterpart, and their reason, empty when they
- * gave none.
+ * is, none meaning it has no counterpart, or null meaning it needs
+ * investigating, and their reason, empty when they gave none.
  * @typedef {{
  *   site: OverseasSiteRow,
- *   copies: RegistrationServiceSiteRow[],
+ *   copies: RegistrationServiceSiteRow[] | null,
  *   reason: string
  * }} DecisionToRecord
  */
@@ -26,13 +26,30 @@ const jsonApiMediaType = 'application/vnd.api+json'
 /** @param {string} value */
 const segment = (value) => encodeURIComponent(value)
 
+/** @param {OverseasSiteRow} site */
+const decisionAddressOf = (site) =>
+  `/organisations/${segment(String(site.orgId))}/registrations/${segment(String(site.registrationNumber))}/overseas-sites/${segment(String(site.orsId))}/match-decision`
+
+/**
+ * Removes a person's decision about a 2026 site through epr-backend, so the
+ * matching rules decide it again.
+ *
+ * @param {HapiRequest} request
+ * @param {OverseasSiteRow} site
+ */
+export const clearSiteMatchDecision = (request, site) =>
+  fetchJsonFromBackend(request, decisionAddressOf(site), {
+    method: 'DELETE',
+    headers: { Accept: jsonApiMediaType }
+  })
+
 /**
  * Records a person's decision through epr-backend, creating it, or changing
- * the decision the site already has.
+ * the decision or flag the site already has.
  *
  * @param {HapiRequest} request
  * @param {DecisionToRecord} decision
- * @param {boolean} siteHasDecision
+ * @param {boolean} siteHasDecision - it has a decision or a flag
  */
 export const recordSiteMatchDecision = (
   request,
@@ -44,25 +61,24 @@ export const recordSiteMatchDecision = (
     registrationNumber: String(site.registrationNumber),
     orsId: String(site.orsId)
   }
-  const decided = { counterpart: copies.map(chosenCopyOf), reason }
+  const decided = {
+    counterpart: copies === null ? null : copies.map(chosenCopyOf),
+    reason
+  }
   const headers = { 'Content-Type': jsonApiMediaType, Accept: jsonApiMediaType }
 
   if (siteHasDecision) {
-    return fetchJsonFromBackend(
-      request,
-      `/organisations/${segment(key.organisationNumber)}/registrations/${segment(key.registrationNumber)}/overseas-sites/${segment(key.orsId)}/match-decision`,
-      {
-        method: 'PATCH',
-        headers,
-        body: JSON.stringify({
-          data: {
-            type: resourceType,
-            id: `${key.organisationNumber}/${key.registrationNumber}/${key.orsId}`,
-            attributes: decided
-          }
-        })
-      }
-    )
+    return fetchJsonFromBackend(request, decisionAddressOf(site), {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({
+        data: {
+          type: resourceType,
+          id: `${key.organisationNumber}/${key.registrationNumber}/${key.orsId}`,
+          attributes: decided
+        }
+      })
+    })
   }
   return fetchJsonFromBackend(request, siteMatchDecisionsPath, {
     method: 'POST',

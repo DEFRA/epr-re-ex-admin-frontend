@@ -4,6 +4,9 @@ import { orsListGetController } from './controller.list.get.js'
 import { orsMatchesGetController } from './controller.matches.get.js'
 import { orsIdChangesGetController } from './controller.ors-id-changes.js'
 import {
+  orsDecideClearDecisionPostController,
+  orsDecideClearFlagPostController,
+  orsDecideFlagPostController,
   orsDecideQueueGetController,
   orsDecideSiteGetController,
   orsDecideSitePostController
@@ -31,6 +34,16 @@ const decideSiteParams = Joi.object({
   registrationNumber: Joi.string().required(),
   orsId: Joi.string().required()
 })
+
+/** A button on a site's decide page that sends nothing but the crumb. */
+const siteActionOptions = {
+  pre: requireMatchDecisions,
+  app: decidePage,
+  validate: {
+    params: decideSiteParams,
+    payload: Joi.object({ crumb: Joi.string() })
+  }
+}
 
 /** The pages where a person decides which registration service site each 2026 site is. */
 const decideRoutes = [
@@ -66,6 +79,34 @@ const decideRoutes = [
         })
       }
     }
+  },
+  {
+    method: 'POST',
+    path: orsUploadRoutes.decideSiteFlag,
+    ...orsDecideFlagPostController,
+    options: {
+      pre: requireMatchDecisions,
+      app: decidePage,
+      validate: {
+        params: decideSiteParams,
+        payload: Joi.object({
+          crumb: Joi.string(),
+          note: Joi.string().trim().allow('').default('')
+        })
+      }
+    }
+  },
+  {
+    method: 'POST',
+    path: orsUploadRoutes.decideSiteClearFlag,
+    ...orsDecideClearFlagPostController,
+    options: siteActionOptions
+  },
+  {
+    method: 'POST',
+    path: orsUploadRoutes.decideSiteClearDecision,
+    ...orsDecideClearDecisionPostController,
+    options: siteActionOptions
   }
 ]
 

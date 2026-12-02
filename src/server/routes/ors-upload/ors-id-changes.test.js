@@ -41,7 +41,8 @@ describe('orsIdChangeList', () => {
       changesOf({
         reExRows: [reExSite()],
         registrationServiceRows: [copy()],
-        decisions: []
+        decisions: [],
+        flags: []
       })
     ).toEqual([])
   })
@@ -51,7 +52,8 @@ describe('orsIdChangeList', () => {
       changesOf({
         reExRows: [reExSite({ orsId: '002' })],
         registrationServiceRows: [copy({ orsId: '007', siteId: 4 })],
-        decisions: []
+        decisions: [],
+        flags: []
       })
     ).toEqual([
       {
@@ -81,7 +83,8 @@ describe('orsIdChangeList', () => {
     const changes = changesOf({
       reExRows: [site],
       registrationServiceRows: copies,
-      decisions: [decisionOn(site, copies)]
+      decisions: [decisionOn(site, copies)],
+      flags: []
     })
 
     expect(changes).toEqual([
@@ -101,7 +104,8 @@ describe('orsIdChangeList', () => {
         copy({ orsId: '007', siteId: 1 }),
         copy({ orsId: '001', siteId: 2, ...volgaFibres })
       ],
-      decisions: []
+      decisions: [],
+      flags: []
     })
 
     expect(changes).toEqual([
@@ -124,7 +128,8 @@ describe('orsIdChangeList', () => {
     const changes = changesOf({
       reExRows: [site],
       registrationServiceRows: [copy({ orsId: '001', siteId: 3 })],
-      decisions: [decisionOn(site, [])]
+      decisions: [decisionOn(site, [])],
+      flags: []
     })
 
     expect(changes).toEqual([
@@ -146,7 +151,8 @@ describe('orsIdChangeList', () => {
         copy({ orsId: '002', siteId: 1 }),
         copy({ orsId: '003', siteId: 2, ...gangesMetals })
       ],
-      decisions: []
+      decisions: [],
+      flags: []
     })
 
     expect(changes).toEqual([
@@ -173,7 +179,8 @@ describe('orsIdChangeList', () => {
         copy({ orsId: '002', siteId: 1 }),
         copy({ orsId: '005', siteId: 2, ...gangesMetals })
       ],
-      decisions: []
+      decisions: [],
+      flags: []
     })
 
     expect(changes).toEqual([
@@ -197,7 +204,8 @@ describe('orsIdChangeList', () => {
     const changes = changesOf({
       reExRows: [site],
       registrationServiceRows: [chosen],
-      decisions: [decisionOn(site, [chosen])]
+      decisions: [decisionOn(site, [chosen])],
+      flags: []
     })
 
     expect(changes).toEqual([
@@ -221,7 +229,8 @@ describe('orsIdChangeList', () => {
             ...volgaFibres
           })
         ],
-        decisions: []
+        decisions: [],
+        flags: []
       })
     ).toEqual([])
   })
@@ -235,7 +244,8 @@ describe('orsIdChangeList', () => {
           copy({ orsId: '008', siteId: 2, ...volgaFibres }),
           copy({ orsId: null, siteId: 3, ...indusRecycling })
         ],
-        decisions: []
+        decisions: [],
+        flags: []
       })
     ).toEqual([])
   })
@@ -246,7 +256,8 @@ describe('orsIdChangeList', () => {
       registrationServiceRows: [
         copy({ orsId: '007', applicationReference: null })
       ],
-      decisions: []
+      decisions: [],
+      flags: []
     })
 
     expect(change.applicationReference).toBeNull()
@@ -268,7 +279,8 @@ describe('orsIdChangeList', () => {
         copy({ orsId: '008', siteId: 9, ...gangesMetals }),
         copy({ orsId: '007', siteId: 2 })
       ],
-      decisions: []
+      decisions: [],
+      flags: []
     })
 
     expect(
@@ -300,7 +312,8 @@ describe('orsIdChangeList', () => {
           ...gangesMetals
         })
       ],
-      decisions: []
+      decisions: [],
+      flags: []
     })
 
     expect(changes.map(({ siteId }) => siteId)).toEqual([2, 1])
@@ -314,7 +327,8 @@ describe('orsIdChangeList', () => {
           reExSite({ orsId: '003', ...indusRecycling })
         ],
         registrationServiceRows: [copy()],
-        decisions: []
+        decisions: [],
+        flags: []
       })
     ).toEqual({ ready: false, sitesNeedingAPerson: 2, missingCopies: [] })
   })
@@ -332,7 +346,8 @@ describe('orsIdChangeList', () => {
       orsIdChangeList({
         reExRows: [site],
         registrationServiceRows: [copy()],
-        decisions: [decision]
+        decisions: [decision],
+        flags: []
       })
     ).toEqual({
       ready: false,
@@ -353,7 +368,8 @@ describe('orsIdChangeList', () => {
       orsIdChangeList({
         reExRows: [reExSite()],
         registrationServiceRows: [copy()],
-        decisions: [decisionOn(goneSite, [copy({ siteId: 7 })])]
+        decisions: [decisionOn(goneSite, [copy({ siteId: 7 })])],
+        flags: []
       })
     ).toEqual({ ready: true, changes: [] })
   })
@@ -366,7 +382,8 @@ describe('orsIdChangeList', () => {
         registrationServiceRows: [copy()],
         decisions: [
           decisionOn(site, [copy({ registrationNumber: secondRegistration })])
-        ]
+        ],
+        flags: []
       })
     ).toEqual({ ready: true, changes: [] })
   })
@@ -376,7 +393,8 @@ describe('orsIdChangeList', () => {
       changesOf({
         reExRows: [reExSite({ orsId: '' })],
         registrationServiceRows: [copy({ orsId: '007' })],
-        decisions: []
+        decisions: [],
+        flags: []
       })
     ).toEqual([])
   })

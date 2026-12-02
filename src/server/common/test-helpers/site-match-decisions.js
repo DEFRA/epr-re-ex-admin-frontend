@@ -4,6 +4,7 @@ import { chosenCopyOf } from '#server/routes/ors-upload/site-match-decisions.js'
  * @import { OverseasSiteRow } from '#server/routes/ors-upload/overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from '#server/routes/ors-upload/controller.registration-service-download.js'
  * @import { SiteMatchDecision } from '#server/routes/ors-upload/site-match-decisions.js'
+ * @import { InvestigationFlag } from '#server/routes/ors-upload/site-match-decisions.js'
  */
 
 /**
@@ -77,5 +78,28 @@ export const madeUpRegistrationServiceCopy = (overrides = {}) => ({
   addressLine2: null,
   cityOrTown: 'Kolkata',
   coordinates: null,
+  ...overrides
+})
+
+/**
+ * A decision not made yet, flagging that a 2026 site needs investigating.
+ *
+ * @param {OverseasSiteRow} site
+ * @param {string} reason - what needs investigating
+ * @param {Partial<InvestigationFlag>} [overrides]
+ * @returns {InvestigationFlag}
+ */
+export const flagOn = (site, reason, overrides = {}) => ({
+  organisationNumber: String(site.orgId),
+  registrationNumber: String(site.registrationNumber),
+  orsId: String(site.orsId),
+  counterpart: null,
+  reason,
+  decidedBy: {
+    id: 'user-1',
+    email: 'maintainer@example.com',
+    name: 'Ann Maintainer'
+  },
+  decidedAt: '2026-12-02T10:00:00.000Z',
   ...overrides
 })

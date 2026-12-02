@@ -5,7 +5,10 @@ import { config } from '#config/config.js'
 import { statusCodes } from '#server/common/constants/status-codes.js'
 import { getUserSession } from '#server/common/helpers/auth/get-user-session.js'
 import { mockUserSession } from '#server/common/test-helpers/fixtures.js'
-import { decisionOn } from '#server/common/test-helpers/site-match-decisions.js'
+import {
+  decisionOn,
+  flagOn
+} from '#server/common/test-helpers/site-match-decisions.js'
 import { createMockOidcServer } from '#server/common/test-helpers/mock-oidc.js'
 import { createServer } from '#server/server.js'
 import { HttpResponse, http, server as mswServer } from '#vite/setup-msw.js'
@@ -29,6 +32,7 @@ const registration = {
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
+ * @import { InvestigationFlag } from './site-match-decisions.js'
  */
 
 /**
@@ -136,16 +140,22 @@ describe('overseas sites matches integration', () => {
    * @param {{
    *   reEx?: OverseasSiteRow[] | number,
    *   registrationService?: RegistrationServiceSiteRow[] | number,
-   *   decisions?: SiteMatchDecision[] | number
-   * }} answers - a number answers that request with that status
+   *   decisions?: SiteMatchDecision[] | number,
+   *   flags?: InvestigationFlag[]
+   * }} answers - a number answers that request with that status, and flags
+   *   are listed among the decisions
    */
   const stubBackend = ({
     reEx = [],
     registrationService = [],
-    decisions = []
+    decisions = [],
+    flags = []
   }) => {
     /** @type {string[]} */
     const reExQueries = []
+    const recorded = Array.isArray(decisions)
+      ? [...decisions, ...flags]
+      : decisions
     mswServer.use(
       http.get(`${backendUrl}/v1/admin/overseas-sites`, ({ request }) => {
         reExQueries.push(new URL(request.url).search)
@@ -161,10 +171,10 @@ describe('overseas sites matches integration', () => {
             : new HttpResponse(null, { status: registrationService })
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
-        Array.isArray(decisions)
+        Array.isArray(recorded)
           ? HttpResponse.json(
               {
-                data: decisions.map((attributes) => ({
+                data: recorded.map((attributes) => ({
                   type: 'overseasSiteMatchDecisions',
                   id: `${attributes.organisationNumber}/${attributes.registrationNumber}/${attributes.orsId}`,
                   links: {
@@ -176,7 +186,7 @@ describe('overseas sites matches integration', () => {
               },
               { headers: { 'content-type': 'application/vnd.api+json' } }
             )
-          : new HttpResponse(null, { status: decisions })
+          : new HttpResponse(null, { status: recorded })
       )
     )
     return reExQueries
@@ -1081,6 +1091,23 @@ describe('overseas sites matches integration', () => {
       expect(
         $('[data-testid="ors-id-changes-sites-needing-a-person"]')
       ).toHaveLength(0)
+    })
+
+    test('Should hold the list back while a 2026 site the rules settled is flagged for investigation', async () => {
+      stubBackend({
+        ...renumberedSites,
+        flags: [flagOn(renumberedSites.reEx[0], 'Check the address')]
+      })
+
+      const { $ } = await getPage()
+
+      expect($('[data-testid="ors-id-changes-download"]')).toHaveLength(0)
+      expect(
+        $('[data-testid="ors-id-changes-sites-needing-a-person"]').text()
+      ).toContain('1 site needs one.')
+      expect($('[data-testid="flag"]').text()).toBe(
+        'Flagged for investigation by Ann Maintainer on 2 December 2026: Check the address'
+      )
     })
 
     test('Should download the list of ORS ID changes as a CSV named for when it was taken', async () => {

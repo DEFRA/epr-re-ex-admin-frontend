@@ -1,8 +1,9 @@
 import { orsUploadRoutes } from './constants.js'
 import { matchOverseasSites } from './kept-site-matches.js'
-import { registrationOf } from './site-match-decisions.js'
+import { flagLookup, registrationOf } from './site-match-decisions.js'
 
 /**
+ * @import { InvestigationFlag } from './site-match-decisions.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { Candidate, OverseasSiteMatches, RegistrationServiceSite, SitePair } from './overseas-site-matching.js'
@@ -26,6 +27,7 @@ import { registrationOf } from './site-match-decisions.js'
  *   checks: Check[],
  *   numberAlsoHeldBy: RegistrationServiceSite | null,
  *   decision: SiteMatchDecision | undefined,
+ *   flag: InvestigationFlag | undefined,
  *   needsPerson: boolean,
  *   candidates: Candidate[]
  * }} SiteToDecide
@@ -73,17 +75,20 @@ export const decideAddressOf = ({ registrationNumber, orsId }) =>
 
 /**
  * Every 2026 site a person can decide among the matched sites, in the order
- * they are asked about, by registration number and ORS ID. A site needs a
- * person when the matching page pairs it with a Check mark and no decision
- * pairs it, or when it is in re-ex only. A site with no ORS ID is left out,
- * since a decision is recorded against its ORS ID, and so is a site in a
- * registration the registration service holds no sites for.
+ * they are asked about: flagged sites last, then by registration number and
+ * ORS ID. A site needs a person when the matching page pairs it with a Check
+ * mark and no decision pairs it, when it is in re-ex only, or when it is
+ * flagged for investigation. A site with no ORS ID is left out, since a
+ * decision is recorded against its ORS ID, and so is a site in a registration
+ * the registration service holds no sites for.
  *
  * @param {OverseasSiteMatches} matches - the 2026 sites, matched
  * @param {SiteMatchDecision[]} decisions - every person's decision
+ * @param {InvestigationFlag[]} [flags] - every flagged site
  * @returns {SiteToDecide[]}
  */
-export const decidableSitesOf = (matches, decisions) => {
+export const decidableSitesOf = (matches, decisions, flags = []) => {
+  const flagOf = flagLookup(flags)
   const decisionsBySite = new Map(
     decisions.map((decision) => [
       `${registrationOf({
@@ -128,11 +133,25 @@ export const decidableSitesOf = (matches, decisions) => {
   return [...matches.candidates]
     .flatMap(([site, candidates]) => {
       const detailsOfSite = details.get(site)
+      const flag = flagOf(site)
       return detailsOfSite && site.orsId
-        ? [{ site, ...detailsOfSite, decision: decisionOf(site), candidates }]
+        ? [
+            {
+              site,
+              ...detailsOfSite,
+              needsPerson: detailsOfSite.needsPerson || flag !== undefined,
+              decision: decisionOf(site),
+              flag,
+              candidates
+            }
+          ]
         : []
     })
-    .sort(byRegistrationThenOrsId)
+    .sort(
+      (a, b) =>
+        Number(a.flag !== undefined) - Number(b.flag !== undefined) ||
+        byRegistrationThenOrsId(a, b)
+    )
 }
 
 /**
@@ -141,11 +160,18 @@ export const decidableSitesOf = (matches, decisions) => {
  * @param {OverseasSiteRow[]} reExRows - the 2026 sites
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows
  * @param {SiteMatchDecision[]} decisions - every person's decision
+ * @param {InvestigationFlag[]} [flags] - every flagged site
  */
-export const decidableSites = (reExRows, registrationServiceRows, decisions) =>
+export const decidableSites = (
+  reExRows,
+  registrationServiceRows,
+  decisions,
+  flags = []
+) =>
   decidableSitesOf(
     matchOverseasSites(reExRows, registrationServiceRows, decisions),
-    decisions
+    decisions,
+    flags
   )
 
 /**
