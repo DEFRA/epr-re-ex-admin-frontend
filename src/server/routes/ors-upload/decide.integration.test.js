@@ -227,7 +227,7 @@ describe('decide overseas site matches integration', () => {
 
   /**
    * The text of each candidate, with a bullet before each difference so they
-   * read apart.
+   * read apart, leaving out its full details.
    *
    * @param {cheerio.CheerioAPI} $
    */
@@ -236,6 +236,7 @@ describe('decide overseas site matches integration', () => {
       .toArray()
       .map((candidate) => {
         const $candidate = cheerio.load($(candidate).html() ?? '', null, false)
+        $candidate('[data-testid="full-details"]').remove()
         $candidate('.app-site-differences li').prepend(' • ')
         return $candidate.root().text().replaceAll(/\s+/g, ' ').trim()
       })
@@ -327,6 +328,65 @@ describe('decide overseas site matches integration', () => {
         .toArray()
         .map((button) => $(button).val())
     ).toEqual([choiceOf(gangesMetalsCopy), choiceOf(metalWorksCopy)])
+  })
+
+  test('Should link each candidate to a satellite map pinning it and the 2026 site', async () => {
+    stubBackend({
+      reEx: [
+        { ...gangesMetals, coordinates: '22°35\'21.4"N 88°20\'50.0"E' },
+        metalWorks
+      ],
+      registrationService: [
+        { ...gangesMetalsCopy, coordinates: '22.5893, 88.3472' },
+        metalWorksCopy
+      ]
+    })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(
+      $('[data-testid="candidate"] [data-testid="map-link"]')
+        .toArray()
+        .map((link) => [$(link).text(), $(link).attr('href')])
+    ).toEqual([
+      [
+        'Satellite map of both sites (opens in new tab)',
+        'https://www.bing.com/maps?sp=point.22.589278_88.347222_2026%20site~point.22.5893_88.3472_Registration%20service%20site&style=h'
+      ],
+      [
+        'Satellite map of the 2026 site only (opens in new tab)',
+        'https://www.bing.com/maps?sp=point.22.589278_88.347222_2026%20site&style=h'
+      ]
+    ])
+  })
+
+  test('Should offer no map when neither site has coordinates', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect($('[data-testid="map-link"]')).toHaveLength(0)
+  })
+
+  test('Should show every detail of the 2026 site beside each candidate', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('002'))
+
+    const [fullDetails] = $('[data-testid="full-details"]').toArray()
+    expect(textsOf(cheerio.load($(fullDetails).html() ?? ''), 'tr')).toEqual([
+      'Field 2026 site (re-ex) This site (registration service)',
+      'ORS ID 002 002',
+      'Name Ganges Metals Ganges Metals',
+      'Address line 1 3 River Street 3 River Street',
+      'Address line 2 - -',
+      'Town Howrah Kolkata',
+      'Region - -',
+      'Postcode 711101 -',
+      'Country India India',
+      'Packaging waste category steel steel',
+      'Coordinates - -'
+    ])
   })
 
   test('Should ask about a pair a person should check, showing the site it is paired with', async () => {

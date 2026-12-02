@@ -5,6 +5,7 @@ import { orsUploadRoutes } from './constants.js'
 import { recordSiteMatchDecision } from './record-site-match-decision.js'
 import { decidableSites, decideAddressOf } from './site-decision-queue.js'
 import { siteDifferencesHtml } from './site-differences.js'
+import { satelliteMapLinkOf } from './site-map-link.js'
 import { registrationOf, yearOfDecidedSites } from './site-match-decisions.js'
 import {
   applicationsText,
@@ -24,6 +25,7 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  * @import { SiteToDecide } from './site-decision-queue.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  * @import { SitesToMatch } from './sites-to-match.js'
+ * @import { MapLink } from './site-map-link.js'
  */
 
 /**
@@ -47,6 +49,8 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  *   pairing: string | null,
  *   decidedFor: { text: string, href: string } | null,
  *   differencesHtml: string | null,
+ *   mapLink: MapLink | null,
+ *   fullDetails: { text: string }[][],
  *   consequence: string,
  *   unpairs: string | null,
  *   choice: string | null
@@ -230,6 +234,33 @@ const detailsRows = (toDecide) => [
     : [])
 ]
 
+/** @type {[keyof OverseasSiteRow, string][]} */
+const fullDetailFields = [
+  ['orsId', 'ORS ID'],
+  ['overseasReprocessorName', 'Name'],
+  ['addressLine1', 'Address line 1'],
+  ['addressLine2', 'Address line 2'],
+  ['cityOrTown', 'Town'],
+  ['stateProvinceOrRegion', 'Region'],
+  ['postcode', 'Postcode'],
+  ['destinationCountry', 'Country'],
+  ['packagingWasteCategory', 'Packaging waste category'],
+  ['coordinates', 'Coordinates']
+]
+
+/**
+ * Every field of the 2026 site beside the candidate's, as table rows.
+ *
+ * @param {OverseasSiteRow} site
+ * @param {OverseasSiteRow} candidateSite
+ */
+const fullDetailsRows = (site, candidateSite) =>
+  fullDetailFields.map(([field, label]) => [
+    { text: label },
+    { text: toDisplayValue(site[field]?.toString()) },
+    { text: toDisplayValue(candidateSite[field]?.toString()) }
+  ])
+
 /**
  * What choosing a candidate does to its ORS ID. A candidate has the same ORS
  * ID as the 2026 site if any of its applications carries it, as on the
@@ -281,6 +312,8 @@ const candidateView =
       differencesHtml: candidate.differences.length
         ? siteDifferencesHtml([site, candidate.site], candidate.differences)
         : null,
+      mapLink: satelliteMapLinkOf(site, candidate.site),
+      fullDetails: fullDetailsRows(site, candidate.site),
       consequence: consequenceText(site, candidate),
       unpairs:
         candidate.pairing?.by === 'rules' && candidate.pairing.site !== site
