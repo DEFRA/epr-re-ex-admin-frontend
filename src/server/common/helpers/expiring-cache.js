@@ -24,8 +24,8 @@
  * @returns {ExpiringCache<T>}
  */
 export const createExpiringCache = (lifetimeMs) => {
-  /** @type {Held<T> | undefined} */
-  let entry
+  /** @type {Held<T> | null} */
+  let entry = null
 
   /** @param {Held<T>} held */
   const isCurrent = ({ filledAt }) =>
@@ -48,7 +48,7 @@ export const createExpiringCache = (lifetimeMs) => {
             /** @param {unknown} error */
             (error) => {
               if (entry === filling) {
-                entry = undefined
+                entry = null
               }
               throw error
             }
@@ -58,7 +58,7 @@ export const createExpiringCache = (lifetimeMs) => {
       return filling.value
     },
     clear() {
-      entry = undefined
+      entry = null
     }
   }
 }

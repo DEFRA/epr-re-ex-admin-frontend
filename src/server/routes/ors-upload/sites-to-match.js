@@ -31,6 +31,8 @@ import { yearOfDecidedSites } from './site-match-decisions.js'
  * }} SitesToMatch
  */
 
+const FIVE_MINUTES_MS = 5 * 60 * 1000
+
 export const siteMatchDecisionsPath = '/overseas-site-match-decisions'
 
 export const matchingErrorMessage =
@@ -58,7 +60,8 @@ export const readFailureMessage = (error) =>
  *
  * @type {ExpiringCache<{ rows: RegistrationServiceSiteRow[] }>}
  */
-export const registrationServiceSitesCache = createExpiringCache(5 * 60 * 1000)
+export const registrationServiceSitesCache =
+  createExpiringCache(FIVE_MINUTES_MS)
 
 /**
  * @param {HapiRequest} request
