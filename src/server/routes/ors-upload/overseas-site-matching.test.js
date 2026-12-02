@@ -2666,7 +2666,8 @@ describe('matchOverseasSites', () => {
           differences: [],
           agreeingFields: 5,
           pairing: { site, by: 'rules' },
-          chosenBy: []
+          chosenBy: [],
+          group: 'sameName'
         },
         {
           reason: null,
@@ -2680,7 +2681,8 @@ describe('matchOverseasSites', () => {
           ],
           agreeingFields: 0,
           pairing: null,
-          chosenBy: []
+          chosenBy: [],
+          group: 'other'
         }
       ])
     })
@@ -2707,6 +2709,11 @@ describe('matchOverseasSites', () => {
         [sharesNumber, sharesLine1, sharesName]
       )
 
+      expect(matches.candidates.get(site)?.map(({ group }) => group)).toEqual([
+        'sameName',
+        'sameOrsId',
+        'other'
+      ])
       expect(candidatesOf(matches, site)).toEqual([
         {
           orsId: '001',
@@ -2785,8 +2792,14 @@ describe('matchOverseasSites', () => {
       const matches = matchOverseasSites([site], [far, noCoordinates, near])
 
       expect(
-        matches.candidates.get(site)?.map(({ site: { orsId } }) => orsId)
-      ).toEqual(['003', '002', '001'])
+        matches.candidates
+          .get(site)
+          ?.map(({ site: { orsId }, group }) => [orsId, group])
+      ).toEqual([
+        ['003', 'closeTogether'],
+        ['002', 'other'],
+        ['001', 'other']
+      ])
     })
 
     test('Should put first, of candidates sharing the same thing, the one with more fields agreeing', () => {

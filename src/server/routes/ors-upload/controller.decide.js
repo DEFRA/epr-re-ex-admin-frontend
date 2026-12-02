@@ -26,7 +26,7 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { Candidate, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
+ * @import { Candidate, CandidateGroup, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
  * @import { SiteToDecide } from './site-decision-queue.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  * @import { SitesToMatch } from './sites-to-match.js'
@@ -406,6 +406,14 @@ const stillToDecideText = (queue) => {
 
 const hideTaken = 'taken'
 
+/** @type {Record<CandidateGroup, string>} */
+const groupHeadings = {
+  sameName: 'Same name',
+  sameOrsId: 'Same ID',
+  closeTogether: 'Close together (within 50 km)',
+  other: 'Other'
+}
+
 /**
  * Whether the person chose to hide candidates already matched to another 2026
  * site.
@@ -460,7 +468,13 @@ const siteView = (read, toDecide, failure, hidesTaken) => {
     stillToDecide: stillToDecideText(read.queue),
     currentMatch: currentMatchView(toDecide),
     flagged: flag ? flaggedText(flag) : null,
-    candidates: shown.map(candidateView(toDecide)),
+    candidates: shown.map((candidate, index) => ({
+      ...candidateView(toDecide)(candidate),
+      groupHeading:
+        candidate.group === shown[index - 1]?.group
+          ? null
+          : groupHeadings[candidate.group]
+    })),
     takenToggle: taken
       ? {
           text: `${hidesTaken ? 'Show' : 'Hide'} candidates already matched to another 2026 site (${taken})`,

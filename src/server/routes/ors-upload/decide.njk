@@ -127,6 +127,9 @@
             {% endif %}
 
             {% for candidate in candidates %}
+              {% if candidate.groupHeading %}
+                <h3 class="govuk-heading-s govuk-!-margin-top-6" data-testid="candidate-group">{{ candidate.groupHeading }}</h3>
+              {% endif %}
               <div class="app-candidate" data-testid="candidate">
                 <h3 class="govuk-heading-s app-candidate__name">{{ candidate.name }}</h3>
                 <p class="govuk-body govuk-!-margin-bottom-1">ORS ID {{ candidate.orsId }}</p>

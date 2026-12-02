@@ -1122,6 +1122,19 @@ describe('decide overseas site matches integration', () => {
     })
   })
 
+  test('Should head each group of candidates once, before its first candidate', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(
+      textsOf(
+        $,
+        '[data-testid="candidate-group"], [data-testid="candidate"] .app-candidate__name'
+      )
+    ).toEqual(['Same name', 'Ganges Metals', 'Other', 'Ganges Metal Works'])
+  })
+
   describe('hiding candidates matched to another 2026 site', () => {
     const hidden = (path) => `${path}?hide=taken`
 

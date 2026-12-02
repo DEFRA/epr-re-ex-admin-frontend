@@ -80,15 +80,23 @@ import {
  * A registration service site in a 2026 site's registration that a person
  * could decide is that site: what it shares with it, if anything, what stops
  * the two being the same site, how many fields both hold and agree on, its
- * pairing, if it has one, and the 2026 sites whose decisions chose it.
+ * pairing, if it has one, the 2026 sites whose decisions chose it, and the
+ * group it is listed under.
  * @typedef {{
  *   reason: NearMatchReason | null,
  *   site: RegistrationServiceSite,
  *   differences: Difference[],
  *   agreeingFields: number,
  *   pairing: Pairing | null,
- *   chosenBy: OverseasSiteRow[]
+ *   chosenBy: OverseasSiteRow[],
+ *   group: CandidateGroup
  * }} Candidate
+ */
+
+/**
+ * What a candidate is listed under: sharing the site's name, then its ORS ID,
+ * then lying within 50 km of it, then the rest.
+ * @typedef {'sameName' | 'sameOrsId' | 'closeTogether' | 'other'} CandidateGroup
  */
 
 /**
@@ -251,6 +259,20 @@ const distanceRank = (a, b) => {
 }
 
 /**
+ * @param {{ nameRank: number, orsIdRank: number, distanceRank: number }} ranks
+ * @returns {CandidateGroup}
+ */
+const groupOf = ({ nameRank, orsIdRank, distanceRank }) => {
+  if (nameRank < nameRanks.none) {
+    return 'sameName'
+  }
+  if (orsIdRank === 0) {
+    return 'sameOrsId'
+  }
+  return distanceRank === 0 ? 'closeTogether' : 'other'
+}
+
+/**
  * Every registration service site in a 2026 site's registration, most likely
  * first: those sharing its current name, then a former name, then those
  * sharing its ORS ID, then those within 50 km, those with no distance, and
@@ -273,17 +295,21 @@ const rankedCandidatesOf = (
     .map((other) => {
       const found = nearMatchTests.find(([, test]) => test(site, other))
       const { differences, agreeingFields } = comparisonOf(site.key, other.key)
-      return {
+      const ranks = {
         nameRank: nameRanks[sharedNameOf(site.key, other.key) ?? 'none'],
         orsIdRank: Number(!sharesNumber(site, other)),
-        distanceRank: distanceRank(site.site, other.site),
+        distanceRank: distanceRank(site.site, other.site)
+      }
+      return {
+        ...ranks,
         candidate: {
           reason: found ? found[0] : null,
           site: other.site,
           differences,
           agreeingFields,
           pairing: pairings.get(other) ?? null,
-          chosenBy: choosersOf(other.site)
+          chosenBy: choosersOf(other.site),
+          group: groupOf(ranks)
         }
       }
     })
