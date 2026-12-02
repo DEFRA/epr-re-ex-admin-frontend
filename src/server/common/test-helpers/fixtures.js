@@ -23,7 +23,12 @@ export const mockUserSession = {
   sessionId: '123',
   displayName: ' John Doe',
   isAuthenticated: true,
-  scopes: ['admin.read', 'admin.write', 'admin.dlq.purge'],
+  scopes: [
+    'admin.read',
+    'admin.write',
+    'admin.dlq.purge',
+    'admin.overseas-site-match-decisions'
+  ],
   token: makeToken('user-token'),
   refreshToken: makeToken('refresh-token')
 }

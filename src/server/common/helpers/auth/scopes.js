@@ -10,5 +10,6 @@
 export const SCOPES = Object.freeze({
   adminRead: 'admin.read',
   adminWrite: 'admin.write',
-  adminDlqPurge: 'admin.dlq.purge'
+  adminDlqPurge: 'admin.dlq.purge',
+  adminOverseasSiteMatchDecisions: 'admin.overseas-site-match-decisions'
 })

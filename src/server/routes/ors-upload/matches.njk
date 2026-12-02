@@ -38,6 +38,7 @@
 
           {% set matchingRules %}
             <ul class="govuk-list govuk-list--bullet">
+              <li>A person's decision comes first. It pairs the re-ex site with the registration service copies the person chose, whatever their details, or says the site has none. The rules below pair the sites left over.</li>
               <li>A country's other names count as that country, such as USA for United States.</li>
               <li>A company's legal form, such as Ltd or GmbH, and the accents on letters are ignored.</li>
               <li>A name can also match on a former name it gives, as in "Acme (formerly Beta)", but only when address line 1 or the town agrees as well.</li>
@@ -58,6 +59,7 @@
             html: govukSummaryList({
               attributes: { "data-testid": "marks" },
               rows: [
+                { key: { text: "Decided by …" }, value: { text: "A person decided this pairing, or that the site has none, and gave the reason after the colon." } },
                 { key: { text: "Check: former name" }, value: { text: "The sites match only on a former name one of them gives." } },
                 { key: { text: "Check: several candidates" }, value: { text: "A site in the pair could also have paired with another site, so a person must judge whether it paired with the right one." } },
                 { key: { text: "Check: several ORS IDs" }, value: { text: "The registration service site has different ORS IDs on applications in the same year. A summary log could use any of them, so a person must check each one." } },
@@ -82,6 +84,9 @@
 
           <h3 class="govuk-heading-m">In re-ex only ({{ groups.reExOnly.rows.length }}{% if groups.reExOnly.sharingNumber %}, {{ groups.reExOnly.sharingNumber }} sharing an ORS ID with the registration service{% endif %})</h3>
           {{ groupTable(groups.reExOnly) }}
+
+          <h3 class="govuk-heading-m">Decided to have no registration service site ({{ groups.noCounterpart.rows.length }}{% if groups.noCounterpart.sharingNumber %}, {{ groups.noCounterpart.sharingNumber }} sharing an ORS ID with the registration service{% endif %})</h3>
+          {{ groupTable(groups.noCounterpart) }}
 
           <h3 class="govuk-heading-m">In the registration service only ({{ groups.registrationServiceOnly.rows.length }}{% if groups.registrationServiceOnly.sharingNumber %}, {{ groups.registrationServiceOnly.sharingNumber }} sharing an ORS ID with re-ex{% endif %})</h3>
           {{ groupTable(groups.registrationServiceOnly) }}

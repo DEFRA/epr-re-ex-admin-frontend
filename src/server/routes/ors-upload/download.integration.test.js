@@ -242,6 +242,41 @@ describe('ors-upload download integration', () => {
         expect(result).not.toContain('Upload ORS workbooks')
         expect($('a[href="/overseas-sites/imports"]')).toHaveLength(0)
       })
+
+      test('Should link to the matching page for a user who can read the decisions', async () => {
+        stubListResponse(mockRows)
+
+        const { result } = await server.inject({
+          method: 'GET',
+          url: pagePath,
+          auth: {
+            strategy: 'session',
+            credentials: mockUserSession
+          }
+        })
+
+        const $ = cheerio.load(result)
+        expect($('a[href^="/overseas-sites/matches"]').text()).toBe(
+          "Match these sites with the registration service's"
+        )
+      })
+
+      test('Should not link to the matching page for a user who cannot read the decisions', async () => {
+        stubListResponse(mockRows)
+        vi.mocked(getUserSession).mockResolvedValue(readOnlySession)
+
+        const { result } = await server.inject({
+          method: 'GET',
+          url: pagePath,
+          auth: {
+            strategy: 'session',
+            credentials: readOnlySession
+          }
+        })
+
+        const $ = cheerio.load(result)
+        expect($('a[href^="/overseas-sites/matches"]')).toHaveLength(0)
+      })
     })
   })
 
