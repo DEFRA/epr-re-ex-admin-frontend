@@ -94,15 +94,27 @@ const nearMatchText = ({ reason, site, pairedWith }, sites) =>
   ].join('. ')
 
 /**
+ * A line of text, followed by how the two sites differ when they do.
+ *
+ * @param {string} text
+ * @param {ComparedSites} sites
+ * @param {Difference[]} differences
+ */
+const textWithDifferencesHtml = (text, sites, differences) =>
+  `${escapeHtml(text)}${
+    differences.length ? siteDifferencesHtml(sites, differences) : ''
+  }`
+
+/**
  * @param {NearMatch} nearMatch
  * @param {ComparedSites} sites
  */
 const nearMatchHtml = (nearMatch, sites) =>
-  `${escapeHtml(nearMatchText(nearMatch, sites))}${
-    nearMatch.differences.length
-      ? siteDifferencesHtml(sites, nearMatch.differences)
-      : ''
-  }`
+  textWithDifferencesHtml(
+    nearMatchText(nearMatch, sites),
+    sites,
+    nearMatch.differences
+  )
 
 /**
  * One item for each candidate, saying what stops it pairing.
@@ -186,11 +198,11 @@ const candidatesHtml = ({
   if (!checks.length) {
     return '-'
   }
-  return `${escapeHtml(`Check: ${checks.join(', ')}`)}${
-    differences.length
-      ? siteDifferencesHtml([reEx, registrationService], differences)
-      : ''
-  }`
+  return textWithDifferencesHtml(
+    `Check: ${checks.join(', ')}`,
+    [reEx, registrationService],
+    differences
+  )
 }
 
 /** @param {RegistrationServiceSite} site */
