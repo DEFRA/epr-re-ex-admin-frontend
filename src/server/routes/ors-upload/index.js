@@ -2,6 +2,7 @@ import { orsUploadGetController } from './controller.get.js'
 import { orsDownloadController } from './controller.download.js'
 import { orsListGetController } from './controller.list.get.js'
 import { orsMatchesGetController } from './controller.matches.get.js'
+import { orsIdChangesGetController } from './controller.ors-id-changes.js'
 import {
   orsDecideQueueGetController,
   orsDecideSiteGetController,
@@ -21,6 +22,10 @@ const requireMatchDecisions = [
 ]
 
 const decidePage = { pageTitle: 'Decide overseas site matches' }
+
+const matchesPage = {
+  pageTitle: 'Overseas reprocessing sites matched with the registration service'
+}
 
 const decideSiteParams = Joi.object({
   registrationNumber: Joi.string().required(),
@@ -113,13 +118,13 @@ export const orsUpload = {
           method: 'GET',
           path: orsUploadRoutes.matches,
           ...orsMatchesGetController,
-          options: {
-            pre: requireMatchDecisions,
-            app: {
-              pageTitle:
-                'Overseas reprocessing sites matched with the registration service'
-            }
-          }
+          options: { pre: requireMatchDecisions, app: matchesPage }
+        },
+        {
+          method: 'GET',
+          path: orsUploadRoutes.orsIdChanges,
+          ...orsIdChangesGetController,
+          options: { pre: requireMatchDecisions, app: matchesPage }
         },
         ...decideRoutes
       ])
