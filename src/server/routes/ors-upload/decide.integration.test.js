@@ -9,7 +9,6 @@ import { mockUserSession } from '#server/common/test-helpers/fixtures.js'
 import {
   decisionOn,
   flagOn,
-  investigationFlagsDocument,
   madeUpRegistrationServiceCopy as copy,
   madeUpReExSite as reExSite
 } from '#server/common/test-helpers/site-match-decisions.js'
@@ -30,7 +29,7 @@ vi.mock('#server/common/helpers/fetch-waste-record-years.js', () => ({
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
- * @import { InvestigationFlag } from './investigation-flags.js'
+ * @import { InvestigationFlag } from './site-match-decisions.js'
  */
 
 const registrationNumber = 'R26ER5000490001ST'
@@ -128,32 +127,29 @@ describe('decide overseas site matches integration', () => {
    *   reEx?: OverseasSiteRow[] | number,
    *   registrationService?: RegistrationServiceSiteRow[] | number,
    *   decisions?: SiteMatchDecision[],
-   *   decisionsAfterWrite?: SiteMatchDecision[] | number,
+   *   decisionsAfterWrite?: (SiteMatchDecision | InvestigationFlag)[] | number,
    *   flags?: InvestigationFlag[],
-   *   writeStatus?: number,
-   *   clearFlagStatus?: number
-   * }} answers - a number answers that request with that status, and the
-   *   decisions after a write are those read once the page has written one;
-   *   clearFlagStatus answers only the clearing of a flag
+   *   writeStatus?: number
+   * }} answers - a number answers that request with that status, flags are
+   *   listed among the decisions, and the decisions after a write are those
+   *   read once the page has written one
    * @returns {{ method: string, path: string, contentType: string | null, accept: string | null, body: unknown }[]} the writes the page made
    */
   const stubBackend = ({
     reEx = reExSites,
     registrationService = registrationServiceSites,
     decisions = [],
-    decisionsAfterWrite = decisions,
     flags = [],
-    writeStatus,
-    clearFlagStatus = writeStatus
+    decisionsAfterWrite = [...decisions, ...flags],
+    writeStatus
   }) => {
     /** @type {{ method: string, path: string, contentType: string | null, accept: string | null, body: unknown }[]} */
     const writes = []
     /**
      * @param {Request} request
      * @param {number} status
-     * @param {number | undefined} [failWith]
      */
-    const recordWrite = async (request, status, failWith = writeStatus) => {
+    const recordWrite = async (request, status) => {
       const isDelete = request.method === 'DELETE'
       writes.push({
         method: request.method,
@@ -163,32 +159,16 @@ describe('decide overseas site matches integration', () => {
         body: isDelete ? null : await request.json()
       })
       return new HttpResponse(
-        failWith === undefined && !isDelete ? '{}' : null,
+        writeStatus === undefined && !isDelete ? '{}' : null,
         {
-          status: failWith ?? status,
+          status: writeStatus ?? status,
           headers: { 'content-type': jsonApi }
         }
       )
     }
-    const siteResource =
-      '/organisations/:organisationNumber/registrations/:registrationNumber/overseas-sites/:orsId'
     mswServer.use(
-      http.get(`${backendUrl}/overseas-site-investigation-flags`, () =>
-        HttpResponse.json(investigationFlagsDocument(flags), {
-          headers: { 'content-type': jsonApi }
-        })
-      ),
-      http.post(
-        `${backendUrl}/overseas-site-investigation-flags`,
-        ({ request }) => recordWrite(request, statusCodes.created)
-      ),
       http.delete(
-        `${backendUrl}${siteResource}/investigation-flag`,
-        ({ request }) =>
-          recordWrite(request, statusCodes.noContent, clearFlagStatus)
-      ),
-      http.delete(
-        `${backendUrl}${siteResource}/match-decision`,
+        `${backendUrl}/organisations/:organisationNumber/registrations/:registrationNumber/overseas-sites/:orsId/match-decision`,
         ({ request }) => recordWrite(request, statusCodes.noContent)
       ),
       http.get(`${backendUrl}/v1/admin/overseas-sites`, () =>
@@ -204,7 +184,9 @@ describe('decide overseas site matches integration', () => {
             : new HttpResponse(null, { status: registrationService })
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () => {
-        const read = writes.length ? decisionsAfterWrite : decisions
+        const read = writes.length
+          ? decisionsAfterWrite
+          : [...decisions, ...flags]
         return Array.isArray(read)
           ? HttpResponse.json(
               { data: read.map((attributes) => ({ attributes })) },
@@ -966,21 +948,40 @@ describe('decide overseas site matches integration', () => {
       expect(writes).toEqual([
         {
           method: 'POST',
-          path: '/overseas-site-investigation-flags',
+          path: '/overseas-site-match-decisions',
           contentType: jsonApi,
           accept: jsonApi,
           body: {
             data: {
-              type: 'overseasSiteInvestigationFlags',
+              type: 'overseasSiteMatchDecisions',
               attributes: {
                 organisationNumber: '500049',
                 registrationNumber,
                 orsId: '002',
-                note
+                counterpart: null,
+                reason: note
               }
             }
           }
         }
+      ])
+    })
+
+    test('Should flag a site a person decided by changing its decision', async () => {
+      const writes = stubBackend({ decisions: [decisionOn(gangesMetals, [])] })
+
+      await postForm(`${sitePath('002')}/flag`, { note })
+
+      expect(writes).toEqual([
+        expect.objectContaining({
+          method: 'PATCH',
+          path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/match-decision`,
+          body: {
+            data: expect.objectContaining({
+              attributes: { counterpart: null, reason: note }
+            })
+          }
+        })
       ])
     })
 
@@ -1035,7 +1036,7 @@ describe('decide overseas site matches integration', () => {
       stubBackend({
         flags: [
           flagOn(gangesMetals, note, {
-            flaggedBy: { id: 'user-2', email: 'tim@example.com' }
+            decidedBy: { id: 'user-2', email: 'tim@example.com' }
           })
         ]
       })
@@ -1056,7 +1057,7 @@ describe('decide overseas site matches integration', () => {
       expect(writes).toEqual([
         expect.objectContaining({
           method: 'DELETE',
-          path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/investigation-flag`
+          path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/match-decision`
         })
       ])
     })
@@ -1097,26 +1098,33 @@ describe('decide overseas site matches integration', () => {
       )
     })
 
-    test('Should clear the flag on a site once its decision is recorded', async () => {
+    test('Should decide a flagged site by changing its flag into the decision', async () => {
       const writes = stubBackend({ flags: [flagOn(gangesMetals, note)] })
 
-      await postForm(sitePath('002'), { choice: 'none' })
+      await postForm(sitePath('002'), { choice: 'none', reason: 'Checked' })
 
-      expect(writes.map(({ method, path }) => `${method} ${path}`)).toEqual([
-        'POST /overseas-site-match-decisions',
-        `DELETE /organisations/500049/registrations/${registrationNumber}/overseas-sites/002/investigation-flag`
+      expect(writes).toEqual([
+        expect.objectContaining({
+          method: 'PATCH',
+          path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/match-decision`,
+          body: {
+            data: expect.objectContaining({
+              attributes: { counterpart: [], reason: 'Checked' }
+            })
+          }
+        })
       ])
     })
 
-    test('Should still open the next site when the flag cannot be cleared after a decision', async () => {
-      stubBackend({
-        flags: [flagOn(gangesMetals, note)],
-        clearFlagStatus: statusCodes.internalServerError
-      })
+    test('Should leave a flagged site to the matching rules, showing their match', async () => {
+      stubBackend({ flags: [flagOn(metalWorks, note)] })
 
-      const { statusCode } = await postForm(sitePath('002'), { choice: 'none' })
+      const { $ } = await getPage(sitePath('005'))
 
-      expect(statusCode).toBe(statusCodes.found)
+      expect($('[data-testid="matched-by"]').text()).toBe(
+        'Matched by the matching rules'
+      )
+      expect($('[data-testid="clear-decision"]')).toHaveLength(0)
     })
 
     test('Should open the first site that needs a person when a flag is sent for no 2026 site', async () => {

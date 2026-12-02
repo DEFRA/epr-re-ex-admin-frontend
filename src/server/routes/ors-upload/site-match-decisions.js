@@ -36,6 +36,46 @@ export const yearOfDecidedSites = '2026'
  */
 
 /**
+ * A decision not made yet: the site needs investigating, and the reason says
+ * what.
+ * @typedef {Omit<SiteMatchDecision, 'counterpart'> & { counterpart: null }} InvestigationFlag
+ */
+
+/** @typedef {SiteMatchDecision | InvestigationFlag} RecordedDecision */
+
+/**
+ * Splits what the backend records into decisions and investigation flags.
+ *
+ * @param {RecordedDecision[]} recorded
+ */
+export const decisionsAndFlagsOf = (recorded) => ({
+  decisions: recorded.filter(
+    /** @returns {decision is SiteMatchDecision} */
+    (decision) => decision.counterpart !== null
+  ),
+  flags: recorded.filter(
+    /** @returns {decision is InvestigationFlag} */
+    (decision) => decision.counterpart === null
+  )
+})
+
+/**
+ * Finds the investigation flag on a 2026 site, if it has one.
+ *
+ * @param {InvestigationFlag[]} flags
+ * @returns {(site: OverseasSiteRow) => InvestigationFlag | undefined}
+ */
+export const flagLookup = (flags) => {
+  const flagsBySite = new Map(
+    flags.map((flag) => [
+      `${registrationOf({ orgId: flag.organisationNumber, registrationNumber: flag.registrationNumber })}#${flag.orsId}`,
+      flag
+    ])
+  )
+  return (site) => flagsBySite.get(`${registrationOf(site)}#${site.orsId}`)
+}
+
+/**
  * A registration service copy a decision chose, which no longer exists.
  * @typedef {{ decision: SiteMatchDecision, copy: ChosenCopy }} MissingCopy
  */

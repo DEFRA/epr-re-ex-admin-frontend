@@ -7,8 +7,7 @@ import { getUserSession } from '#server/common/helpers/auth/get-user-session.js'
 import { mockUserSession } from '#server/common/test-helpers/fixtures.js'
 import {
   decisionOn,
-  flagOn,
-  investigationFlagsDocument
+  flagOn
 } from '#server/common/test-helpers/site-match-decisions.js'
 import { createMockOidcServer } from '#server/common/test-helpers/mock-oidc.js'
 import { createServer } from '#server/server.js'
@@ -33,7 +32,7 @@ const registration = {
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
- * @import { InvestigationFlag } from './investigation-flags.js'
+ * @import { InvestigationFlag } from './site-match-decisions.js'
  */
 
 /**
@@ -143,7 +142,8 @@ describe('overseas sites matches integration', () => {
    *   registrationService?: RegistrationServiceSiteRow[] | number,
    *   decisions?: SiteMatchDecision[] | number,
    *   flags?: InvestigationFlag[]
-   * }} answers - a number answers that request with that status
+   * }} answers - a number answers that request with that status, and flags
+   *   are listed among the decisions
    */
   const stubBackend = ({
     reEx = [],
@@ -153,12 +153,10 @@ describe('overseas sites matches integration', () => {
   }) => {
     /** @type {string[]} */
     const reExQueries = []
+    const recorded = Array.isArray(decisions)
+      ? [...decisions, ...flags]
+      : decisions
     mswServer.use(
-      http.get(`${backendUrl}/overseas-site-investigation-flags`, () =>
-        HttpResponse.json(investigationFlagsDocument(flags), {
-          headers: { 'content-type': 'application/vnd.api+json' }
-        })
-      ),
       http.get(`${backendUrl}/v1/admin/overseas-sites`, ({ request }) => {
         reExQueries.push(new URL(request.url).search)
         return Array.isArray(reEx)
@@ -173,10 +171,10 @@ describe('overseas sites matches integration', () => {
             : new HttpResponse(null, { status: registrationService })
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
-        Array.isArray(decisions)
+        Array.isArray(recorded)
           ? HttpResponse.json(
               {
-                data: decisions.map((attributes) => ({
+                data: recorded.map((attributes) => ({
                   type: 'overseasSiteMatchDecisions',
                   id: `${attributes.organisationNumber}/${attributes.registrationNumber}/${attributes.orsId}`,
                   links: {
@@ -188,7 +186,7 @@ describe('overseas sites matches integration', () => {
               },
               { headers: { 'content-type': 'application/vnd.api+json' } }
             )
-          : new HttpResponse(null, { status: decisions })
+          : new HttpResponse(null, { status: recorded })
       )
     )
     return reExQueries
@@ -1051,9 +1049,6 @@ describe('overseas sites matches integration', () => {
         () => HttpResponse.json({})
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
-        HttpResponse.json({})
-      ),
-      http.get(`${backendUrl}/overseas-site-investigation-flags`, () =>
         HttpResponse.json({})
       )
     )

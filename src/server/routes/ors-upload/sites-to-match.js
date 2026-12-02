@@ -5,8 +5,10 @@ import {
   registrationServiceSitesPath
 } from './controller.registration-service-download.js'
 import { buildBackendPath } from './helpers.js'
-import { investigationFlagsPath } from './investigation-flags.js'
-import { yearOfDecidedSites } from './site-match-decisions.js'
+import {
+  decisionsAndFlagsOf,
+  yearOfDecidedSites
+} from './site-match-decisions.js'
 
 /**
  * @import { Boom } from '@hapi/boom'
@@ -15,12 +17,12 @@ import { yearOfDecidedSites } from './site-match-decisions.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
- * @import { InvestigationFlag, InvestigationFlagsDocument } from './investigation-flags.js'
+ * @import { InvestigationFlag, RecordedDecision } from './site-match-decisions.js'
  */
 
 /**
  * Every person's decision, as the backend serves it in JSON:API.
- * @typedef {{ data: { attributes: SiteMatchDecision }[] }} SiteMatchDecisionsDocument
+ * @typedef {{ data: { attributes: RecordedDecision }[] }} SiteMatchDecisionsDocument
  */
 
 /**
@@ -93,20 +95,19 @@ const fetchRegistrationServiceSites = (request) =>
  * @returns {Promise<SitesToMatch>}
  */
 export const fetchSitesToMatch = async (request, year) => {
-  /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }, SiteMatchDecisionsDocument, InvestigationFlagsDocument]} */
-  const [reEx, registrationService, decisions, flags] = await Promise.all([
+  /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }, SiteMatchDecisionsDocument]} */
+  const [reEx, registrationService, recorded] = await Promise.all([
     fetchJsonFromBackend(request, buildBackendPath({ year, all: true })),
     fetchRegistrationServiceSites(request),
-    fetchJsonFromBackend(request, siteMatchDecisionsPath),
-    fetchJsonFromBackend(request, investigationFlagsPath)
+    fetchJsonFromBackend(request, siteMatchDecisionsPath)
   ])
-  const isDecidedYear = year === yearOfDecidedSites
   return {
     reExRows: reEx.rows,
     registrationServiceRows: registrationService.rows,
-    decisions: isDecidedYear
-      ? decisions.data.map(({ attributes }) => attributes)
-      : [],
-    flags: isDecidedYear ? flags.data.map(({ attributes }) => attributes) : []
+    ...decisionsAndFlagsOf(
+      year === yearOfDecidedSites
+        ? recorded.data.map(({ attributes }) => attributes)
+        : []
+    )
   }
 }

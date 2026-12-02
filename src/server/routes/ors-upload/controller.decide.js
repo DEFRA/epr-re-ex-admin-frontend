@@ -3,10 +3,6 @@ import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import { orsUploadRoutes } from './constants.js'
 import {
-  clearInvestigationFlag,
-  recordInvestigationFlag
-} from './investigation-flags.js'
-import {
   clearSiteMatchDecision,
   recordSiteMatchDecision
 } from './record-site-match-decision.js'
@@ -554,7 +550,7 @@ export const orsDecideSitePostController = {
             : [],
           reason
         },
-        toDecide.decision !== undefined
+        hasRecord(toDecide)
       )
     } catch (error) {
       logger.error({
@@ -566,32 +562,18 @@ export const orsDecideSitePostController = {
         ...siteView(read, toDecide, { error: notRecordedMessage, reason })
       })
     }
-    if (toDecide.flag) {
-      await clearFlagAfterDecision(request, toDecide.site)
-    }
     return h.redirect(await addressAfterDecision(request, read.queue, toDecide))
   }
 }
 
 /**
- * A decision settles what a flag asked to investigate. The decision is
- * recorded either way, so a failure to clear the flag leaves it to clear by
- * hand.
+ * Whether the backend holds a decision or a flag for the site, which a new
+ * one changes rather than creates.
  *
- * @param {HapiRequest} request
- * @param {OverseasSiteRow} site
+ * @param {SiteToDecide} toDecide
  */
-const clearFlagAfterDecision = async (request, site) => {
-  try {
-    await clearInvestigationFlag(request, site)
-  } catch (error) {
-    logger.error({
-      err: error,
-      message:
-        'Failed to clear an overseas site investigation flag after its decision'
-    })
-  }
-}
+const hasRecord = ({ decision, flag }) =>
+  decision !== undefined || flag !== undefined
 
 /**
  * Runs an action on the 2026 site the address names, once the sites are
@@ -655,7 +637,11 @@ export const orsDecideFlagPostController = {
       }
       if (!toDecide.flag) {
         try {
-          await recordInvestigationFlag(request, toDecide.site, note)
+          await recordSiteMatchDecision(
+            request,
+            { site: toDecide.site, copies: null, reason: note },
+            hasRecord(toDecide)
+          )
         } catch (error) {
           logger.error({
             err: error,
@@ -681,7 +667,7 @@ export const orsDecideClearFlagPostController = {
   handler: (request, h) =>
     onSite(request, h, async (read, toDecide) => {
       try {
-        await clearInvestigationFlag(request, toDecide.site)
+        await clearSiteMatchDecision(request, toDecide.site)
       } catch (error) {
         logger.error({
           err: error,
