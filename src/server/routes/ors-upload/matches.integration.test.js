@@ -812,7 +812,7 @@ describe('overseas sites matches integration', () => {
     const { $ } = await getPage()
 
     expect(
-      $('[data-testid="re-ex-only"] tbody tr td:nth-child(7) > ul > li')
+      $('[data-testid="re-ex-only"] tbody td > ul > li')
         .toArray()
         .map((item) => textOf($(item).html()))
     ).toEqual([

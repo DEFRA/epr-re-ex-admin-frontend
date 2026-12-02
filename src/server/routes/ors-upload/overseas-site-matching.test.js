@@ -2498,6 +2498,23 @@ describe('matchOverseasSites', () => {
       ])
     })
 
+    test('Should judge a decision out of date when the site it chose gains a copy on another application', () => {
+      const site = reExSite()
+      const chosen = registrationServiceSite()
+      const decision = decisionOn(site, [chosen])
+      const added = registrationServiceSite({ applicationReference: 'APP-2' })
+
+      const matches = matchOverseasSites([site], [chosen, added], [decision])
+
+      expect(matches.sameNumber).toEqual([
+        expect.objectContaining({
+          reEx: site,
+          decision: null,
+          decisionOutOfDate: true
+        })
+      ])
+    })
+
     test('Should mark a site left unpaired when its decision is out of date', () => {
       const copy = registrationServiceSite()
       const decision = decisionOn(renamed, [copy])

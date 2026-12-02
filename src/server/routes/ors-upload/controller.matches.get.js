@@ -89,16 +89,16 @@ const nearMatchHtml = (nearMatch, sites) =>
  * @param {string[]} [siteLines]
  */
 const nearMatchesCell = (nearMatches, sitesWith, siteLines = []) => {
-  const lines = [
+  const items = [
     ...siteLines.map((line) => escapeHtml(line)),
     ...nearMatches.map((nearMatch) =>
       nearMatchHtml(nearMatch, sitesWith(nearMatch.site))
     )
   ]
-  return lines.length
+  return items.length
     ? {
-        html: `<ul class="govuk-list">${lines
-          .map((line) => `<li>${line}</li>`)
+        html: `<ul class="govuk-list">${items
+          .map((item) => `<li>${item}</li>`)
           .join('')}</ul>`
       }
     : { text: '-' }

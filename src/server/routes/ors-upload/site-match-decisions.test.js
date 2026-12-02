@@ -9,6 +9,7 @@ import {
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { CopyAsSeen, SiteMatchDecision } from './site-match-decisions.js'
+ * @import { RegistrationServiceSite } from './overseas-site-matching.js'
  */
 
 /**
@@ -104,13 +105,72 @@ const decision = (overrides = {}) => ({
   ...overrides
 })
 
+/**
+ * A registration service site with one copy for each row, on its application.
+ *
+ * @param {RegistrationServiceSiteRow[]} rows
+ * @returns {RegistrationServiceSite}
+ */
+const siteWithCopies = (...rows) => {
+  const [
+    {
+      year,
+      orsId,
+      applicationReference,
+      applicationStatus,
+      accreditationNumber,
+      siteId,
+      selected,
+      ...details
+    }
+  ] = rows
+  return {
+    ...details,
+    orsId: orsId ?? null,
+    severalNumbers: false,
+    applications: rows.map((row) => ({
+      year: row.year,
+      orsId: row.orsId ?? null,
+      applicationReference: row.applicationReference,
+      applicationStatus: row.applicationStatus,
+      accreditationNumber: row.accreditationNumber ?? null,
+      siteId: row.siteId,
+      selected: row.selected
+    }))
+  }
+}
+
+/**
+ * Judges the decisions where, unless the sites are given, each registration
+ * service row is a site of its own.
+ *
+ * @param {SiteMatchDecision[]} decisions
+ * @param {OverseasSiteRow[]} reExRows
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ * @param {RegistrationServiceSite[]} [registrationServiceSites]
+ */
+const judge = (
+  decisions,
+  reExRows,
+  registrationServiceRows,
+  registrationServiceSites = registrationServiceRows.map((row) =>
+    siteWithCopies(row)
+  )
+) =>
+  judgeDecisions(
+    decisions,
+    reExRows,
+    registrationServiceRows,
+    () => registrationServiceSites
+  )
+
 describe('judgeDecisions', () => {
   test('Should apply a decision whose sites are as the person saw them', () => {
     const site = reExSite()
     const copy = registrationServiceSite()
     const recorded = decision()
 
-    const judged = judgeDecisions([recorded], [site], [copy])
+    const judged = judge([recorded], [site], [copy])
 
     expect(judged.current.get(site)).toEqual({
       decision: recorded,
@@ -127,7 +187,7 @@ describe('judgeDecisions', () => {
     })
     const later = registrationServiceSite()
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [
         decision({
           counterpart: [
@@ -146,7 +206,7 @@ describe('judgeDecisions', () => {
   test('Should apply a decision that the site has no counterpart', () => {
     const site = reExSite()
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [decision({ counterpart: [] })],
       [site],
       [registrationServiceSite()]
@@ -160,7 +220,7 @@ describe('judgeDecisions', () => {
     const copy = registrationServiceSite({ applicationReference: null })
     const { applicationReference, ...seenWithoutReference } = seenCopy()
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [decision({ counterpart: [seenWithoutReference] })],
       [site],
       [copy]
@@ -175,7 +235,7 @@ describe('judgeDecisions', () => {
       stateProvinceOrRegion: undefined
     })
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [decision()],
       [site],
       [registrationServiceSite({ addressLine2: '' })]
@@ -205,7 +265,7 @@ describe('judgeDecisions', () => {
   ])('Should judge a decision stale when %s', (_, copies) => {
     const site = reExSite()
 
-    const judged = judgeDecisions([decision()], [site], copies)
+    const judged = judge([decision()], [site], copies)
 
     expect(judged.current.size).toBe(0)
     expect([...judged.stale]).toEqual([site])
@@ -221,16 +281,56 @@ describe('judgeDecisions', () => {
     (_, overrides) => {
       const site = reExSite(overrides)
 
-      const judged = judgeDecisions(
-        [decision()],
-        [site],
-        [registrationServiceSite()]
-      )
+      const judged = judge([decision()], [site], [registrationServiceSite()])
 
       expect(judged.current.size).toBe(0)
       expect([...judged.stale]).toEqual([site])
     }
   )
+
+  test('Should judge a decision stale when the chosen site has a copy it does not name', () => {
+    const site = reExSite()
+    const chosen = registrationServiceSite()
+    const later = registrationServiceSite({
+      year: 2028,
+      applicationReference: 'APP-2'
+    })
+
+    const judged = judge(
+      [decision()],
+      [site],
+      [chosen, later],
+      [siteWithCopies(chosen, later)]
+    )
+
+    expect(judged.current.size).toBe(0)
+    expect([...judged.stale]).toEqual([site])
+  })
+
+  test('Should apply a decision that names every copy of the chosen site', () => {
+    const site = reExSite()
+    const chosen = registrationServiceSite()
+    const later = registrationServiceSite({
+      year: 2028,
+      applicationReference: 'APP-2'
+    })
+
+    const judged = judge(
+      [
+        decision({
+          counterpart: [
+            seenCopy(),
+            seenCopy({ year: 2028, applicationReference: 'APP-2' })
+          ]
+        })
+      ],
+      [site],
+      [chosen, later],
+      [siteWithCopies(chosen, later)]
+    )
+
+    expect(judged.current.get(site)?.copies).toEqual([chosen, later])
+  })
 
   test('Should judge stale both decisions that name the same copy', () => {
     const first = reExSite()
@@ -240,7 +340,7 @@ describe('judgeDecisions', () => {
       addressLine1: '7 Dock Road'
     })
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [
         decision(),
         decision({
@@ -273,7 +373,7 @@ describe('judgeDecisions', () => {
       addressLine1: '7 Dock Road'
     })
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [
         decision(),
         decision({
@@ -294,7 +394,7 @@ describe('judgeDecisions', () => {
   })
 
   test('Should ignore a decision whose 2026 site is gone', () => {
-    const judged = judgeDecisions(
+    const judged = judge(
       [decision({ orsId: '009' })],
       [reExSite()],
       [registrationServiceSite()]
@@ -308,7 +408,7 @@ describe('judgeDecisions', () => {
     const first = reExSite()
     const second = reExSite()
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [decision()],
       [first, second],
       [registrationServiceSite()]
@@ -325,7 +425,7 @@ describe('judgeDecisions', () => {
     })
     const decided = reExSite()
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [decision()],
       [otherOrganisation, otherRegistration, decided],
       [registrationServiceSite()]
@@ -400,7 +500,7 @@ describe('copyAsSeen', () => {
       registrationServiceSite({ year: 2026, applicationReference: 'APP-0' })
     ]
 
-    const judged = judgeDecisions(
+    const judged = judge(
       [
         decision({
           site: siteAsSeen(site),
