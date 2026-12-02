@@ -119,14 +119,17 @@ describe('decide overseas site matches integration', () => {
    *   reEx?: OverseasSiteRow[] | number,
    *   registrationService?: RegistrationServiceSiteRow[] | number,
    *   decisions?: SiteMatchDecision[],
+   *   decisionsAfterWrite?: SiteMatchDecision[] | number,
    *   writeStatus?: number
-   * }} answers - a number answers that request with that status
+   * }} answers - a number answers that request with that status, and the
+   *   decisions after a write are those read once the page has written one
    * @returns {{ method: string, path: string, contentType: string | null, accept: string | null, body: unknown }[]} the writes the page made
    */
   const stubBackend = ({
     reEx = reExSites,
     registrationService = registrationServiceSites,
     decisions = [],
+    decisionsAfterWrite = decisions,
     writeStatus
   }) => {
     /** @type {{ method: string, path: string, contentType: string | null, accept: string | null, body: unknown }[]} */
@@ -161,12 +164,15 @@ describe('decide overseas site matches integration', () => {
             ? HttpResponse.json({ rows: registrationService })
             : new HttpResponse(null, { status: registrationService })
       ),
-      http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
-        HttpResponse.json(
-          { data: decisions.map((attributes) => ({ attributes })) },
-          { headers: { 'content-type': jsonApi } }
-        )
-      ),
+      http.get(`${backendUrl}/overseas-site-match-decisions`, () => {
+        const read = writes.length ? decisionsAfterWrite : decisions
+        return Array.isArray(read)
+          ? HttpResponse.json(
+              { data: read.map((attributes) => ({ attributes })) },
+              { headers: { 'content-type': jsonApi } }
+            )
+          : new HttpResponse(null, { status: read })
+      }),
       http.post(`${backendUrl}/overseas-site-match-decisions`, ({ request }) =>
         recordWrite(request, statusCodes.created)
       ),
@@ -452,9 +458,9 @@ describe('decide overseas site matches integration', () => {
     )
   })
 
-  test('Should say when a stale decision changed nothing a person can see', async () => {
+  test('Should name the other 2026 site whose decision chose the same registration service site, offering it no choice', async () => {
     const otherSite = { ...volgaFibres, orsId: '008' }
-    stubBackend({
+    const writes = stubBackend({
       reEx: [...reExSites, otherSite],
       decisions: [
         decisionOn(gangesMetals, [gangesMetalsCopy]),
@@ -463,9 +469,57 @@ describe('decide overseas site matches integration', () => {
     })
 
     const { $ } = await getPage(sitePath('002'))
+    const { $: $refused } = await postForm(sitePath('002'), {
+      choice: choiceOf(gangesMetalsCopy)
+    })
 
     expect(textsOf($, '[data-testid="stale-decision"] p')[1]).toBe(
-      'Since then, another decision chose the same registration service site, or that site gained a copy the decision does not name. Check it again.'
+      'Since then, the decision for 2026 site 008, Volga Fibres, 5 Quay Road chose the same registration service site. Check it again.'
+    )
+    const [contested] = $('[data-testid="candidate"]').toArray()
+    expect(
+      $(contested).find('[data-testid="decided-for"] a').attr('href')
+    ).toBe(sitePath('008'))
+    expect($(contested).find('button')).toHaveLength(0)
+    expect(writes).toEqual([])
+    expect($refused('.govuk-error-summary').text()).toContain(
+      'Another 2026 site is decided to be the registration service site you chose. Change that decision first.'
+    )
+  })
+
+  test('Should offer a registration service site that a decision stale for another reason also chose', async () => {
+    const otherSite = { ...volgaFibres, orsId: '008' }
+    stubBackend({
+      reEx: [...reExSites, otherSite],
+      decisions: [
+        decisionOn(gangesMetals, [gangesMetalsCopy]),
+        decisionOn(otherSite, [
+          gangesMetalsCopy,
+          copy({ siteId: 9, orsId: '009' })
+        ])
+      ]
+    })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    const [chosen] = $('[data-testid="candidate"]').toArray()
+    expect($(chosen).find('[data-testid="decided-for"]')).toHaveLength(0)
+    expect($(chosen).find('button').val()).toBe(choiceOf(gangesMetalsCopy))
+  })
+
+  test('Should say when the chosen registration service site gained a copy the decision does not name', async () => {
+    stubBackend({
+      registrationService: [
+        gangesMetalsEarlierCopy,
+        ...registrationServiceSites
+      ],
+      decisions: [decisionOn(gangesMetals, [gangesMetalsCopy])]
+    })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(textsOf($, '[data-testid="stale-decision"] p')[1]).toBe(
+      'Since then, the registration service site it chose has gained a copy the decision does not name. Check it again.'
     )
   })
 
@@ -562,18 +616,45 @@ describe('decide overseas site matches integration', () => {
     expect(headers.location).toBe(queuePath)
   })
 
+  test('Should open the next site that still needs a person once the decision is recorded', async () => {
+    stubBackend({
+      decisionsAfterWrite: [
+        decisionOn(gangesMetals, []),
+        decisionOn(volgaFibres, [], { reason: 'Decided by a colleague' })
+      ]
+    })
+
+    const { headers } = await postForm(sitePath('002'), { choice: 'none' })
+
+    expect(headers.location).toBe(queuePath)
+  })
+
+  test('Should open the queue when the sites cannot be read again once the decision is recorded', async () => {
+    stubBackend({ decisionsAfterWrite: statusCodes.internalServerError })
+
+    const { headers } = await postForm(sitePath('002'), { choice: 'none' })
+
+    expect(headers.location).toBe(queuePath)
+  })
+
   test('Should say the decision was not recorded when the backend refuses it, keeping the site open', async () => {
     stubBackend({ writeStatus: statusCodes.internalServerError })
 
     const { $, statusCode } = await postForm(sitePath('002'), {
-      choice: 'none'
+      choice: 'none',
+      reason: 'No such site in the registration service'
     })
 
     expect(statusCode).toBe(statusCodes.ok)
     expect($('.govuk-error-summary').text()).toContain(
       'Your decision was not recorded. Please try again.'
     )
+    expect($('.govuk-error-summary a').attr('href')).toBe('#candidates')
+    expect($('#candidates').text()).toBe('Registration service candidates')
     expect($('[data-testid="site-name"]').text().trim()).toBe('Ganges Metals')
+    expect($('textarea[name="reason"]').text()).toBe(
+      'No such site in the registration service'
+    )
   })
 
   test('Should ask for a choice again when the chosen registration service site is no longer a candidate', async () => {
@@ -663,7 +744,8 @@ describe('decide overseas site matches integration', () => {
     ).toEqual(['Address', 'Country', 'Packaging waste category'])
     expect(
       textsOf($, '[data-testid="candidate"] [data-testid="chosen-before"]')
-    ).toEqual(['Chosen before'])
+    ).toEqual([])
+    expect(candidatesOf($)[0]).toContain('Chosen for this 2026 site')
     expect($('[data-testid="skip"]').attr('href')).toBe(sitePath('002'))
   })
 

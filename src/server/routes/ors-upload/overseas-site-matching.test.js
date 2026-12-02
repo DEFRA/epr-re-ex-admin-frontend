@@ -2569,7 +2569,8 @@ describe('matchOverseasSites', () => {
           site: expect.objectContaining({ orsId: '001' }),
           differences: [],
           agreeingFields: 5,
-          pairing: { site, by: 'rules' }
+          pairing: { site, by: 'rules' },
+          chosenBy: []
         },
         {
           reason: null,
@@ -2582,7 +2583,8 @@ describe('matchOverseasSites', () => {
             'packagingWasteCategory'
           ],
           agreeingFields: 0,
-          pairing: null
+          pairing: null,
+          chosenBy: []
         }
       ])
     })

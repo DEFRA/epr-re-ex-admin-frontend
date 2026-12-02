@@ -44,6 +44,11 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
 /** @typedef {ReturnType<typeof changesSinceDecision>} ChangesSinceDecision */
 
 /**
+ * A decision about the site that has gone stale, and what has changed since.
+ * @typedef {{ decision: SiteMatchDecision, changes: ChangesSinceDecision }} StaleDecision
+ */
+
+/**
  * A candidate as the page shows it. A candidate another site's decision chose
  * offers no choice, only a link to that site.
  * @typedef {{
@@ -112,18 +117,40 @@ const findSite = (sites, { registrationNumber, orsId }) =>
   )
 
 /**
- * The address of the next site that needs a person, coming back round to the
- * first, or of the queue when no other site needs one.
+ * The address of the next site in the queue that still needs a person, coming
+ * back round to the first, or of the queue when no other site does.
  *
  * @param {SiteToDecide[]} queue
  * @param {SiteToDecide} toDecide
+ * @param {(site: OverseasSiteRow) => boolean} [stillNeedsPerson]
  */
-const nextAddress = (queue, toDecide) => {
+const nextAddress = (queue, toDecide, stillNeedsPerson = () => true) => {
   const index = queue.indexOf(toDecide)
-  const others = [...queue.slice(index + 1), ...queue.slice(0, index)].filter(
-    (other) => other !== toDecide
+  const next = [...queue.slice(index + 1), ...queue.slice(0, index)].find(
+    (other) => other !== toDecide && stillNeedsPerson(other.site)
   )
-  return others.length ? addressOfSite(others[0].site) : orsUploadRoutes.decide
+  return next ? addressOfSite(next.site) : orsUploadRoutes.decide
+}
+
+/**
+ * The address of the site to open once a decision is recorded: the next in
+ * the queue as it was that still needs a person, read again since the
+ * decision may have changed which do.
+ *
+ * @param {HapiRequest} request
+ * @param {SiteToDecide[]} queue
+ * @param {SiteToDecide} decided
+ */
+const addressAfterDecision = async (request, queue, decided) => {
+  try {
+    const { queue: queueNow } = await readQueue(request)
+    const stillQueued = new Set(queueNow.map(({ site }) => addressOfSite(site)))
+    return nextAddress(queue, decided, (site) =>
+      stillQueued.has(addressOfSite(site))
+    )
+  } catch {
+    return orsUploadRoutes.decide
+  }
 }
 
 /** @param {Pick<SiteApplication, 'year' | 'applicationReference' | 'siteId'>} application */
@@ -140,13 +167,14 @@ const isChosen = (candidate, choice) =>
   )
 
 /**
- * The 2026 site whose decision chose the candidate, other than this one.
+ * The 2026 site, other than this one, whose decision chose the candidate and
+ * holds, or is stale only because another decision chose it too.
  *
  * @param {OverseasSiteRow} site
  * @param {Candidate} candidate
  */
-const decidedForOtherSite = (site, { pairing }) =>
-  pairing?.by === 'decision' && pairing.site !== site ? pairing.site : null
+const decidedForOtherSite = (site, { chosenBy }) =>
+  chosenBy.find((chooser) => chooser !== site) ?? null
 
 /**
  * The registration service rows of a candidate's copies, in the order of its
@@ -178,8 +206,15 @@ const fieldsText = (fields) =>
 const fieldsChangedText = (fields) =>
   `${fieldsText(fields)} ${new Set(fields).size > 1 ? 'have' : 'has'} changed`
 
-/** @param {ChangesSinceDecision} changes */
-const whatChangedText = (changes) => {
+/** @param {OverseasSiteRow} site */
+const decisionForText = (site) =>
+  `the decision for 2026 site ${orsIdText(site.orsId)}, ${siteText(site)} chose the same registration service site`
+
+/**
+ * @param {ChangesSinceDecision} changes
+ * @param {OverseasSiteRow[]} contestedBy - the other 2026 sites whose decisions chose the same registration service site
+ */
+const whatChangedText = (changes, contestedBy) => {
   const copyFields = changes.copies.flatMap(({ changed }) => changed)
   const parts = [
     ...(changes.site.length
@@ -192,11 +227,12 @@ const whatChangedText = (changes) => {
       : []),
     ...(changes.gone.length
       ? ['a registration service site it chose has gone']
-      : [])
+      : []),
+    ...contestedBy.map(decisionForText)
   ]
   return parts.length
     ? listText(parts)
-    : 'another decision chose the same registration service site, or that site gained a copy the decision does not name'
+    : 'the registration service site it chose has gained a copy the decision does not name'
 }
 
 /** @param {SiteMatchDecision} decision */
@@ -283,10 +319,10 @@ const pairingText = (site, { pairing }) => {
 
 /**
  * @param {Candidate} candidate
- * @param {SiteMatchDecision | undefined} decision
+ * @param {SiteMatchDecision} decision
  */
 const isChosenBefore = (candidate, decision) =>
-  (decision?.counterpart ?? []).some((seen) =>
+  decision.counterpart.some((seen) =>
     candidate.site.applications.some((application) =>
       isCopyNamed(application, seen)
     )
@@ -297,10 +333,10 @@ const isChosenBefore = (candidate, decision) =>
  * chose them.
  *
  * @param {Candidate} candidate
- * @param {ChangesSinceDecision | null} changes
+ * @param {StaleDecision | null} stale
  */
-const changedFieldsOf = (candidate, changes) =>
-  (changes?.copies ?? [])
+const changedFieldsOf = (candidate, stale) =>
+  (stale?.changes.copies ?? [])
     .filter(({ seen }) =>
       candidate.site.applications.some((application) =>
         isCopyNamed(application, seen)
@@ -310,14 +346,14 @@ const changedFieldsOf = (candidate, changes) =>
 
 /**
  * @param {SiteToDecide} toDecide
- * @param {ChangesSinceDecision | null} changes
+ * @param {StaleDecision | null} stale
  * @returns {(candidate: Candidate) => CandidateView}
  */
 const candidateView =
-  ({ site, decision }, changes) =>
+  ({ site }, stale) =>
   (candidate) => {
     const decidedFor = decidedForOtherSite(site, candidate)
-    const changedFields = changedFieldsOf(candidate, changes)
+    const changedFields = changedFieldsOf(candidate, stale)
     return {
       name: toDisplayValue(candidate.site.overseasReprocessorName),
       orsId: orsIdText(candidate.site.orsId),
@@ -340,7 +376,7 @@ const candidateView =
         candidate.pairing?.by === 'rules' && candidate.pairing.site !== site
           ? `Unpairs 2026 site ${orsIdText(candidate.pairing.site.orsId)}`
           : null,
-      chosenBefore: isChosenBefore(candidate, decision),
+      chosenBefore: stale !== null && isChosenBefore(candidate, stale.decision),
       changedSince: changedFields.length
         ? `Changed since the decision: ${fieldsText(changedFields)}`
         : null,
@@ -353,16 +389,24 @@ const candidateView =
  * gone stale says what changed since.
  *
  * @param {SiteToDecide} toDecide
- * @param {ChangesSinceDecision | null} changes
+ * @param {StaleDecision | null} stale
  */
-const decisionView = ({ decision }, changes) => {
+const decisionView = ({ site, decision, candidates }, stale) => {
   if (!decision) {
     return null
   }
+  const contestedBy = [
+    ...new Set(
+      candidates
+        .filter((candidate) => isChosenBefore(candidate, decision))
+        .flatMap(({ chosenBy }) => chosenBy)
+        .filter((chooser) => chooser !== site)
+    )
+  ]
   return {
     decided: decidedOnText(decision),
-    changed: changes
-      ? `Since then, ${whatChangedText(changes)}. Check it again.`
+    changed: stale
+      ? `Since then, ${whatChangedText(stale.changes, contestedBy)}. Check it again.`
       : null
   }
 }
@@ -370,22 +414,31 @@ const decisionView = ({ decision }, changes) => {
 /**
  * @param {DecideQueue} read
  * @param {SiteToDecide} toDecide
- * @param {string} [error]
+ * @param {{ error: string, reason: string }} [failure] - why a decision was not recorded, and the reason the person gave
  */
-const siteView = (read, toDecide, error) => {
+const siteView = (read, toDecide, failure) => {
   const { site, decision, checks } = toDecide
-  const changes =
+  /** @type {StaleDecision | null} */
+  const stale =
     decision && checks.includes('decisionOutOfDate')
-      ? changesSinceDecision(decision, site, read.registrationServiceRows)
+      ? {
+          decision,
+          changes: changesSinceDecision(
+            decision,
+            site,
+            read.registrationServiceRows
+          )
+        }
       : null
   return {
-    error,
+    error: failure?.error,
+    reason: failure?.reason,
     siteHeading: `Registration ${site.registrationNumber}, 2026 ORS ID ${site.orsId}`,
     siteName: toDisplayValue(site.overseasReprocessorName),
     siteDetails: detailsRows(toDecide),
     stillToDecide: `${read.queue.length} ${read.queue.length === 1 ? 'site still needs' : 'sites still need'} a person.`,
-    decision: decisionView(toDecide, changes),
-    candidates: toDecide.candidates.map(candidateView(toDecide, changes)),
+    decision: decisionView(toDecide, stale),
+    candidates: toDecide.candidates.map(candidateView(toDecide, stale)),
     noneChoice,
     postUrl: addressOfSite(site),
     skipUrl: nextAddress(read.queue, toDecide)
@@ -492,7 +545,10 @@ export const orsDecideSitePostController = {
     )
     const refusal = refusalOf(toDecide, choice, chosen)
     if (refusal) {
-      return h.view(view, { pageTitle, ...siteView(read, toDecide, refusal) })
+      return h.view(view, {
+        pageTitle,
+        ...siteView(read, toDecide, { error: refusal, reason })
+      })
     }
     try {
       await recordSiteMatchDecision(
@@ -513,9 +569,9 @@ export const orsDecideSitePostController = {
       })
       return h.view(view, {
         pageTitle,
-        ...siteView(read, toDecide, notRecordedMessage)
+        ...siteView(read, toDecide, { error: notRecordedMessage, reason })
       })
     }
-    return h.redirect(nextAddress(read.queue, toDecide))
+    return h.redirect(await addressAfterDecision(request, read.queue, toDecide))
   }
 }

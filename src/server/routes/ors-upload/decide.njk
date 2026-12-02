@@ -14,7 +14,7 @@
         {% if error %}
           {{ govukErrorSummary({
             titleText: "There is a problem",
-            errorList: [{ text: error }]
+            errorList: [{ text: error, href: "#candidates" }]
           }) }}
         {% endif %}
 
@@ -63,10 +63,11 @@
               name: "reason",
               id: "reason",
               rows: 2,
+              value: reason,
               label: { text: "Reason for your choice (optional)", classes: "govuk-label--s" }
             }) }}
 
-            <h2 class="govuk-heading-m">Registration service candidates</h2>
+            <h2 class="govuk-heading-m" id="candidates">Registration service candidates</h2>
 
             {% for candidate in candidates %}
               <div class="app-candidate" data-testid="candidate">

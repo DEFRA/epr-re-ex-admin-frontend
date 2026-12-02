@@ -65,10 +65,12 @@ export const yearOfDecidedSites = '2026'
 
 /**
  * The 2026 sites whose decisions hold, and those whose decisions have gone
- * stale and so need a person again.
+ * stale and so need a person again. A stale decision is contested when it
+ * would hold but for another decision choosing one of the same copies.
  * @typedef {{
  *   current: Map<OverseasSiteRow, CurrentDecision>,
- *   stale: Set<OverseasSiteRow>
+ *   stale: Set<OverseasSiteRow>,
+ *   contested: Map<OverseasSiteRow, CurrentDecision>
  * }} JudgedDecisions
  */
 
@@ -343,7 +345,7 @@ export const judgeDecisions = (
   sitesFormedWith
 ) => {
   /** @type {JudgedDecisions} */
-  const judged = { current: new Map(), stale: new Set() }
+  const judged = { current: new Map(), stale: new Set(), contested: new Map() }
   /** @type {Map<RegistrationServiceSiteRow, OverseasSiteRow[]>} */
   const choosersOfCopy = new Map()
   /** @param {OverseasSiteRow} site */
@@ -370,6 +372,7 @@ export const judgeDecisions = (
     }
   }
 
+  const asSeen = new Map(judged.current)
   for (const choosers of choosersOfCopy.values()) {
     if (choosers.length > 1) {
       choosers.forEach(goStale)
@@ -377,9 +380,11 @@ export const judgeDecisions = (
   }
 
   const registrationServiceSites = sitesFormedWith([...choosersOfCopy.keys()])
-  for (const [site, { decision }] of judged.current) {
-    if (leavesOutACopy(decision, registrationServiceSites)) {
+  for (const [site, held] of asSeen) {
+    if (leavesOutACopy(held.decision, registrationServiceSites)) {
       goStale(site)
+    } else if (!judged.current.has(site)) {
+      judged.contested.set(site, held)
     }
   }
   return judged

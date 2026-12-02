@@ -305,6 +305,7 @@ describe('judgeDecisions', () => {
 
     expect(judged.current.size).toBe(0)
     expect([...judged.stale]).toEqual([site])
+    expect(judged.contested.size).toBe(0)
   })
 
   test('Should apply a decision that names every copy of the chosen site', () => {
@@ -332,7 +333,7 @@ describe('judgeDecisions', () => {
     expect(judged.current.get(site)?.copies).toEqual([chosen, later])
   })
 
-  test('Should judge stale both decisions that name the same copy', () => {
+  test('Should judge stale both decisions that name the same copy, as contested', () => {
     const first = reExSite()
     const second = reExSite({
       orsId: '002',
@@ -363,6 +364,10 @@ describe('judgeDecisions', () => {
 
     expect(judged.current.size).toBe(0)
     expect([...judged.stale]).toEqual([first, second])
+    expect([...judged.contested.keys()]).toEqual([first, second])
+    expect(judged.contested.get(first)?.copies).toEqual([
+      registrationServiceSite()
+    ])
   })
 
   test('Should apply a decision whose copy is also named by a stale decision', () => {
@@ -391,6 +396,7 @@ describe('judgeDecisions', () => {
 
     expect([...judged.current.keys()]).toEqual([current])
     expect([...judged.stale]).toEqual([changed])
+    expect(judged.contested.size).toBe(0)
   })
 
   test('Should ignore a decision whose 2026 site is gone', () => {

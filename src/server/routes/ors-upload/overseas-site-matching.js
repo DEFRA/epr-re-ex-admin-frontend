@@ -6,7 +6,11 @@ import {
   sameSiteUnder,
   sharesNumber
 } from './site-comparison.js'
-import { judgeDecisions, registrationOf } from './site-match-decisions.js'
+import {
+  isCopyNamed,
+  judgeDecisions,
+  registrationOf
+} from './site-match-decisions.js'
 import {
   holdersIn,
   numberMovesIn,
@@ -73,14 +77,16 @@ import {
 /**
  * A registration service site in a 2026 site's registration that a person
  * could decide is that site: what it shares with it, if anything, what stops
- * the two being the same site, how many fields both hold and agree on, and its
- * pairing, if it has one.
+ * the two being the same site, how many fields both hold and agree on, its
+ * pairing, if it has one, and the 2026 sites whose decisions chose it and hold,
+ * or are stale only because another decision chose it too.
  * @typedef {{
  *   reason: NearMatchReason | null,
  *   site: RegistrationServiceSite,
  *   differences: Difference[],
  *   agreeingFields: number,
- *   pairing: Pairing | null
+ *   pairing: Pairing | null,
+ *   chosenBy: OverseasSiteRow[]
  * }} Candidate
  */
 
@@ -232,9 +238,15 @@ const reasonRank = (reason) => {
  * @param {KeyedSite<OverseasSiteRow>} site
  * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
  * @param {Map<KeyedSite<RegistrationServiceSite>, Pairing>} pairings - each paired registration service site's pairing
+ * @param {(candidate: RegistrationServiceSite) => OverseasSiteRow[]} choosersOf - the 2026 sites whose decisions chose a registration service site
  * @returns {Candidate[]}
  */
-const rankedCandidatesOf = (site, registrationServiceSites, pairings) =>
+const rankedCandidatesOf = (
+  site,
+  registrationServiceSites,
+  pairings,
+  choosersOf
+) =>
   registrationServiceSites
     .map((other) => {
       const found = nearMatchTests.find(([, test]) => test(site, other))
@@ -244,7 +256,8 @@ const rankedCandidatesOf = (site, registrationServiceSites, pairings) =>
         site: other.site,
         differences,
         agreeingFields,
-        pairing: pairings.get(other) ?? null
+        pairing: pairings.get(other) ?? null,
+        chosenBy: choosersOf(other.site)
       }
     })
     .sort(
@@ -817,10 +830,23 @@ const addCandidates = (
       { site: r.site, by: decisions.current.has(r.site) ? 'decision' : 'rules' }
     ])
   )
+  const choosers = reExSites.flatMap(({ site }) => {
+    const held = decisions.current.get(site) ?? decisions.contested.get(site)
+    return held ? [{ site, counterpart: held.decision.counterpart }] : []
+  })
+  /** @param {RegistrationServiceSite} candidate */
+  const choosersOf = (candidate) =>
+    choosers
+      .filter(({ counterpart }) =>
+        candidate.applications.some((application) =>
+          counterpart.some((seen) => isCopyNamed(application, seen))
+        )
+      )
+      .map(({ site }) => site)
   for (const r of reExSites) {
     matches.candidates.set(
       r.site,
-      rankedCandidatesOf(r, registrationServiceSites, pairings)
+      rankedCandidatesOf(r, registrationServiceSites, pairings, choosersOf)
     )
   }
 }
