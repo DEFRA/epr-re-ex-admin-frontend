@@ -1,10 +1,11 @@
+import { orsUploadRoutes } from './constants.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
 import { registrationOf } from './site-match-decisions.js'
 
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { Candidate, RegistrationServiceSite, SitePair } from './overseas-site-matching.js'
+ * @import { Candidate, OverseasSiteMatches, RegistrationServiceSite, SitePair } from './overseas-site-matching.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  */
 
@@ -58,29 +59,26 @@ const byRegistrationThenOrsId = (a, b) =>
   ) || String(a.site.orsId).localeCompare(String(b.site.orsId))
 
 /**
- * Every 2026 site a person can decide, in the order they are asked about, by
- * registration number and ORS ID. A site needs a person when the matching page
- * pairs it with a Check mark and no decision pairs it, or when it is in re-ex
- * only. A site with
- * no ORS ID is left out, since a decision is recorded against its ORS ID, and
- * so is a site in a registration the registration service holds no sites for.
+ * The address of a 2026 site's page on "Decide overseas site matches".
  *
- * @param {OverseasSiteRow[]} reExRows - the 2026 sites
- * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ * @param {Pick<OverseasSiteRow, 'registrationNumber' | 'orsId'>} site
+ */
+export const decideAddressOf = ({ registrationNumber, orsId }) =>
+  `${orsUploadRoutes.decide}/${encodeURIComponent(String(registrationNumber))}/${encodeURIComponent(String(orsId))}`
+
+/**
+ * Every 2026 site a person can decide among the matched sites, in the order
+ * they are asked about, by registration number and ORS ID. A site needs a
+ * person when the matching page pairs it with a Check mark and no decision
+ * pairs it, or when it is in re-ex only. A site with no ORS ID is left out,
+ * since a decision is recorded against its ORS ID, and so is a site in a
+ * registration the registration service holds no sites for.
+ *
+ * @param {OverseasSiteMatches} matches - the 2026 sites, matched
  * @param {SiteMatchDecision[]} decisions - every person's decision
  * @returns {SiteToDecide[]}
  */
-export const decidableSites = (
-  reExRows,
-  registrationServiceRows,
-  decisions
-) => {
-  const matches = matchOverseasSites(
-    reExRows,
-    registrationServiceRows,
-    decisions
-  )
-
+export const decidableSitesOf = (matches, decisions) => {
   /** @param {OverseasSiteRow} site */
   const decisionOf = (site) =>
     decisions.find(
@@ -128,6 +126,19 @@ export const decidableSites = (
     })
     .sort(byRegistrationThenOrsId)
 }
+
+/**
+ * Every 2026 site a person can decide, in the order they are asked about.
+ *
+ * @param {OverseasSiteRow[]} reExRows - the 2026 sites
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ * @param {SiteMatchDecision[]} decisions - every person's decision
+ */
+export const decidableSites = (reExRows, registrationServiceRows, decisions) =>
+  decidableSitesOf(
+    matchOverseasSites(reExRows, registrationServiceRows, decisions),
+    decisions
+  )
 
 /**
  * The 2026 sites a person must decide, in the order they are asked about.

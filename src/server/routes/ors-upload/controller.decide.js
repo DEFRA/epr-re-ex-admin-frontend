@@ -3,7 +3,7 @@ import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import { orsUploadRoutes } from './constants.js'
 import { recordSiteMatchDecision } from './record-site-match-decision.js'
-import { decidableSites } from './site-decision-queue.js'
+import { decidableSites, decideAddressOf } from './site-decision-queue.js'
 import { siteDifferencesHtml } from './site-differences.js'
 import { registrationOf, yearOfDecidedSites } from './site-match-decisions.js'
 import {
@@ -67,10 +67,6 @@ const choiceChangedMessage =
 const choiceDecidedElsewhereMessage =
   'Another 2026 site is decided to be the registration service site you chose. Change that decision first.'
 
-/** @param {OverseasSiteRow} site */
-const addressOfSite = ({ registrationNumber, orsId }) =>
-  `${orsUploadRoutes.decide}/${encodeURIComponent(String(registrationNumber))}/${encodeURIComponent(String(orsId))}`
-
 /**
  * @param {HapiRequest} request
  * @returns {Promise<DecideQueue>}
@@ -112,7 +108,7 @@ const nextAddress = (queue, toDecide, stillNeedsPerson = () => true) => {
   const next = [...queue.slice(index + 1), ...queue.slice(0, index)].find(
     (other) => other !== toDecide && stillNeedsPerson(other.site)
   )
-  return next ? addressOfSite(next.site) : orsUploadRoutes.decide
+  return next ? decideAddressOf(next.site) : orsUploadRoutes.decide
 }
 
 /**
@@ -127,9 +123,11 @@ const nextAddress = (queue, toDecide, stillNeedsPerson = () => true) => {
 const addressAfterDecision = async (request, queue, decided) => {
   try {
     const { queue: queueNow } = await readQueue(request)
-    const stillQueued = new Set(queueNow.map(({ site }) => addressOfSite(site)))
+    const stillQueued = new Set(
+      queueNow.map(({ site }) => decideAddressOf(site))
+    )
     return nextAddress(queue, decided, (site) =>
-      stillQueued.has(addressOfSite(site))
+      stillQueued.has(decideAddressOf(site))
     )
   } catch {
     return orsUploadRoutes.decide
@@ -275,7 +273,7 @@ const candidateView =
       decidedFor: decidedFor
         ? {
             text: `Decided for 2026 site ${orsIdText(decidedFor.orsId)}, ${siteText(decidedFor)}`,
-            href: addressOfSite(decidedFor)
+            href: decideAddressOf(decidedFor)
           }
         : null,
       differencesHtml: candidate.differences.length
@@ -307,7 +305,7 @@ const siteView = (read, toDecide, failure) => {
     decided: decision ? decidedOnText(decision) : null,
     candidates: toDecide.candidates.map(candidateView(toDecide)),
     noneChoice,
-    postUrl: addressOfSite(site),
+    postUrl: decideAddressOf(site),
     skipUrl: nextAddress(read.queue, toDecide)
   }
 }
@@ -356,7 +354,7 @@ export const orsDecideQueueGetController = {
     try {
       const { queue } = await readQueue(request)
       return queue.length
-        ? h.redirect(addressOfSite(queue[0].site))
+        ? h.redirect(decideAddressOf(queue[0].site))
         : h.view(view, {
             pageTitle: request.route.settings.app?.pageTitle,
             nothingToDecide: true

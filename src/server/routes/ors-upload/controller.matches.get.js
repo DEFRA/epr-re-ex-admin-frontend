@@ -9,8 +9,13 @@ import {
 } from '#server/common/helpers/report-year.js'
 import { orsUploadRoutes } from './constants.js'
 import { matchOverseasSites } from './overseas-site-matching.js'
-import { checksOfPair } from './site-decision-queue.js'
+import {
+  checksOfPair,
+  decidableSitesOf,
+  decideAddressOf
+} from './site-decision-queue.js'
 import { siteDifferencesHtml } from './site-differences.js'
+import { yearOfDecidedSites } from './site-match-decisions.js'
 import {
   applicationsText,
   checksText,
@@ -27,9 +32,61 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { ComparedSites } from './site-differences.js'
  * @import { NearMatch, OverseasSiteMatches, RegistrationServiceSite, NumberReturn, Renumbering, SitePair } from './overseas-site-matching.js'
+ * @import { SiteToDecide } from './site-decision-queue.js'
+ */
+
+/**
+ * The column that links each re-ex site to its page on "Decide overseas site
+ * matches", which only the year of the decided sites has.
+ * @typedef {{
+ *   head: { html: string }[],
+ *   cells: (site: OverseasSiteRow) => ({ html: string } | { text: string })[]
+ * }} DecideColumn
  */
 
 const logger = createLogger()
+
+/** @type {DecideColumn} */
+const noDecideColumn = { head: [], cells: () => [] }
+
+/**
+ * "Decide" for a site that needs a person, and "Change" for one a person
+ * decided.
+ *
+ * @param {SiteToDecide} toDecide
+ */
+const decideActionText = ({ needsPerson, decision }) => {
+  if (needsPerson) {
+    return 'Decide'
+  }
+  return decision ? 'Change' : null
+}
+
+/** @param {SiteToDecide | undefined} toDecide */
+const decideCell = (toDecide) => {
+  const action = toDecide ? decideActionText(toDecide) : null
+  if (!toDecide || !action) {
+    return { text: '' }
+  }
+  const { registrationNumber, orsId } = toDecide.site
+  return {
+    html: `<a href="${escapeHtml(decideAddressOf(toDecide.site))}" class="govuk-link">${action}<span class="govuk-visually-hidden"> ORS ID ${escapeHtml(String(orsId))} in registration ${escapeHtml(String(registrationNumber))}</span></a>`
+  }
+}
+
+/**
+ * @param {SiteToDecide[]} sites - every site a person can decide
+ * @returns {DecideColumn}
+ */
+const decideColumn = (sites) => {
+  const toDecideBySite = new Map(
+    sites.map((toDecide) => [toDecide.site, toDecide])
+  )
+  return {
+    head: [{ html: '<span class="govuk-visually-hidden">Action</span>' }],
+    cells: (site) => [decideCell(toDecideBySite.get(site))]
+  }
+}
 
 /**
  * @param {NearMatch} nearMatch
@@ -119,8 +176,11 @@ const registrationServiceOrsIdText = ({ orsId, severalNumbers }) => {
   return severalNumbers ? `Check: ${orsId} (several ORS IDs)` : orsId
 }
 
-/** @param {OverseasSiteMatches['sameNumber']} pairs */
-const sameNumberGroup = (pairs) => ({
+/**
+ * @param {OverseasSiteMatches['sameNumber']} pairs
+ * @param {DecideColumn} decide
+ */
+const sameNumberGroup = (pairs, decide) => ({
   id: 'same-number',
   emptyText: 'No sites match with the same ORS ID.',
   showText: 'Show the sites matched with the same ORS ID',
@@ -129,14 +189,16 @@ const sameNumberGroup = (pairs) => ({
     { text: 'ORS ID' },
     ...siteHead,
     applicationsHead,
-    candidatesHead
+    candidatesHead,
+    ...decide.head
   ],
   rows: pairs.map((pair) => [
     ...registrationCells(pair.reEx),
     ...cells([pair.reEx.orsId]),
     ...siteCells(pair.reEx),
     { text: applicationsText(pair.registrationService) },
-    { text: candidatesText(pair) }
+    { text: candidatesText(pair) },
+    ...decide.cells(pair.reEx)
   ])
 })
 
@@ -183,8 +245,11 @@ const numberAlsoHeldByText = (orsId, otherSites) =>
     ? `Check: ORS ID ${orsIdText(orsId)} also held by ${otherSites.map(siteText).join('; ')}. ${sameSiteQuestion}`
     : '-'
 
-/** @param {OverseasSiteMatches['differentNumber']} pairs */
-const differentNumberGroup = (pairs) => ({
+/**
+ * @param {OverseasSiteMatches['differentNumber']} pairs
+ * @param {DecideColumn} decide
+ */
+const differentNumberGroup = (pairs, decide) => ({
   id: 'different-number',
   emptyText: 'No sites match with a different ORS ID.',
   showText: 'Show the sites matched with a different ORS ID',
@@ -195,7 +260,8 @@ const differentNumberGroup = (pairs) => ({
     ...siteHead,
     applicationsHead,
     { text: 'Re-ex ORS ID already held by' },
-    candidatesHead
+    candidatesHead,
+    ...decide.head
   ],
   rows: pairs.map((pair) => [
     ...registrationCells(pair.reEx),
@@ -203,12 +269,16 @@ const differentNumberGroup = (pairs) => ({
     ...siteCells(pair.reEx),
     { text: applicationsText(pair.registrationService) },
     { text: numberReturnText(pair) },
-    { text: candidatesText(pair) }
+    { text: candidatesText(pair) },
+    ...decide.cells(pair.reEx)
   ])
 })
 
-/** @param {OverseasSiteMatches['reExOnly']} sites */
-const reExOnlyGroup = (sites) => ({
+/**
+ * @param {OverseasSiteMatches['reExOnly']} sites
+ * @param {DecideColumn} decide
+ */
+const reExOnlyGroup = (sites, decide) => ({
   id: 're-ex-only',
   sharingNumber: sites.filter(({ numberAlsoHeldBy }) => numberAlsoHeldBy)
     .length,
@@ -219,7 +289,8 @@ const reExOnlyGroup = (sites) => ({
     { text: 'ORS ID' },
     ...siteHead,
     { text: 'Compare with the registration service' },
-    { text: 'ORS ID also held by' }
+    { text: 'ORS ID also held by' },
+    ...decide.head
   ],
   rows: sites.map(({ site, nearMatches, numberAlsoHeldBy }) => [
     ...registrationCells(site),
@@ -231,12 +302,16 @@ const reExOnlyGroup = (sites) => ({
         site.orsId,
         numberAlsoHeldBy ? [numberAlsoHeldBy] : []
       )
-    }
+    },
+    ...decide.cells(site)
   ])
 })
 
-/** @param {OverseasSiteMatches['noCounterpart']} sites */
-const noCounterpartGroup = (sites) => ({
+/**
+ * @param {OverseasSiteMatches['noCounterpart']} sites
+ * @param {DecideColumn} decide
+ */
+const noCounterpartGroup = (sites, decide) => ({
   id: 'no-counterpart',
   sharingNumber: sites.filter(({ numberAlsoHeldBy }) => numberAlsoHeldBy)
     .length,
@@ -248,7 +323,8 @@ const noCounterpartGroup = (sites) => ({
     { text: 'ORS ID' },
     ...siteHead,
     { text: 'Decision' },
-    { text: 'ORS ID also held by' }
+    { text: 'ORS ID also held by' },
+    ...decide.head
   ],
   rows: sites.map(({ site, decision, numberAlsoHeldBy }) => [
     ...registrationCells(site),
@@ -260,7 +336,8 @@ const noCounterpartGroup = (sites) => ({
         site.orsId,
         numberAlsoHeldBy ? [numberAlsoHeldBy] : []
       )
-    }
+    },
+    ...decide.cells(site)
   ])
 })
 
@@ -291,12 +368,15 @@ const registrationServiceOnlyGroup = (sites) => ({
   ])
 })
 
-/** @param {OverseasSiteMatches} matches */
-const toGroups = (matches) => ({
-  sameNumber: sameNumberGroup(matches.sameNumber),
-  differentNumber: differentNumberGroup(matches.differentNumber),
-  reExOnly: reExOnlyGroup(matches.reExOnly),
-  noCounterpart: noCounterpartGroup(matches.noCounterpart),
+/**
+ * @param {OverseasSiteMatches} matches
+ * @param {DecideColumn} decide
+ */
+const toGroups = (matches, decide) => ({
+  sameNumber: sameNumberGroup(matches.sameNumber, decide),
+  differentNumber: differentNumberGroup(matches.differentNumber, decide),
+  reExOnly: reExOnlyGroup(matches.reExOnly, decide),
+  noCounterpart: noCounterpartGroup(matches.noCounterpart, decide),
   registrationServiceOnly: registrationServiceOnlyGroup(
     matches.registrationServiceOnly
   )
@@ -320,12 +400,20 @@ export const orsMatchesGetController = {
 
       const { reExRows, registrationServiceRows, decisions } =
         await fetchSitesToMatch(request, year)
+      const matches = matchOverseasSites(
+        reExRows,
+        registrationServiceRows,
+        decisions
+      )
 
       return h.view('routes/ors-upload/matches', {
         pageTitle,
         year,
         groups: toGroups(
-          matchOverseasSites(reExRows, registrationServiceRows, decisions)
+          matches,
+          year === yearOfDecidedSites
+            ? decideColumn(decidableSitesOf(matches, decisions))
+            : noDecideColumn
         )
       })
     } catch (error) {

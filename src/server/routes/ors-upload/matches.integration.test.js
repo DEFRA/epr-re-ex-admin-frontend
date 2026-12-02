@@ -215,6 +215,30 @@ describe('overseas sites matches integration', () => {
           .map((cell) => textOf($(cell).html()))
       )
 
+  /**
+   * The link in the last cell of each row, as its text and address, or null
+   * where the row has none.
+   *
+   * @param {cheerio.CheerioAPI} $
+   * @param {string} testId
+   */
+  const actionsOf = ($, testId) =>
+    $(`[data-testid="${testId}"] tbody tr`)
+      .toArray()
+      .map((row) => {
+        const link = $(row).find('td').last().find('a')
+        return link.length
+          ? { text: link.text().trim(), href: link.attr('href') }
+          : null
+      })
+
+  /**
+   * @param {cheerio.CheerioAPI} $
+   * @param {string} testId
+   */
+  const lastHeadingOf = ($, testId) =>
+    $(`[data-testid="${testId}"] thead th`).last().text().trim()
+
   test('Should return unauthorised when the user is not signed in', async () => {
     vi.mocked(getUserSession).mockResolvedValue(null)
 
@@ -242,7 +266,8 @@ describe('overseas sites matches integration', () => {
         'India',
         '12 Mill Road',
         '2027 Approved, ORS ID 001',
-        '-'
+        '-',
+        ''
       ]
     ])
     expect(tableRows($, 'different-number')).toEqual([
@@ -256,7 +281,8 @@ describe('overseas sites matches integration', () => {
         '3 River Street',
         '2027 Approved, ORS ID 007',
         'Clash: Volga Fibres, 5 Quay Road (keeps it)',
-        '-'
+        '-',
+        ''
       ],
       [
         '500049',
@@ -268,7 +294,8 @@ describe('overseas sites matches integration', () => {
         '1 Calle Uno',
         '2027 Submitted, ORS ID None',
         '-',
-        '-'
+        '-',
+        ''
       ],
       [
         '500049',
@@ -280,7 +307,8 @@ describe('overseas sites matches integration', () => {
         '6 Bay Road',
         '2027 Approved, ORS ID 008',
         '-',
-        '-'
+        '-',
+        ''
       ]
     ])
     expect(tableRows($, 're-ex-only')).toEqual([
@@ -292,7 +320,8 @@ describe('overseas sites matches integration', () => {
         'India',
         '4 Port Lane',
         'Check: ORS ID 003, Delta Steel, 9 Dock Road (has held ORS ID 003) • Name: −re-ex has Indus Recycling +registration service has Delta Steel • Address line 1: −re-ex has 4 Port Lane +registration service has 9 Dock Road',
-        'Check: ORS ID 003 also held by Delta Steel, 9 Dock Road. A different site, or the same site with differing details?'
+        'Check: ORS ID 003 also held by Delta Steel, 9 Dock Road. A different site, or the same site with differing details?',
+        'Decide ORS ID 003 in registration R26ER5000490001ST'
       ],
       [
         '500049',
@@ -302,7 +331,8 @@ describe('overseas sites matches integration', () => {
         'India',
         '8 Canal Road',
         'Check: ORS ID 009, Kaveri Plastics, 10 Canal Road (same name) • Address line 1: −re-ex has 8 Canal Road +registration service has 10 Canal Road',
-        '-'
+        '-',
+        'Decide ORS ID 005 in registration R26ER5000490001ST'
       ]
     ])
     expect(tableRows($, 'registration-service-only')).toEqual([
@@ -458,13 +488,13 @@ describe('overseas sites matches integration', () => {
     const { $ } = await getPage()
 
     expect(
-      tableRows($, 'same-number').map((row) => [row[2], row.at(-1)])
+      tableRows($, 'same-number').map((row) => [row[2], row.at(-2)])
     ).toEqual([
       ['001', 'Check: several candidates'],
       ['003', '-']
     ])
     expect(
-      tableRows($, 'different-number').map((row) => [row[2], row.at(-1)])
+      tableRows($, 'different-number').map((row) => [row[2], row.at(-2)])
     ).toEqual([['002', 'Check: several candidates']])
   })
 
@@ -492,7 +522,7 @@ describe('overseas sites matches integration', () => {
     const { $ } = await getPage()
 
     expect(
-      tableRows($, 'same-number').map((row) => [row[2], row.at(-1)])
+      tableRows($, 'same-number').map((row) => [row[2], row.at(-2)])
     ).toEqual([
       ['001', 'Check: several candidates, former name'],
       ['003', 'Check: former name']
@@ -517,7 +547,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect(tableRows($, 're-ex-only').map((row) => row.at(-2))).toEqual([
+    expect(tableRows($, 're-ex-only').map((row) => row.at(-3))).toEqual([
       'Check: ORS ID 003, Indus Recycling, - (same former name) • Address line 1: −re-ex has 3 River Street +registration service has blank • Town: −re-ex has Kolkata +registration service has blank • Former name only, with no agreeing address line 1 or town'
     ])
   })
@@ -540,7 +570,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect(tableRows($, 're-ex-only').map((row) => row.at(-2))).toEqual([
+    expect(tableRows($, 're-ex-only').map((row) => row.at(-3))).toEqual([
       'Check: ORS ID 003, Indus Recycling, 4 Port Lane (same former name) • Address line 1: −re-ex has 3 River Street +registration service has 4 Port Lane • Town: −re-ex has Kolkata +registration service has Mumbai • Former name only, with no agreeing address line 1 or town'
     ])
   })
@@ -614,7 +644,7 @@ describe('overseas sites matches integration', () => {
     const { $ } = await getPage()
 
     const checks = (/** @type {string} */ id) =>
-      tableRows($, id).map((row) => [row[2], row.at(-1)])
+      tableRows($, id).map((row) => [row[2], row.at(-2)])
     expect(checks('same-number')).toEqual([
       ['001', 'Check: several candidates, several ORS IDs'],
       ['002', 'Check: several candidates, several ORS IDs'],
@@ -648,7 +678,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect(tableRows($, 'different-number').map((row) => row.at(-2))).toEqual([
+    expect(tableRows($, 'different-number').map((row) => row.at(-3))).toEqual([
       'Chain: Ganges Metals, 3 River Street (moves to 002)',
       '-',
       'Swap: Andes Paper, 1 Calle Uno (moves to 004)',
@@ -696,7 +726,8 @@ describe('overseas sites matches integration', () => {
         '12 Mill Road',
         '2027 Approved, ORS ID 004',
         '-',
-        'Decided by Ann Maintainer: Renamed in 2025'
+        'Decided by Ann Maintainer: Renamed in 2025',
+        'Change ORS ID 001 in registration R26ER5000490001ST'
       ]
     ])
     expect($('[data-testid="re-ex-only"]')).toHaveLength(0)
@@ -742,7 +773,7 @@ describe('overseas sites matches integration', () => {
 
     const { $ } = await getPage()
 
-    expect(tableRows($, 'same-number')[0].at(-1)).toBe(
+    expect(tableRows($, 'same-number')[0].at(-2)).toBe(
       'Decided by maintainer@example.com'
     )
   })
@@ -779,7 +810,8 @@ describe('overseas sites matches integration', () => {
         'India',
         '12 Mill Road',
         'Decided by Ann Maintainer: Closed in 2025',
-        'Check: ORS ID 001 also held by Volga Fibres, 5 Quay Road. A different site, or the same site with differing details?'
+        'Check: ORS ID 001 also held by Volga Fibres, 5 Quay Road. A different site, or the same site with differing details?',
+        'Change ORS ID 001 in registration R26ER5000490001ST'
       ],
       [
         '500049',
@@ -789,10 +821,112 @@ describe('overseas sites matches integration', () => {
         'India',
         '3 River Street',
         'Decided by Ann Maintainer',
-        '-'
+        '-',
+        'Change ORS ID 002 in registration R26ER5000490001ST'
       ]
     ])
     expect($('[data-testid="re-ex-only"]')).toHaveLength(0)
+  })
+
+  test('Should link each 2026 site that needs a person to its decide page', async () => {
+    stubBackend({
+      reEx: [
+        reExSite('001', 'Bengal Steelworks', '12 Mill Road'),
+        reExSite('002', 'Bengal Steelworks', '14 Mill Road'),
+        reExSite('003', 'Ganges Metals', '3 River Street'),
+        reExSite('004', 'Indus Recycling', '4 Port Lane')
+      ],
+      registrationService: [
+        registrationServiceSite('001', 'Bengal Steelworks', ''),
+        registrationServiceSite('005', 'Bengal Steelworks', '14 Mill Road'),
+        registrationServiceSite('003', 'Ganges Metals', '3 River Street'),
+        registrationServiceSite('006', 'Volga Fibres', '5 Quay Road')
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(actionsOf($, 'same-number')).toEqual([
+      {
+        text: 'Decide ORS ID 001 in registration R26ER5000490001ST',
+        href: '/overseas-sites/matches/decide/R26ER5000490001ST/001'
+      },
+      null
+    ])
+    expect(actionsOf($, 'different-number')).toEqual([
+      {
+        text: 'Decide ORS ID 002 in registration R26ER5000490001ST',
+        href: '/overseas-sites/matches/decide/R26ER5000490001ST/002'
+      }
+    ])
+    expect(actionsOf($, 're-ex-only')).toEqual([
+      {
+        text: 'Decide ORS ID 004 in registration R26ER5000490001ST',
+        href: '/overseas-sites/matches/decide/R26ER5000490001ST/004'
+      }
+    ])
+    expect(lastHeadingOf($, 'registration-service-only')).toBe(
+      'ORS ID also held in re-ex by'
+    )
+  })
+
+  test('Should link each 2026 site a person decided to its decide page, to change the decision', async () => {
+    const pairedSite = reExSite('001', 'Acme Recycling', '12 Mill Road')
+    const copy = registrationServiceSite(
+      '004',
+      'Bengal Steelworks',
+      '12 Mill Road'
+    )
+    const unpairedSite = reExSite('002', 'Ganges Metals', '3 River Street')
+    stubBackend({
+      reEx: [pairedSite, unpairedSite],
+      registrationService: [copy],
+      decisions: [decisionOn(pairedSite, [copy]), decisionOn(unpairedSite, [])]
+    })
+
+    const { $ } = await getPage()
+
+    expect(actionsOf($, 'different-number')).toEqual([
+      {
+        text: 'Change ORS ID 001 in registration R26ER5000490001ST',
+        href: '/overseas-sites/matches/decide/R26ER5000490001ST/001'
+      }
+    ])
+    expect(actionsOf($, 'no-counterpart')).toEqual([
+      {
+        text: 'Change ORS ID 002 in registration R26ER5000490001ST',
+        href: '/overseas-sites/matches/decide/R26ER5000490001ST/002'
+      }
+    ])
+  })
+
+  test('Should link no 2026 site without an ORS ID, since a decision is recorded against it', async () => {
+    stubBackend({
+      reEx: [
+        { ...reExSite('001', 'Indus Recycling', '4 Port Lane'), orsId: null }
+      ],
+      registrationService: [
+        registrationServiceSite('002', 'Volga Fibres', '5 Quay Road')
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(actionsOf($, 're-ex-only')).toEqual([null])
+  })
+
+  test('Should link no site of a year after 2026 to a decide page', async () => {
+    stubBackend({
+      reEx: [reExSite('001', 'Indus Recycling', '4 Port Lane')],
+      registrationService: [
+        registrationServiceSite('002', 'Volga Fibres', '5 Quay Road')
+      ]
+    })
+
+    const { $ } = await getPage('2027')
+
+    expect($('[data-testid="re-ex-only"] a')).toHaveLength(0)
+    expect(lastHeadingOf($, 're-ex-only')).toBe('ORS ID also held by')
   })
 
   test('Should show no groups when the decisions cannot be read', async () => {
