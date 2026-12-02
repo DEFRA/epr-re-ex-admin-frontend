@@ -621,7 +621,19 @@ describe('decide overseas site matches integration', () => {
       textsOf($, '[data-testid="site-details"] .govuk-summary-list__key')
     ).toEqual(['Address', 'Country', 'Packaging waste category'])
     expect(candidatesOf($)[0]).toContain('Chosen for this 2026 site')
+    expect($('[data-testid="none-chosen"]')).toHaveLength(0)
     expect($('[data-testid="skip"]').attr('href')).toBe(sitePath('002'))
+  })
+
+  test('Should mark "None of these" on a site a person decided has no registration service site', async () => {
+    stubBackend({ decisions: [decisionOn(gangesMetals, [])] })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect($('[data-testid="none-chosen"]').text().trim()).toBe(
+      'Chosen for this 2026 site'
+    )
+    expect(candidatesOf($).join(' ')).not.toContain('Chosen for this 2026 site')
   })
 
   test('Should change the decision of a site a person has decided', async () => {
