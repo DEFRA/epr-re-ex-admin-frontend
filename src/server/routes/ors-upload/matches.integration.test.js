@@ -1095,8 +1095,8 @@ describe('overseas sites matches integration', () => {
         /^attachment; filename="ors-id-changes-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.csv"$/
       )
       expect(payload.replace(/^\uFEFF/, '').split('\n')).toEqual([
-        'Registration number,Application year,Application reference,Site ID,Current ORS ID,New ORS ID',
-        'R26ER5000490001ST,2027,APP-1,4,007,002'
+        'Registration number,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Packaging waste category',
+        'R26ER5000490001ST,2027,APP-1,4,007,002,steel'
       ])
     })
 

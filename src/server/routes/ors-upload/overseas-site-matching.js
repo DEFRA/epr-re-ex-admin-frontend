@@ -27,6 +27,8 @@ import {
  */
 
 /**
+ * One copy of a site, on one application. The registration service records a
+ * packaging waste category on each copy, so copies of one site can differ.
  * @typedef {{
  *   year: number,
  *   orsId: string | null,
@@ -34,14 +36,19 @@ import {
  *   applicationStatus: string,
  *   accreditationNumber: string | null,
  *   siteId: number,
- *   selected: boolean
+ *   selected: boolean,
+ *   packagingWasteCategory: string | null
  * }} SiteApplication
  */
 
 /**
  * What a registration service row says of the site itself, apart from the
- * application it is on.
- * @typedef {Omit<RegistrationServiceSiteRow, keyof SiteApplication>} SiteDetails
+ * application it is on. The site keeps its first copy's packaging waste
+ * category, to compare it with a 2026 site.
+ * @typedef {Omit<
+ *   RegistrationServiceSiteRow,
+ *   Exclude<keyof SiteApplication, 'packagingWasteCategory'>
+ * >} SiteDetails
  */
 
 /**
@@ -464,7 +471,8 @@ const copyOf = (row) => {
     applicationStatus,
     accreditationNumber: accreditationNumber ?? null,
     siteId,
-    selected
+    selected,
+    packagingWasteCategory: site.packagingWasteCategory ?? null
   }
   return { site, copy }
 }

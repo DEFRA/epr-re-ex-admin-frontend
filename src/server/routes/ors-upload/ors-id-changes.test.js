@@ -59,10 +59,58 @@ describe('orsIdChangeList', () => {
         year: 2027,
         applicationReference: 'APP-1',
         siteId: 4,
+        packagingWasteCategory: 'steel',
         currentOrsId: '007',
         newOrsId: '002'
       }
     ])
+  })
+
+  test('Should give each change the packaging waste category of its own copy, as the registration service holds it', () => {
+    const site = reExSite({ orsId: '002', packagingWasteCategory: 'glass' })
+    const copies = [
+      copy({
+        orsId: '007',
+        packagingWasteCategory: 'Glass remelt',
+        applicationReference: 'APP-1',
+        siteId: 1
+      }),
+      copy({
+        orsId: '008',
+        packagingWasteCategory: 'Glass other',
+        applicationReference: 'APP-2',
+        siteId: 2
+      })
+    ]
+
+    const changes = changesOf({
+      reExRows: [site],
+      registrationServiceRows: copies,
+      decisions: [decisionOn(site, copies)]
+    })
+
+    expect(changes).toEqual([
+      expect.objectContaining({
+        siteId: 1,
+        packagingWasteCategory: 'Glass remelt'
+      }),
+      expect.objectContaining({
+        siteId: 2,
+        packagingWasteCategory: 'Glass other'
+      })
+    ])
+  })
+
+  test('Should leave the packaging waste category empty where the registration service holds none', () => {
+    expect(
+      changesOf({
+        reExRows: [reExSite({ orsId: '002' })],
+        registrationServiceRows: [
+          copy({ orsId: '007', packagingWasteCategory: undefined })
+        ],
+        decisions: []
+      })
+    ).toEqual([expect.objectContaining({ packagingWasteCategory: null })])
   })
 
   test('Should put the ORS ID back on each copy of the decided site that holds another', () => {
@@ -390,6 +438,7 @@ describe('orsIdChangesCsv', () => {
         year: 2027,
         applicationReference: 'APP-1',
         siteId: 4,
+        packagingWasteCategory: 'Glass remelt',
         currentOrsId: '007',
         newOrsId: '002'
       },
@@ -398,15 +447,16 @@ describe('orsIdChangesCsv', () => {
         year: 2027,
         applicationReference: null,
         siteId: 5,
+        packagingWasteCategory: null,
         currentOrsId: '002',
         newOrsId: null
       }
     ])
 
     expect(csv.replace(/^\uFEFF/, '').split('\n')).toEqual([
-      'Registration number,Application year,Application reference,Site ID,Current ORS ID,New ORS ID',
-      'R26ER5000490001ST,2027,APP-1,4,007,002',
-      'R26ER5000490001ST,2027,,5,002,'
+      'Registration number,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Packaging waste category',
+      'R26ER5000490001ST,2027,APP-1,4,007,002,Glass remelt',
+      'R26ER5000490001ST,2027,,5,002,,'
     ])
   })
 })
