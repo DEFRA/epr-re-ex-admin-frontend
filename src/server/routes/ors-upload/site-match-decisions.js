@@ -36,6 +36,11 @@ export const yearOfDecidedSites = '2026'
  */
 
 /**
+ * A registration service copy a decision chose, which no longer exists.
+ * @typedef {{ decision: SiteMatchDecision, copy: ChosenCopy }} MissingCopy
+ */
+
+/**
  * A decision on a 2026 site, with the registration service rows of the copies
  * it chose, in the order it lists them.
  * @typedef {{
@@ -84,6 +89,33 @@ export const isCopyNamed = (row, chosen) =>
   heldValue(row.applicationReference) === heldValue(chosen.applicationReference)
 
 /**
+ * The 2026 site a decision is about, if it still exists.
+ *
+ * @param {SiteMatchDecision} decision
+ * @param {OverseasSiteRow[]} reExRows - the 2026 sites
+ */
+const siteDecidedOn = (decision, reExRows) =>
+  reExRows.find(
+    (row) =>
+      registrationOf(row) === registrationOfDecision(decision) &&
+      row.orsId === decision.orsId
+  )
+
+/**
+ * The registration service rows of a copy a decision chose.
+ *
+ * @param {SiteMatchDecision} decision
+ * @param {ChosenCopy} chosen
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ */
+const rowsOfCopy = (decision, chosen, registrationServiceRows) =>
+  registrationServiceRows.filter(
+    (row) =>
+      registrationOf(row) === registrationOfDecision(decision) &&
+      isCopyNamed(row, chosen)
+  )
+
+/**
  * Applies each decision to its 2026 site, with the registration service rows
  * of the copies it chose. A decision whose 2026 site is gone is about nothing
  * on the page, so it applies to nothing.
@@ -101,20 +133,34 @@ export const applyDecisions = (
   /** @type {Map<OverseasSiteRow, AppliedDecision>} */
   const applied = new Map()
   for (const decision of decisions) {
-    const registration = registrationOfDecision(decision)
-    const site = reExRows.find(
-      (row) =>
-        registrationOf(row) === registration && row.orsId === decision.orsId
-    )
+    const site = siteDecidedOn(decision, reExRows)
     if (site) {
-      const inRegistration = registrationServiceRows.filter(
-        (row) => registrationOf(row) === registration
-      )
       const copies = decision.counterpart.flatMap((chosen) =>
-        inRegistration.filter((row) => isCopyNamed(row, chosen))
+        rowsOfCopy(decision, chosen, registrationServiceRows)
       )
       applied.set(site, { decision, copies })
     }
   }
   return applied
 }
+
+/**
+ * Each registration service copy a decision chose that no longer exists. A
+ * decision whose 2026 site is gone applies to nothing, so it has none.
+ *
+ * @param {SiteMatchDecision[]} decisions
+ * @param {OverseasSiteRow[]} reExRows - the 2026 sites
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
+ * @returns {MissingCopy[]}
+ */
+export const missingCopiesOf = (decisions, reExRows, registrationServiceRows) =>
+  decisions
+    .filter((decision) => siteDecidedOn(decision, reExRows))
+    .flatMap((decision) =>
+      decision.counterpart
+        .filter(
+          (chosen) =>
+            rowsOfCopy(decision, chosen, registrationServiceRows).length === 0
+        )
+        .map((copy) => ({ decision, copy }))
+    )

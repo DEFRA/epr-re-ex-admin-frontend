@@ -68,7 +68,7 @@ const choiceDecidedElsewhereMessage =
   'Another 2026 site is decided to be the registration service site you chose. Change that decision first.'
 
 /** @param {OverseasSiteRow} site */
-const addressOfSite = ({ registrationNumber, orsId }) =>
+export const addressOfSite = ({ registrationNumber, orsId }) =>
   `${orsUploadRoutes.decide}/${encodeURIComponent(String(registrationNumber))}/${encodeURIComponent(String(orsId))}`
 
 /**

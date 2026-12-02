@@ -943,4 +943,205 @@ describe('overseas sites matches integration', () => {
     )
     expect($('table, .govuk-inset-text')).toHaveLength(0)
   })
+
+  describe('the list of ORS ID changes', () => {
+    const downloadPath = '/overseas-sites/matches/ors-id-changes'
+
+    const download = () =>
+      server.inject({
+        method: 'GET',
+        url: downloadPath,
+        auth: { strategy: 'session', credentials: mockUserSession }
+      })
+
+    const renumberedSites = {
+      reEx: [reExSite('002', 'Bengal Steelworks', '12 Mill Road')],
+      registrationService: [
+        registrationServiceSite('007', 'Bengal Steelworks', '12 Mill Road', {
+          siteId: 4
+        })
+      ]
+    }
+
+    test('Should offer the list once no 2026 site needs a person', async () => {
+      stubBackend(renumberedSites)
+
+      const { $ } = await getPage()
+
+      expect($('[data-testid="ors-id-changes-download"]').attr('href')).toBe(
+        downloadPath
+      )
+      expect(
+        $('[data-testid="ors-id-changes-sites-needing-a-person"]')
+      ).toHaveLength(0)
+    })
+
+    test('Should download the list of ORS ID changes as a CSV named for when it was taken', async () => {
+      const reExQueries = stubBackend(renumberedSites)
+
+      const { statusCode, headers, payload } = await download()
+
+      expect(statusCode).toBe(statusCodes.ok)
+      expect(reExQueries).toEqual(['?year=2026&all=true'])
+      expect(headers['content-type']).toBe('text/csv; charset=utf-8')
+      expect(headers['content-disposition']).toMatch(
+        /^attachment; filename="ors-id-changes-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.csv"$/
+      )
+      expect(payload.replace(/^\uFEFF/, '').split('\n')).toEqual([
+        'Registration number,Application year,Application reference,Site ID,Current ORS ID,New ORS ID',
+        'R26ER5000490001ST,2027,APP-1,4,007,002'
+      ])
+    })
+
+    test('Should say how many 2026 sites need a person instead of offering the list', async () => {
+      stubBackend({
+        reEx: [
+          reExSite('001', 'Bengal Steelworks', '12 Mill Road'),
+          reExSite('002', 'Ganges Metals', '3 River Street')
+        ],
+        registrationService: [
+          registrationServiceSite('001', 'Bengal Steelworks', '12 Mill Road')
+        ]
+      })
+
+      const { $ } = await getPage()
+
+      expect($('[data-testid="ors-id-changes-download"]')).toHaveLength(0)
+      expect(
+        $('[data-testid="ors-id-changes-sites-needing-a-person"]').text()
+      ).toBe(
+        'The list of ORS ID changes can be downloaded once no 2026 site needs a person. 1 site needs one.'
+      )
+    })
+
+    test('Should count each 2026 site that needs a person', async () => {
+      stubBackend({
+        reEx: [
+          reExSite('002', 'Ganges Metals', '3 River Street'),
+          reExSite('003', 'Indus Recycling', '4 Port Lane')
+        ],
+        registrationService: [
+          registrationServiceSite('001', 'Bengal Steelworks', '12 Mill Road')
+        ]
+      })
+
+      const { $ } = await getPage()
+
+      expect(
+        $('[data-testid="ors-id-changes-sites-needing-a-person"]').text()
+      ).toContain('2 sites need one.')
+    })
+
+    test('Should send a download to the matching page while a 2026 site needs a person', async () => {
+      stubBackend({
+        reEx: [reExSite('002', 'Ganges Metals', '3 River Street')],
+        registrationService: [
+          registrationServiceSite('001', 'Bengal Steelworks', '12 Mill Road')
+        ]
+      })
+
+      const { statusCode, headers } = await download()
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe('/overseas-sites/matches?year=2026')
+    })
+
+    test('Should name each decision that chose a registration service site that no longer exists, linking to its decide page', async () => {
+      const site = reExSite('001', 'Bengal Steelworks', '12 Mill Road')
+      const kept = registrationServiceSite(
+        '001',
+        'Bengal Steelworks',
+        '12 Mill Road'
+      )
+      const gone = registrationServiceSite(
+        '001',
+        'Bengal Steelworks',
+        '12 Mill Road',
+        { applicationReference: 'APP-9', siteId: 7 }
+      )
+      const goneWithoutReference = registrationServiceSite(
+        '001',
+        'Bengal Steelworks',
+        '12 Mill Road',
+        { applicationReference: null, year: 2028, siteId: 8 }
+      )
+      stubBackend({
+        reEx: [site],
+        registrationService: [kept],
+        decisions: [decisionOn(site, [kept, gone, goneWithoutReference])]
+      })
+
+      const { $ } = await getPage()
+
+      expect($('[data-testid="ors-id-changes-download"]')).toHaveLength(0)
+      expect(
+        $('[data-testid="ors-id-changes-missing-copies"] a')
+          .toArray()
+          .map((link) => [$(link).text(), $(link).attr('href')])
+      ).toEqual([
+        [
+          'Registration R26ER5000490001ST, ORS ID 001: the chosen 2027 site 7 on application APP-9 no longer exists',
+          '/overseas-sites/matches/decide/R26ER5000490001ST/001'
+        ],
+        [
+          'Registration R26ER5000490001ST, ORS ID 001: the chosen 2028 site 8 no longer exists',
+          '/overseas-sites/matches/decide/R26ER5000490001ST/001'
+        ]
+      ])
+    })
+
+    test('Should send a download to the matching page while a decision chose a registration service site that no longer exists', async () => {
+      const site = reExSite('001', 'Bengal Steelworks', '12 Mill Road')
+      const gone = registrationServiceSite(
+        '001',
+        'Bengal Steelworks',
+        '12 Mill Road',
+        { siteId: 7 }
+      )
+      stubBackend({
+        reEx: [site],
+        registrationService: [
+          registrationServiceSite('001', 'Bengal Steelworks', '12 Mill Road')
+        ],
+        decisions: [decisionOn(site, [gone])]
+      })
+
+      const { statusCode, headers } = await download()
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe('/overseas-sites/matches?year=2026')
+    })
+
+    test('Should not mention the list on a year other than the 2026 sites people decide on', async () => {
+      stubBackend(renumberedSites)
+
+      const { $ } = await getPage('2027')
+
+      expect($('[data-testid="ors-id-changes"]')).toHaveLength(0)
+    })
+
+    test('Should say so when the sites cannot be read for the list', async () => {
+      stubBackend({ registrationService: statusCodes.serviceUnavailable })
+
+      const { statusCode, result } = await download()
+      const $ = cheerio.load(String(result))
+
+      expect(statusCode).toBe(statusCodes.ok)
+      expect($('.govuk-error-summary').text()).toContain(
+        'The registration service is not available. Please try again later.'
+      )
+    })
+
+    test('Should refuse the list to a user who cannot decide matches', async () => {
+      vi.mocked(getUserSession).mockResolvedValue({
+        ...mockUserSession,
+        scopes: ['admin.read']
+      })
+      stubBackend(renumberedSites)
+
+      const { statusCode } = await download()
+
+      expect(statusCode).toBe(statusCodes.forbidden)
+    })
+  })
 })
