@@ -3,7 +3,8 @@ import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import { orsUploadRoutes } from './constants.js'
 import { recordSiteMatchDecision } from './record-site-match-decision.js'
-import { decidableSites, decideAddressOf } from './site-decision-queue.js'
+import { matchOverseasSitesTimed } from './overseas-site-matching.js'
+import { decidableSitesOf, decideAddressOf } from './site-decision-queue.js'
 import { siteDifferencesHtml } from './site-differences.js'
 import { satelliteMapLinkOf } from './site-map-link.js'
 import { registrationOf, yearOfDecidedSites } from './site-match-decisions.js'
@@ -78,12 +79,28 @@ const choiceDecidedElsewhereMessage =
  * @returns {Promise<DecideQueue>}
  */
 const readQueue = async (request) => {
+  const start = performance.now()
   const read = await fetchSitesToMatch(request, yearOfDecidedSites)
-  const sites = decidableSites(
+  const fetched = performance.now()
+  const { matches, stats } = matchOverseasSitesTimed(
     read.reExRows,
     read.registrationServiceRows,
     read.decisions
   )
+  const matched = performance.now()
+  const sites = decidableSitesOf(matches, read.decisions)
+  const queued = performance.now()
+  logger.info({
+    message: [
+      `Read the overseas sites to decide in ${Math.round(queued - start)}ms:`,
+      `fetch ${Math.round(fetched - start)}ms,`,
+      `matching ${Math.round(matched - fetched)}ms`,
+      `(${stats.recomputed} of ${stats.registrations} registrations recomputed,`,
+      `slowest ${stats.slowest.ms}ms with ${stats.slowest.reExRows} re-ex and ${stats.slowest.registrationServiceRows} registration service rows),`,
+      `queue ${Math.round(queued - matched)}ms;`,
+      `${read.reExRows.length} re-ex rows, ${read.registrationServiceRows.length} registration service rows, ${read.decisions.length} decisions`
+    ].join(' ')
+  })
   return {
     ...read,
     sites,

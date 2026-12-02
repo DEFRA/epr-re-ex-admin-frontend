@@ -902,27 +902,12 @@ const matchRegistration = (matches, registration) => {
 }
 
 /**
- * Matches re-ex's overseas sites to the registration service's within each
- * registration, where the registration service's numbers are unique. A
- * person's decision pairs its site first, or says it has no counterpart. The
- * automatic rules then pair the rest only when they are the same site,
- * whatever their numbers. Every site left unpaired lists the sites
- * on the other side a person should compare it with. Only applications a
- * summary log can use count, and only those in their registration's latest
- * year, unless a person chose a copy on another. A registration with none of
- * them is left out, since its sites will get the right number when it
- * applies.
- *
  * @param {OverseasSiteRow[]} reExRows
- * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
- * @param {SiteMatchDecision[]} [decisions] - every person's decision
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ * @param {SiteMatchDecision[]} decisions
  * @returns {OverseasSiteMatches}
  */
-export const matchOverseasSites = (
-  reExRows,
-  registrationServiceRows,
-  decisions = []
-) => {
+const matchRegistrations = (reExRows, registrationServiceRows, decisions) => {
   const usableRows = rowsOfLatestYear(
     rowsOnUsableApplications(registrationServiceRows)
   )
@@ -944,11 +929,8 @@ export const matchOverseasSites = (
     registrationServiceOnly: []
   }
 
-  const registrations = [...registrationService].sort(([a], [b]) =>
-    a.localeCompare(b)
-  )
   const choosersOf = choosersByCopy(applied)
-  for (const [registration, registrationServiceSites] of registrations) {
+  for (const [registration, registrationServiceSites] of registrationService) {
     matchRegistration(matches, {
       reExSites: reEx.get(registration) ?? [],
       registrationServiceSites,
@@ -960,3 +942,163 @@ export const matchOverseasSites = (
 
   return matches
 }
+
+/**
+ * One registration's rows and the decisions on its sites.
+ * @typedef {{
+ *   reExRows: OverseasSiteRow[],
+ *   registrationServiceRows: RegistrationServiceSiteRow[],
+ *   decisions: SiteMatchDecision[]
+ * }} RegistrationRows
+ */
+
+/**
+ * How many registrations were matched again, and the slowest of them.
+ * @typedef {{
+ *   registrations: number,
+ *   recomputed: number,
+ *   slowest: { ms: number, reExRows: number, registrationServiceRows: number }
+ * }} MatchingStats
+ */
+
+/**
+ * @param {OverseasSiteRow[]} reExRows
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows
+ * @param {SiteMatchDecision[]} decisions
+ * @returns {Map<string, RegistrationRows>}
+ */
+const rowsByRegistration = (reExRows, registrationServiceRows, decisions) => {
+  /** @type {Map<string, RegistrationRows>} */
+  const registrations = new Map()
+  /** @param {string} registration */
+  const rowsOf = (registration) => {
+    const rows = registrations.get(registration) ?? {
+      reExRows: [],
+      registrationServiceRows: [],
+      decisions: []
+    }
+    registrations.set(registration, rows)
+    return rows
+  }
+  for (const row of registrationServiceRows) {
+    rowsOf(registrationOf(row)).registrationServiceRows.push(row)
+  }
+  for (const row of reExRows) {
+    rowsOf(registrationOf(row)).reExRows.push(row)
+  }
+  for (const decision of decisions) {
+    rowsOf(
+      registrationOf({
+        orgId: decision.organisationNumber,
+        registrationNumber: decision.registrationNumber
+      })
+    ).decisions.push(decision)
+  }
+  return registrations
+}
+
+/**
+ * Each registration's matches from the last call, with the rows they were
+ * worked out from. Registrations are matched independently, so one whose rows
+ * and decisions have not changed keeps its matches.
+ *
+ * @type {Map<string, { rows: string, matches: OverseasSiteMatches }>}
+ */
+let matchesByRegistration = new Map()
+
+/**
+ * @param {OverseasSiteMatches[]} parts - in registration order
+ * @returns {OverseasSiteMatches}
+ */
+const mergeMatches = (parts) => ({
+  candidates: new Map(parts.flatMap(({ candidates }) => [...candidates])),
+  sameNumber: parts.flatMap(({ sameNumber }) => sameNumber),
+  differentNumber: parts.flatMap(({ differentNumber }) => differentNumber),
+  reExOnly: parts.flatMap(({ reExOnly }) => reExOnly),
+  noCounterpart: parts.flatMap(({ noCounterpart }) => noCounterpart),
+  registrationServiceOnly: parts.flatMap(
+    ({ registrationServiceOnly }) => registrationServiceOnly
+  )
+})
+
+/**
+ * Matches the sites as matchOverseasSites does, working out again only the
+ * registrations whose rows or decisions changed since the last call, and says
+ * how long they took.
+ *
+ * @param {OverseasSiteRow[]} reExRows
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
+ * @param {SiteMatchDecision[]} [decisions] - every person's decision
+ * @returns {{ matches: OverseasSiteMatches, stats: MatchingStats }}
+ */
+export const matchOverseasSitesTimed = (
+  reExRows,
+  registrationServiceRows,
+  decisions = []
+) => {
+  const registrations = [
+    ...rowsByRegistration(reExRows, registrationServiceRows, decisions)
+  ].sort(([a], [b]) => a.localeCompare(b))
+  /** @type {MatchingStats['slowest'][]} */
+  const timings = []
+  /** @type {typeof matchesByRegistration} */
+  const kept = new Map()
+  const parts = registrations.map(([registration, rows]) => {
+    const rowsText = JSON.stringify(rows)
+    const previous = matchesByRegistration.get(registration)
+    if (previous?.rows === rowsText) {
+      kept.set(registration, previous)
+      return previous.matches
+    }
+    const start = performance.now()
+    const matches = matchRegistrations(
+      rows.reExRows,
+      rows.registrationServiceRows,
+      rows.decisions
+    )
+    timings.push({
+      ms: Math.round(performance.now() - start),
+      reExRows: rows.reExRows.length,
+      registrationServiceRows: rows.registrationServiceRows.length
+    })
+    kept.set(registration, { rows: rowsText, matches })
+    return matches
+  })
+  matchesByRegistration = kept
+  return {
+    matches: mergeMatches(parts),
+    stats: {
+      registrations: registrations.length,
+      recomputed: timings.length,
+      slowest: timings.sort((a, b) => b.ms - a.ms)[0] ?? {
+        ms: 0,
+        reExRows: 0,
+        registrationServiceRows: 0
+      }
+    }
+  }
+}
+
+/**
+ * Matches re-ex's overseas sites to the registration service's within each
+ * registration, where the registration service's numbers are unique. A
+ * person's decision pairs its site first, or says it has no counterpart. The
+ * automatic rules then pair the rest only when they are the same site,
+ * whatever their numbers. Every site left unpaired lists the sites
+ * on the other side a person should compare it with. Only applications a
+ * summary log can use count, and only those in their registration's latest
+ * year, unless a person chose a copy on another. A registration with none of
+ * them is left out, since its sites will get the right number when it
+ * applies.
+ *
+ * @param {OverseasSiteRow[]} reExRows
+ * @param {RegistrationServiceSiteRow[]} registrationServiceRows - one row per site on each application
+ * @param {SiteMatchDecision[]} [decisions] - every person's decision
+ * @returns {OverseasSiteMatches}
+ */
+export const matchOverseasSites = (
+  reExRows,
+  registrationServiceRows,
+  decisions = []
+) =>
+  matchOverseasSitesTimed(reExRows, registrationServiceRows, decisions).matches
