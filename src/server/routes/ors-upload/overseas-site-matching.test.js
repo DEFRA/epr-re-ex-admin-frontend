@@ -2198,6 +2198,28 @@ describe('matchOverseasSites', () => {
     ])
   })
 
+  test('Should leave out a site whose only copies are before 2027, though its registration has later ones', () => {
+    const matches = matchOverseasSites(
+      [reExSite()],
+      [
+        registrationServiceSite(),
+        registrationServiceSite({
+          year: 2026,
+          siteId: 2,
+          orsId: '002',
+          ...indusRecycling
+        })
+      ]
+    )
+
+    expect(matches.sameNumber).toEqual([
+      expect.objectContaining({
+        reEx: expect.objectContaining({ orsId: '001' })
+      })
+    ])
+    expect(matches.registrationServiceOnly).toEqual([])
+  })
+
   test('Should leave out a registration whose only registration service applications are before 2027', () => {
     const matches = matchOverseasSites(
       [reExSite()],

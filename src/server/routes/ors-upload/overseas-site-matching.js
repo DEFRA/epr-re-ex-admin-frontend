@@ -463,12 +463,15 @@ const isGranted = (row) =>
   isOnApplicationWithStatus(row, 'approved') &&
   Boolean(row.accreditationNumber?.trim())
 
-/** The first year whose sites a summary log reports against. */
-const firstSummaryLogYear = 2027
+/**
+ * The first year whose registration service copies the matching compares. Only
+ * sites a 2027 summary log can use need their ORS ID corrected.
+ */
+const firstMatchedYear = 2027
 
 /**
  * The rows on the applications a summary log can use, for each registration
- * and year from the first summary log year on. That is the granted
+ * and year from the first matched year on. That is the granted
  * accreditation the registration service serves, which is its newest approved
  * application with an accreditation number, and the newest application that
  * was not withdrawn, unless it was refused.
@@ -481,7 +484,7 @@ const rowsOnUsableApplications = (rows) => {
   const isOnGrantedApplication = newestApplicationOf(rows, isGranted)
   return rows.filter(
     (row) =>
-      row.year >= firstSummaryLogYear &&
+      row.year >= firstMatchedYear &&
       (isOnGrantedApplication(row) ||
         (isOnLiveApplication(row) &&
           !isOnApplicationWithStatus(row, 'rejected')))
