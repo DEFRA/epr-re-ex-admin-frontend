@@ -9,6 +9,7 @@ import { decisionOn } from '#server/common/test-helpers/site-match-decisions.js'
 import { createMockOidcServer } from '#server/common/test-helpers/mock-oidc.js'
 import { createServer } from '#server/server.js'
 import { HttpResponse, http, server as mswServer } from '#vite/setup-msw.js'
+import { registrationServiceSitesCache } from './sites-to-match.js'
 
 vi.mock('#server/common/helpers/auth/get-user-session.js', () => ({
   getUserSession: vi.fn().mockReturnValue(null)
@@ -128,6 +129,7 @@ describe('overseas sites matches integration', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    registrationServiceSitesCache.clear()
   })
 
   /**

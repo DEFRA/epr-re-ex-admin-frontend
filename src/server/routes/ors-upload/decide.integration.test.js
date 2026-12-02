@@ -14,6 +14,7 @@ import {
 import { createMockOidcServer } from '#server/common/test-helpers/mock-oidc.js'
 import { createServer } from '#server/server.js'
 import { HttpResponse, http, server as mswServer } from '#vite/setup-msw.js'
+import { registrationServiceSitesCache } from './sites-to-match.js'
 
 vi.mock('#server/common/helpers/auth/get-user-session.js', () => ({
   getUserSession: vi.fn().mockReturnValue(null)
@@ -114,6 +115,7 @@ describe('decide overseas site matches integration', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    registrationServiceSitesCache.clear()
   })
 
   const auth = { strategy: 'session', credentials: mockUserSession }
@@ -727,5 +729,98 @@ describe('decide overseas site matches integration', () => {
     const { $ } = await getPage('/overseas-sites/matches?year=2026')
 
     expect($('[data-testid="decide-link"]').attr('href')).toBe(queuePath)
+  })
+
+  describe('reading the registration service at most once every five minutes', () => {
+    const fiveMinutes = 5 * 60 * 1000
+
+    /**
+     * Answers each read of the registration service's sites in turn, the last
+     * answer repeating, and counts the reads.
+     *
+     * @param {(RegistrationServiceSiteRow[] | number)[]} answers - a number
+     *   answers with that status
+     */
+    const stubRegistrationServiceReads = (answers) => {
+      stubBackend({})
+      const reads = { count: 0 }
+      mswServer.use(
+        http.get(
+          `${backendUrl}/v1/admin/registration-service/overseas-sites`,
+          () => {
+            const answer = answers[Math.min(reads.count, answers.length - 1)]
+            reads.count += 1
+            return Array.isArray(answer)
+              ? HttpResponse.json({ rows: answer })
+              : new HttpResponse(null, { status: answer })
+          }
+        )
+      )
+      return reads
+    }
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    test('Should read the registration service once while a person opens the queue, opens a site and records a decision', async () => {
+      const reads = stubRegistrationServiceReads([registrationServiceSites])
+
+      await getPage(queuePath)
+      await getPage(sitePath('002'))
+      const { headers } = await postForm(sitePath('002'), { choice: 'none' })
+
+      expect(headers.location).toBe(sitePath('003'))
+      expect(reads.count).toBe(1)
+    })
+
+    test('Should read the registration service again once its sites are five minutes old', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const reads = stubRegistrationServiceReads([
+        registrationServiceSites,
+        [{ ...gangesMetalsCopy, cityOrTown: 'Calcutta' }, metalWorksCopy]
+      ])
+
+      const before = await getPage(sitePath('002'))
+      vi.advanceTimersByTime(fiveMinutes - 1)
+      const stillCached = await getPage(sitePath('002'))
+      vi.advanceTimersByTime(1)
+      const after = await getPage(sitePath('002'))
+
+      expect(reads.count).toBe(2)
+      expect(candidatesOf(before.$).join()).not.toContain('Calcutta')
+      expect(candidatesOf(stillCached.$).join()).not.toContain('Calcutta')
+      expect(candidatesOf(after.$).join()).toContain('Calcutta')
+    })
+
+    test('Should read the registration service again after a read fails', async () => {
+      const reads = stubRegistrationServiceReads([
+        statusCodes.badGateway,
+        registrationServiceSites
+      ])
+
+      const failed = await getPage(sitePath('002'))
+      const { $ } = await getPage(sitePath('002'))
+
+      expect(failed.$('.govuk-error-summary').text()).toContain(
+        'The registration service did not respond. Please try again later.'
+      )
+      expect($('.govuk-error-summary')).toHaveLength(0)
+      expect(reads.count).toBe(2)
+    })
+
+    test('Should refuse a user who cannot record decisions the sites another person has read', async () => {
+      stubRegistrationServiceReads([registrationServiceSites])
+      await getPage(sitePath('002'))
+      vi.mocked(getUserSession).mockResolvedValue({
+        ...mockUserSession,
+        scopes: ['admin.read']
+      })
+
+      const { $, statusCode } = await getPage(sitePath('002'))
+
+      expect(statusCode).toBe(statusCodes.forbidden)
+      expect($.text()).not.toContain('Ganges Metals')
+    })
   })
 })
