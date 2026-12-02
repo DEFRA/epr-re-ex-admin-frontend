@@ -76,6 +76,20 @@ import { judgeDecisions, registrationOf } from './site-match-decisions.js'
  */
 
 /**
+ * A registration service site in a 2026 site's registration that a person
+ * could decide is that site: what it shares with it, if anything, what stops
+ * the two being the same site, how many fields both hold and agree on, and the
+ * 2026 site it is paired with, if any.
+ * @typedef {{
+ *   reason: NearMatchReason | null,
+ *   site: RegistrationServiceSite,
+ *   differences: Difference[],
+ *   agreeingFields: number,
+ *   pairedWith: OverseasSiteRow | null
+ * }} Candidate
+ */
+
+/**
  * Two sites paired as the same site, by a person's decision or by the
  * automatic rules. A person should check a pair the rules made when a blank
  * field let a site be the same as several on the other side, when the sites
@@ -157,7 +171,10 @@ import { judgeDecisions, registrationOf } from './site-match-decisions.js'
  */
 
 /**
+ * Every 2026 site in a registration the registration service holds sites for
+ * is given each of those sites as a candidate, most likely first.
  * @typedef {{
+ *   candidates: Map<OverseasSiteRow, Candidate[]>,
  *   sameNumber: SitePair[],
  *   differentNumber: RenumberedPair[],
  *   reExOnly: UnpairedReExSite[],
@@ -272,7 +289,7 @@ const differenceWhere = (differs, difference) => (differs ? [difference] : [])
 
 /**
  * What stops a re-ex site and a registration service site being the same
- * site, and how they share a name. They must both hold the name and the
+ * site, how they share a name, and how many fields both hold and agree on. They must both hold the name and the
  * country, and agree on them. A former name is weaker evidence, so a pair under
  * one also needs address line 1 or the town held on both and agreeing. The
  * registration service often leaves address fields blank, so any other field
@@ -280,7 +297,7 @@ const differenceWhere = (differs, difference) => (differs ? [difference] : [])
  *
  * @param {Comparable} a
  * @param {Comparable} b
- * @returns {{ sharedName: 'current' | 'former' | null, differences: Difference[] }}
+ * @returns {{ sharedName: 'current' | 'former' | null, differences: Difference[], agreeingFields: number }}
  */
 const comparisonOf = (a, b) => {
   const sharedName = sharedNameOf(a, b)
@@ -302,7 +319,14 @@ const comparisonOf = (a, b) => {
     ),
     ...differenceWhere(!corroborated, 'formerNameOnly')
   ]
-  return { sharedName, differences }
+  const agreeingFields = [
+    sharedName !== null,
+    bothHeldAndAgree(a.countryKey, b.countryKey),
+    ...a.keysComparedWhenBothHeld.map((key, field) =>
+      bothHeldAndAgree(key, b.keysComparedWhenBothHeld[field])
+    )
+  ].filter(Boolean).length
+  return { sharedName, differences, agreeingFields }
 }
 
 /**
@@ -374,6 +398,58 @@ const nearMatchesOf = (site, others, partners) =>
         ]
       : []
   })
+
+/**
+ * How likely a candidate is to be the site, most likely lowest: the candidate
+ * already paired with the site, then an unpaired one, then one paired with
+ * another site.
+ *
+ * @param {OverseasSiteRow} site
+ * @param {OverseasSiteRow | null} pairedWith
+ */
+const pairingRank = (site, pairedWith) => {
+  if (pairedWith === site) {
+    return 0
+  }
+  return pairedWith === null ? 1 : 2
+}
+
+/** @param {NearMatchReason | null} reason */
+const reasonRank = (reason) => {
+  const rank = nearMatchTests.findIndex(([tested]) => tested === reason)
+  return rank === -1 ? nearMatchTests.length : rank
+}
+
+/**
+ * Every registration service site in a 2026 site's registration, most likely
+ * first: by the strongest thing it shares with the site, then by how many
+ * fields agree, then by whether it is paired.
+ *
+ * @param {KeyedSite<OverseasSiteRow>} site
+ * @param {KeyedSite<RegistrationServiceSite>[]} registrationServiceSites
+ * @param {Map<KeyedSite<RegistrationServiceSite>, KeyedSite<OverseasSiteRow>>} partners - each paired registration service site to its partner
+ * @returns {Candidate[]}
+ */
+const candidatesOf = (site, registrationServiceSites, partners) =>
+  registrationServiceSites
+    .map((other) => {
+      const found = nearMatchTests.find(([, test]) => test(site, other))
+      const { differences, agreeingFields } = comparisonOf(site.key, other.key)
+      return {
+        reason: found ? found[0] : null,
+        site: other.site,
+        differences,
+        agreeingFields,
+        pairedWith: partners.get(other)?.site ?? null
+      }
+    })
+    .sort(
+      (a, b) =>
+        reasonRank(a.reason) - reasonRank(b.reason) ||
+        b.agreeingFields - a.agreeingFields ||
+        pairingRank(site.site, a.pairedWith) -
+          pairingRank(site.site, b.pairedWith)
+    )
 
 /**
  * The site's copy that one application holds is the same site as another's
@@ -954,6 +1030,7 @@ export const matchOverseasSites = (
 
   /** @type {OverseasSiteMatches} */
   const matches = {
+    candidates: new Map(),
     sameNumber: [],
     differentNumber: [],
     reExOnly: [],
@@ -1029,6 +1106,12 @@ export const matchOverseasSites = (
     const partnersOfRegistrationService = new Map(
       [...pairs].map(([r, s]) => [s, r])
     )
+    for (const r of reExSites) {
+      matches.candidates.set(
+        r.site,
+        candidatesOf(r, registrationServiceSites, partnersOfRegistrationService)
+      )
+    }
     for (const r of unpairedReExSites()) {
       const decision = current.get(r.site)?.decision
       if (decision) {
