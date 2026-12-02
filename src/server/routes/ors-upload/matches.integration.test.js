@@ -806,7 +806,7 @@ describe('overseas sites matches integration', () => {
     stubBackend({
       reEx: [site],
       registrationService: [{ ...copy, cityOrTown: 'Howrah' }],
-      decisions: [decisionOn(site, [copy])]
+      decisions: [decisionOn(site, [{ ...copy, siteId: 2 }])]
     })
 
     const { $ } = await getPage()
@@ -831,7 +831,7 @@ describe('overseas sites matches integration', () => {
     stubBackend({
       reEx: [site],
       registrationService: [copy],
-      decisions: [decisionOn({ ...site, postcode: '700002' }, [copy])]
+      decisions: [decisionOn(site, [{ ...copy, siteId: 2 }])]
     })
 
     const { $ } = await getPage()

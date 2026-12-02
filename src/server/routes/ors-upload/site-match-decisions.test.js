@@ -3,7 +3,7 @@ import { judgeDecisions } from './site-match-decisions.js'
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { CopyAsSeen, SiteMatchDecision } from './site-match-decisions.js'
+ * @import { ChosenCopy, SiteMatchDecision } from './site-match-decisions.js'
  * @import { RegistrationServiceSite } from './overseas-site-matching.js'
  */
 
@@ -55,19 +55,13 @@ const registrationServiceSite = (overrides = {}) => ({
 })
 
 /**
- * The registration service copy as the decide page shows it.
- *
- * @param {Partial<CopyAsSeen>} [overrides]
- * @returns {CopyAsSeen}
+ * @param {Partial<ChosenCopy>} [overrides]
+ * @returns {ChosenCopy}
  */
-const copyAsSeen = (overrides = {}) => ({
+const chosenCopy = (overrides = {}) => ({
   year: 2027,
   applicationReference: 'APP-1',
   siteId: 1,
-  orsId: '004',
-  name: 'Bengal Steel Works',
-  packagingWasteCategory: 'steel',
-  address: { line1: '12 Mill Road', townOrCity: 'Kolkata', country: 'India' },
   ...overrides
 })
 
@@ -79,17 +73,7 @@ const decision = (overrides = {}) => ({
   organisationNumber: '500049',
   registrationNumber: 'R26ER5000490001ST',
   orsId: '001',
-  site: {
-    name: 'Bengal Steelworks',
-    packagingWasteCategory: 'steel',
-    address: {
-      line1: '12 Mill Road',
-      townOrCity: 'Kolkata',
-      postcode: '700001',
-      country: 'India'
-    }
-  },
-  counterpart: [copyAsSeen()],
+  counterpart: [chosenCopy()],
   reason: 'Same site, name spelt differently',
   decidedBy: {
     id: 'user-1',
@@ -160,7 +144,7 @@ const judge = (
   )
 
 describe('judgeDecisions', () => {
-  test('Should apply a decision whose sites are as the person saw them', () => {
+  test('Should apply a decision whose chosen copies are there', () => {
     const site = reExSite()
     const copy = registrationServiceSite()
     const recorded = decision()
@@ -186,8 +170,8 @@ describe('judgeDecisions', () => {
       [
         decision({
           counterpart: [
-            copyAsSeen(),
-            copyAsSeen({ year: 2026, applicationReference: 'APP-0' })
+            chosenCopy(),
+            chosenCopy({ year: 2026, applicationReference: 'APP-0' })
           ]
         })
       ],
@@ -213,10 +197,10 @@ describe('judgeDecisions', () => {
   test('Should name a copy with no application reference by its year and site id', () => {
     const site = reExSite()
     const copy = registrationServiceSite({ applicationReference: null })
-    const { applicationReference, ...seenWithoutReference } = copyAsSeen()
+    const { applicationReference, ...chosenWithoutReference } = chosenCopy()
 
     const judged = judge(
-      [decision({ counterpart: [seenWithoutReference] })],
+      [decision({ counterpart: [chosenWithoutReference] })],
       [site],
       [copy]
     )
@@ -224,19 +208,27 @@ describe('judgeDecisions', () => {
     expect(judged.current.get(site)?.copies).toEqual([copy])
   })
 
-  test('Should hold a value left blank the same as one not held', () => {
-    const site = reExSite({
-      addressLine2: '',
-      stateProvinceOrRegion: undefined
-    })
+  test('Should name a copy with a blank application reference as one with none', () => {
+    const site = reExSite()
+    const copy = registrationServiceSite({ applicationReference: '' })
+    const { applicationReference, ...chosenWithoutReference } = chosenCopy()
 
     const judged = judge(
-      [decision()],
+      [decision({ counterpart: [chosenWithoutReference] })],
       [site],
-      [registrationServiceSite({ addressLine2: '' })]
+      [copy]
     )
 
-    expect(judged.current.has(site)).toBe(true)
+    expect(judged.current.get(site)?.copies).toEqual([copy])
+  })
+
+  test("Should apply a decision though either site's details have changed", () => {
+    const site = reExSite({ overseasReprocessorName: 'Bengal Steel' })
+    const copy = registrationServiceSite({ cityOrTown: 'Howrah', orsId: '001' })
+
+    const judged = judge([decision()], [site], [copy])
+
+    expect(judged.current.get(site)?.copies).toEqual([copy])
   })
 
   test.each([
@@ -246,16 +238,12 @@ describe('judgeDecisions', () => {
       [registrationServiceSite({ registrationNumber: 'R26ER5000490002ST' })]
     ],
     [
-      "a chosen copy's details differ",
-      [registrationServiceSite({ cityOrTown: 'Howrah' })]
+      'a chosen copy is on another application',
+      [registrationServiceSite({ applicationReference: 'APP-2' })]
     ],
     [
-      "a chosen copy's ORS ID differs",
-      [registrationServiceSite({ orsId: '001' })]
-    ],
-    [
-      'a chosen copy now holds a detail it did not',
-      [registrationServiceSite({ postcode: '700002' })]
+      'a chosen copy is in another year',
+      [registrationServiceSite({ year: 2028 })]
     ]
   ])('Should judge a decision stale when %s', (_, copies) => {
     const site = reExSite()
@@ -265,23 +253,6 @@ describe('judgeDecisions', () => {
     expect(judged.current.size).toBe(0)
     expect([...judged.stale]).toEqual([site])
   })
-
-  test.each([
-    ['its name', { overseasReprocessorName: 'Bengal Steel' }],
-    ['its address', { addressLine1: '14 Mill Road' }],
-    ['its packaging waste category', { packagingWasteCategory: 'aluminium' }],
-    ['a detail it did not hold', { addressLine2: 'Block B' }]
-  ])(
-    'Should judge a decision stale when the 2026 site has changed %s',
-    (_, overrides) => {
-      const site = reExSite(overrides)
-
-      const judged = judge([decision()], [site], [registrationServiceSite()])
-
-      expect(judged.current.size).toBe(0)
-      expect([...judged.stale]).toEqual([site])
-    }
-  )
 
   test('Should judge a decision stale when the chosen site has a copy it does not name', () => {
     const site = reExSite()
@@ -314,8 +285,8 @@ describe('judgeDecisions', () => {
       [
         decision({
           counterpart: [
-            copyAsSeen(),
-            copyAsSeen({ year: 2028, applicationReference: 'APP-2' })
+            chosenCopy(),
+            chosenCopy({ year: 2028, applicationReference: 'APP-2' })
           ]
         })
       ],
@@ -336,22 +307,7 @@ describe('judgeDecisions', () => {
     })
 
     const judged = judge(
-      [
-        decision(),
-        decision({
-          orsId: '002',
-          site: {
-            name: 'Hooghly Steel',
-            packagingWasteCategory: 'steel',
-            address: {
-              line1: '7 Dock Road',
-              townOrCity: 'Kolkata',
-              postcode: '700001',
-              country: 'India'
-            }
-          }
-        })
-      ],
+      [decision(), decision({ orsId: '002' })],
       [first, second],
       [registrationServiceSite()]
     )
@@ -362,9 +318,9 @@ describe('judgeDecisions', () => {
 
   test('Should apply a decision whose copy is also named by a stale decision', () => {
     const current = reExSite()
-    const changed = reExSite({
+    const missingACopy = reExSite({
       orsId: '002',
-      overseasReprocessorName: 'Hooghly Steel Ltd',
+      overseasReprocessorName: 'Hooghly Steel',
       addressLine1: '7 Dock Road'
     })
 
@@ -373,19 +329,15 @@ describe('judgeDecisions', () => {
         decision(),
         decision({
           orsId: '002',
-          site: {
-            name: 'Hooghly Steel',
-            packagingWasteCategory: 'steel',
-            address: { line1: '7 Dock Road', country: 'India' }
-          }
+          counterpart: [chosenCopy(), chosenCopy({ siteId: 9 })]
         })
       ],
-      [current, changed],
+      [current, missingACopy],
       [registrationServiceSite()]
     )
 
     expect([...judged.current.keys()]).toEqual([current])
-    expect([...judged.stale]).toEqual([changed])
+    expect([...judged.stale]).toEqual([missingACopy])
   })
 
   test('Should ignore a decision whose 2026 site is gone', () => {

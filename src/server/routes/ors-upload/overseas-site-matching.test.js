@@ -2482,15 +2482,15 @@ describe('matchOverseasSites', () => {
     })
 
     test('Should leave a site whose decision is out of date to the rules, marked for a person', () => {
+      const site = reExSite()
       const copy = registrationServiceSite()
-      const decision = decisionOn(reExSite(), [copy])
-      const edited = reExSite({ postcode: '700002' })
+      const decision = decisionOn(site, [{ ...copy, siteId: 2 }])
 
-      const matches = matchOverseasSites([edited], [copy], [decision])
+      const matches = matchOverseasSites([site], [copy], [decision])
 
       expect(matches.sameNumber).toEqual([
         expect.objectContaining({
-          reEx: edited,
+          reEx: site,
           decision: null,
           decisionOutOfDate: true
         })
@@ -2516,16 +2516,12 @@ describe('matchOverseasSites', () => {
 
     test('Should mark a site left unpaired when its decision is out of date', () => {
       const copy = registrationServiceSite()
-      const decision = decisionOn(renamed, [copy])
-      const edited = reExSite({
-        overseasReprocessorName: 'Acme Recycling',
-        postcode: '700002'
-      })
+      const decision = decisionOn(renamed, [{ ...copy, siteId: 2 }])
 
-      const matches = matchOverseasSites([edited], [copy], [decision])
+      const matches = matchOverseasSites([renamed], [copy], [decision])
 
       expect(matches.reExOnly).toEqual([
-        expect.objectContaining({ site: edited, decisionOutOfDate: true })
+        expect.objectContaining({ site: renamed, decisionOutOfDate: true })
       ])
     })
   })
