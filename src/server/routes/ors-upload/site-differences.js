@@ -16,7 +16,7 @@ import { characterDiff } from '#server/common/helpers/character-diff.js'
 /** @typedef {Exclude<Difference, 'formerNameOnly'>} DifferingField */
 
 /** @type {Record<DifferingField, string>} */
-const fieldLabels = {
+export const fieldLabels = {
   overseasReprocessorName: 'name',
   destinationCountry: 'country',
   addressLine1: 'address line 1',

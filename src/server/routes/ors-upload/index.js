@@ -2,6 +2,11 @@ import { orsUploadGetController } from './controller.get.js'
 import { orsDownloadController } from './controller.download.js'
 import { orsListGetController } from './controller.list.get.js'
 import { orsMatchesGetController } from './controller.matches.get.js'
+import {
+  orsDecideQueueGetController,
+  orsDecideSiteGetController,
+  orsDecideSitePostController
+} from './controller.decide.js'
 import { orsUploadStatusGetController } from './controller.status.get.js'
 import { registrationServiceDownloadController } from './controller.registration-service-download.js'
 import { orsUploadRoutes } from './constants.js'
@@ -10,6 +15,17 @@ import { SCOPES } from '#server/common/helpers/auth/scopes.js'
 import Joi from 'joi'
 
 const requireWrite = [requireScope(SCOPES.adminWrite)]
+
+const requireMatchDecisions = [
+  requireScope(SCOPES.adminOverseasSiteMatchDecisions)
+]
+
+const decidePage = { pageTitle: 'Decide overseas site matches' }
+
+const decideSiteParams = Joi.object({
+  registrationNumber: Joi.string().required(),
+  orsId: Joi.string().required()
+})
 
 export const orsUpload = {
   plugin: {
@@ -61,10 +77,43 @@ export const orsUpload = {
           path: orsUploadRoutes.matches,
           ...orsMatchesGetController,
           options: {
-            pre: [requireScope(SCOPES.adminOverseasSiteMatchDecisions)],
+            pre: requireMatchDecisions,
             app: {
               pageTitle:
                 'Overseas reprocessing sites matched with the registration service'
+            }
+          }
+        },
+        {
+          method: 'GET',
+          path: orsUploadRoutes.decide,
+          ...orsDecideQueueGetController,
+          options: { pre: requireMatchDecisions, app: decidePage }
+        },
+        {
+          method: 'GET',
+          path: orsUploadRoutes.decideSite,
+          ...orsDecideSiteGetController,
+          options: {
+            pre: requireMatchDecisions,
+            app: decidePage,
+            validate: { params: decideSiteParams }
+          }
+        },
+        {
+          method: 'POST',
+          path: orsUploadRoutes.decideSite,
+          ...orsDecideSitePostController,
+          options: {
+            pre: requireMatchDecisions,
+            app: decidePage,
+            validate: {
+              params: decideSiteParams,
+              payload: Joi.object({
+                crumb: Joi.string(),
+                choice: Joi.string().required(),
+                reason: Joi.string().trim().allow('').default('')
+              })
             }
           }
         }

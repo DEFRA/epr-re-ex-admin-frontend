@@ -1,0 +1,117 @@
+{% extends 'layout.njk' %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+{% from "govuk/components/tag/macro.njk" import govukTag %}
+{% from "govuk/components/textarea/macro.njk" import govukTextarea %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-two-thirds">
+      <div class="govuk-body" data-testid="app-page-body">
+        {% if error %}
+          {{ govukErrorSummary({
+            titleText: "There is a problem",
+            errorList: [{ text: error }]
+          }) }}
+        {% endif %}
+
+        <h1 class="govuk-heading-xl">{{ pageTitle }}</h1>
+
+        {% if nothingToDecide %}
+          {{ govukInsetText({
+            text: "No 2026 overseas site needs a person to decide it.",
+            attributes: { "data-testid": "nothing-to-decide" }
+          }) }}
+        {% endif %}
+
+        {% if siteName %}
+          <p class="govuk-body">Choose the registration service site that is the same site as this 2026 site, or none of them. The most likely one is first. Your choice is saved and the next site opens.</p>
+          <p class="govuk-body">
+            <span data-testid="still-to-decide">{{ stillToDecide }}</span>
+            <a href="{{ skipUrl }}" class="govuk-link" data-testid="skip">Skip this site</a>
+          </p>
+
+          <span class="govuk-caption-m" data-testid="site-heading">{{ siteHeading }}</span>
+          <h2 class="govuk-heading-l" data-testid="site-name">{{ siteName }}</h2>
+
+          {% if staleDecision %}
+            {% set staleHtml %}
+              <p class="govuk-notification-banner__heading">{{ staleDecision.decided }}</p>
+              <p class="govuk-body">{{ staleDecision.changed }}</p>
+            {% endset %}
+            {{ govukNotificationBanner({
+              titleText: "Decision out of date",
+              html: staleHtml,
+              attributes: { "data-testid": "stale-decision" }
+            }) }}
+          {% endif %}
+
+          {{ govukSummaryList({
+            attributes: { "data-testid": "site-details" },
+            rows: siteDetails
+          }) }}
+
+          <form method="POST" action="{{ postUrl }}" novalidate>
+            <input type="hidden" name="crumb" value="{{ crumb }}" />
+
+            {{ govukTextarea({
+              name: "reason",
+              id: "reason",
+              rows: 2,
+              label: { text: "Reason for your choice (optional)", classes: "govuk-label--s" }
+            }) }}
+
+            <h2 class="govuk-heading-m">Registration service candidates</h2>
+
+            {% for candidate in candidates %}
+              <div class="app-candidate" data-testid="candidate">
+                <h3 class="govuk-heading-s app-candidate__name">
+                  {{ candidate.name }}
+                  {% if candidate.chosenBefore %}
+                    {{ govukTag({ text: "Chosen before", classes: "govuk-tag--blue", attributes: { "data-testid": "chosen-before" } }) }}
+                  {% endif %}
+                </h3>
+                <p class="govuk-body govuk-!-margin-bottom-1">ORS ID {{ candidate.orsId }}</p>
+                <p class="govuk-body govuk-!-margin-bottom-1">Applications: {{ candidate.applications }}</p>
+                <p class="govuk-body govuk-!-margin-bottom-1" data-testid="shares">Shares: {{ candidate.shares }}</p>
+                {% if candidate.pairing %}
+                  <p class="govuk-body govuk-!-margin-bottom-1">{{ candidate.pairing }}</p>
+                {% endif %}
+                {% if candidate.differencesHtml %}
+                  {{ candidate.differencesHtml | safe }}
+                {% endif %}
+                {% if candidate.changedSince %}
+                  <p class="govuk-body" data-testid="changed-since">{{ candidate.changedSince }}</p>
+                {% endif %}
+                <p class="govuk-body govuk-!-font-weight-bold" data-testid="consequence">
+                  {{ candidate.consequence }}
+                  {% if candidate.unpairs %}
+                    {{ govukTag({ text: candidate.unpairs, classes: "govuk-tag--orange" }) }}
+                  {% endif %}
+                </p>
+                {{ govukButton({
+                  text: "This one",
+                  name: "choice",
+                  value: candidate.choice,
+                  classes: "govuk-!-margin-bottom-0"
+                }) }}
+              </div>
+            {% endfor %}
+
+            {{ govukButton({
+              text: "None of these",
+              name: "choice",
+              value: noneChoice,
+              classes: "govuk-button--secondary"
+            }) }}
+          </form>
+        {% endif %}
+
+        <p class="govuk-body"><a href="/overseas-sites/matches" class="govuk-link">Back to overseas site matching</a></p>
+      </div>
+    </div>
+  </div>
+{% endblock %}

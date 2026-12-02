@@ -522,7 +522,8 @@ describe('changesSinceDecision', () => {
 
     expect(changesSinceDecision(decision(), site, [copy])).toEqual({
       site: ['addressLine1'],
-      copies: [{ seen: seenCopy(), changed: ['cityOrTown', 'orsId'] }]
+      copies: [{ seen: seenCopy(), changed: ['cityOrTown', 'orsId'] }],
+      gone: []
     })
   })
 
@@ -531,14 +532,20 @@ describe('changesSinceDecision', () => {
       registrationNumber: 'R26ER5000490002ST'
     })
 
-    expect(
-      changesSinceDecision(decision(), reExSite(), [elsewhere]).copies
-    ).toEqual([{ seen: seenCopy(), changed: null }])
+    expect(changesSinceDecision(decision(), reExSite(), [elsewhere])).toEqual({
+      site: [],
+      copies: [],
+      gone: [seenCopy()]
+    })
   })
 
   test('Should name no change when only another decision made it stale', () => {
     expect(
       changesSinceDecision(decision(), reExSite(), [registrationServiceSite()])
-    ).toEqual({ site: [], copies: [{ seen: seenCopy(), changed: [] }] })
+    ).toEqual({
+      site: [],
+      copies: [{ seen: seenCopy(), changed: [] }],
+      gone: []
+    })
   })
 })

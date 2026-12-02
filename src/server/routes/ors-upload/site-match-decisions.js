@@ -209,10 +209,12 @@ const registrationOfDecision = ({ organisationNumber, registrationNumber }) =>
   registrationOf({ orgId: organisationNumber, registrationNumber })
 
 /**
+ * Whether a registration service copy is the one a decision names.
+ *
  * @param {Pick<SiteApplication, 'year' | 'siteId' | 'applicationReference'>} row - a registration service copy
  * @param {CopyAsSeen} seen
  */
-const isCopyNamed = (row, seen) =>
+export const isCopyNamed = (row, seen) =>
   row.year === seen.year &&
   row.siteId === seen.siteId &&
   heldValue(row.applicationReference) === heldValue(seen.applicationReference)
@@ -246,13 +248,13 @@ const rowsInRegistrationOf = (decision, registrationServiceRows) =>
 
 /**
  * What has changed since a person decided: the details of the 2026 site, and
- * of each copy they chose, that differ from what they saw. A copy the
- * registration no longer holds has null in place of its details.
+ * of each copy they chose, that differ from what they saw, and the copies the
+ * registration no longer holds.
  *
  * @param {SiteMatchDecision} decision
  * @param {OverseasSiteRow} reExRow - the decision's 2026 site
  * @param {RegistrationServiceSiteRow[]} registrationServiceRows
- * @returns {{ site: SiteField[], copies: { seen: CopyAsSeen, changed: (SiteField | 'orsId')[] | null }[] }}
+ * @returns {{ site: SiteField[], copies: { seen: CopyAsSeen, changed: (SiteField | 'orsId')[] }[], gone: CopyAsSeen[] }}
  */
 export const changesSinceDecision = (
   decision,
@@ -260,14 +262,16 @@ export const changesSinceDecision = (
   registrationServiceRows
 ) => {
   const inRegistration = rowsInRegistrationOf(decision, registrationServiceRows)
+  const found = decision.counterpart.map((seen) => ({
+    seen,
+    row: inRegistration.find((candidate) => isCopyNamed(candidate, seen))
+  }))
   return {
     site: changedFieldsOf(reExRow, decision.site),
-    copies: decision.counterpart.map((seen) => {
-      const row = inRegistration.find((candidate) =>
-        isCopyNamed(candidate, seen)
-      )
-      return { seen, changed: row ? changedFieldsOfCopy(row, seen) : null }
-    })
+    copies: found.flatMap(({ seen, row }) =>
+      row ? [{ seen, changed: changedFieldsOfCopy(row, seen) }] : []
+    ),
+    gone: found.filter(({ row }) => !row).map(({ seen }) => seen)
   }
 }
 

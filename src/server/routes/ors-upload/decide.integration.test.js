@@ -1,0 +1,661 @@
+import * as cheerio from 'cheerio'
+import { vi } from 'vitest'
+
+import { config } from '#config/config.js'
+import { statusCodes } from '#server/common/constants/status-codes.js'
+import { getUserSession } from '#server/common/helpers/auth/get-user-session.js'
+import { getCsrfToken } from '#server/common/test-helpers/csrf-helper.js'
+import { mockUserSession } from '#server/common/test-helpers/fixtures.js'
+import {
+  decisionOn,
+  madeUpRegistrationServiceCopy as copy,
+  madeUpReExSite as reExSite
+} from '#server/common/test-helpers/site-match-decisions.js'
+import { createMockOidcServer } from '#server/common/test-helpers/mock-oidc.js'
+import { createServer } from '#server/server.js'
+import { HttpResponse, http, server as mswServer } from '#vite/setup-msw.js'
+import { copyAsSeen, siteAsSeen } from './site-match-decisions.js'
+
+vi.mock('#server/common/helpers/auth/get-user-session.js', () => ({
+  getUserSession: vi.fn().mockReturnValue(null)
+}))
+
+vi.mock('#server/common/helpers/fetch-waste-record-years.js', () => ({
+  fetchWasteRecordYears: vi.fn().mockResolvedValue(['2027', '2026'])
+}))
+
+/**
+ * @import { OverseasSiteRow } from './overseas-sites-csv.js'
+ * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
+ * @import { SiteMatchDecision } from './site-match-decisions.js'
+ */
+
+const registrationNumber = 'R26ER5000490001ST'
+const queuePath = '/overseas-sites/matches/decide'
+
+/** @param {string} orsId */
+const sitePath = (orsId) => `${queuePath}/${registrationNumber}/${orsId}`
+
+const jsonApi = 'application/vnd.api+json'
+
+/**
+ * A 2026 site in re-ex only. A registration service site shares its name and
+ * address line 1 but not its town, and holds its ORS ID.
+ */
+const gangesMetals = reExSite({
+  orsId: '002',
+  overseasReprocessorName: 'Ganges Metals',
+  addressLine1: '3 River Street',
+  cityOrTown: 'Howrah',
+  postcode: '711101'
+})
+
+const gangesMetalsCopy = copy({
+  orsId: '002',
+  siteId: 2,
+  overseasReprocessorName: 'Ganges Metals',
+  addressLine1: '3 River Street',
+  cityOrTown: 'Kolkata'
+})
+
+/** The same registration service site on the previous year's application. */
+const gangesMetalsEarlierCopy = {
+  ...gangesMetalsCopy,
+  year: 2026,
+  applicationReference: 'APP-0',
+  siteId: 7
+}
+
+/** A 2026 site paired with a registration service site at the same address. */
+const metalWorks = reExSite({
+  orsId: '005',
+  overseasReprocessorName: 'Ganges Metal Works',
+  addressLine1: '3 River Street'
+})
+
+const metalWorksCopy = copy({
+  orsId: '005',
+  siteId: 5,
+  overseasReprocessorName: 'Ganges Metal Works',
+  addressLine1: '3 River Street'
+})
+
+/** A 2026 site in re-ex only that shares nothing with the other side. */
+const volgaFibres = reExSite({
+  orsId: '003',
+  overseasReprocessorName: 'Volga Fibres',
+  addressLine1: '5 Quay Road'
+})
+
+const reExSites = [gangesMetals, metalWorks, volgaFibres]
+const registrationServiceSites = [gangesMetalsCopy, metalWorksCopy]
+
+describe('decide overseas site matches integration', () => {
+  const backendUrl = config.get('eprBackendUrl')
+  let server
+
+  beforeAll(async () => {
+    createMockOidcServer()
+    server = await createServer()
+    await server.initialize()
+  })
+
+  afterAll(async () => {
+    await server.stop({ timeout: 0 })
+  })
+
+  beforeEach(() => {
+    vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  const auth = { strategy: 'session', credentials: mockUserSession }
+
+  /**
+   * @param {{
+   *   reEx?: OverseasSiteRow[] | number,
+   *   registrationService?: RegistrationServiceSiteRow[] | number,
+   *   decisions?: SiteMatchDecision[],
+   *   writeStatus?: number
+   * }} answers - a number answers that request with that status
+   * @returns {{ method: string, path: string, contentType: string | null, accept: string | null, body: unknown }[]} the writes the page made
+   */
+  const stubBackend = ({
+    reEx = reExSites,
+    registrationService = registrationServiceSites,
+    decisions = [],
+    writeStatus
+  }) => {
+    /** @type {{ method: string, path: string, contentType: string | null, accept: string | null, body: unknown }[]} */
+    const writes = []
+    /**
+     * @param {Request} request
+     * @param {number} status
+     */
+    const recordWrite = async (request, status) => {
+      writes.push({
+        method: request.method,
+        path: new URL(request.url).pathname,
+        contentType: request.headers.get('content-type'),
+        accept: request.headers.get('accept'),
+        body: await request.json()
+      })
+      return new HttpResponse(writeStatus === undefined ? '{}' : null, {
+        status: writeStatus ?? status,
+        headers: { 'content-type': jsonApi }
+      })
+    }
+    mswServer.use(
+      http.get(`${backendUrl}/v1/admin/overseas-sites`, () =>
+        Array.isArray(reEx)
+          ? HttpResponse.json({ rows: reEx, pagination: {} })
+          : new HttpResponse(null, { status: reEx })
+      ),
+      http.get(
+        `${backendUrl}/v1/admin/registration-service/overseas-sites`,
+        () =>
+          Array.isArray(registrationService)
+            ? HttpResponse.json({ rows: registrationService })
+            : new HttpResponse(null, { status: registrationService })
+      ),
+      http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
+        HttpResponse.json(
+          { data: decisions.map((attributes) => ({ attributes })) },
+          { headers: { 'content-type': jsonApi } }
+        )
+      ),
+      http.post(`${backendUrl}/overseas-site-match-decisions`, ({ request }) =>
+        recordWrite(request, statusCodes.created)
+      ),
+      http.patch(
+        `${backendUrl}/organisations/:organisationNumber/registrations/:registrationNumber/overseas-sites/:orsId/match-decision`,
+        ({ request }) => recordWrite(request, statusCodes.ok)
+      )
+    )
+    return writes
+  }
+
+  /** @param {string} url */
+  const getPage = async (url) => {
+    const { result, statusCode, headers } = await server.inject({
+      method: 'GET',
+      url,
+      auth
+    })
+    return { $: cheerio.load(result), statusCode, headers }
+  }
+
+  /**
+   * @param {string} url
+   * @param {Record<string, string>} form
+   */
+  const postForm = async (url, form) => {
+    const { cookie, crumb } = await getCsrfToken(server, url, auth)
+    const { result, statusCode, headers } = await server.inject({
+      method: 'POST',
+      url,
+      auth,
+      headers: { cookie },
+      payload: { crumb, ...form }
+    })
+    return { $: cheerio.load(result), statusCode, headers }
+  }
+
+  /**
+   * @param {cheerio.CheerioAPI} $
+   * @param {string} selector
+   */
+  const textsOf = ($, selector) =>
+    $(selector)
+      .toArray()
+      .map((element) => $(element).text().replaceAll(/\s+/g, ' ').trim())
+
+  /**
+   * The text of each candidate, with a bullet before each difference so they
+   * read apart.
+   *
+   * @param {cheerio.CheerioAPI} $
+   */
+  const candidatesOf = ($) =>
+    $('[data-testid="candidate"]')
+      .toArray()
+      .map((candidate) => {
+        const $candidate = cheerio.load($(candidate).html() ?? '', null, false)
+        $candidate('.app-site-differences li').prepend(' • ')
+        return $candidate.root().text().replaceAll(/\s+/g, ' ').trim()
+      })
+
+  /** The value of the "This one" button of each candidate. */
+  const choiceOf = (
+    /** @type {RegistrationServiceSiteRow} */ {
+      year,
+      applicationReference,
+      siteId
+    }
+  ) => `${year}|${applicationReference ?? ''}|${siteId}`
+
+  test('Should return unauthorised when the user is not signed in', async () => {
+    vi.mocked(getUserSession).mockResolvedValue(null)
+
+    const { statusCode } = await server.inject({
+      method: 'GET',
+      url: queuePath
+    })
+
+    expect(statusCode).toBe(statusCodes.unauthorised)
+  })
+
+  test('Should refuse a user who cannot record decisions', async () => {
+    vi.mocked(getUserSession).mockResolvedValue({
+      ...mockUserSession,
+      scopes: ['admin.read']
+    })
+
+    const { statusCode } = await getPage(sitePath('002'))
+
+    expect(statusCode).toBe(statusCodes.forbidden)
+  })
+
+  test('Should open the first 2026 site that needs a person', async () => {
+    stubBackend({})
+
+    const { statusCode, headers } = await getPage(queuePath)
+
+    expect(statusCode).toBe(statusCodes.found)
+    expect(headers.location).toBe(sitePath('002'))
+  })
+
+  test('Should say so when no 2026 site needs a person', async () => {
+    stubBackend({ reEx: [metalWorks] })
+
+    const { $, statusCode } = await getPage(queuePath)
+
+    expect(statusCode).toBe(statusCodes.ok)
+    expect($('[data-testid="nothing-to-decide"]').text().trim()).toBe(
+      'No 2026 overseas site needs a person to decide it.'
+    )
+  })
+
+  test("Should show the 2026 site's details and why it needs a person", async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect($('h1').text().trim()).toBe('Decide overseas site matches')
+    expect($('[data-testid="site-heading"]').text().trim()).toBe(
+      `Registration ${registrationNumber}, 2026 ORS ID 002`
+    )
+    expect($('[data-testid="site-name"]').text().trim()).toBe('Ganges Metals')
+    expect(
+      textsOf($, '[data-testid="site-details"] .govuk-summary-list__row')
+    ).toEqual([
+      'Address 3 River Street, Howrah, 711101',
+      'Country India',
+      'Packaging waste category steel',
+      'Why it needs a person In re-ex only. ORS ID 002, Ganges Metals, 3 River Street in the registration service keeps its ORS ID'
+    ])
+    expect($('[data-testid="still-to-decide"]').text().trim()).toBe(
+      '2 sites still need a person.'
+    )
+  })
+
+  test('Should list every registration service site in the registration, most likely first, with what choosing it does', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(candidatesOf($)).toEqual([
+      'Ganges Metals ORS ID 002 Applications: 2027 Approved, ORS ID 002 Shares: same name • Town: −re-ex has Howrah +registration service has Kolkata ORS ID stays 002 This one',
+      'Ganges Metal Works ORS ID 005 Applications: 2027 Approved, ORS ID 005 Shares: same address line 1 Already paired with 2026 site 005, Ganges Metal Works, 3 River Street • Name: −re-ex has Ganges Metals +registration service has Ganges Metal Works • Town: −re-ex has Howrah +registration service has Kolkata ORS ID changes from 005 to 002 Unpairs 2026 site 005 This one'
+    ])
+    expect(
+      $('[data-testid="candidate"] button[name="choice"]')
+        .toArray()
+        .map((button) => $(button).val())
+    ).toEqual([choiceOf(gangesMetalsCopy), choiceOf(metalWorksCopy)])
+  })
+
+  test('Should ask about a pair a person should check, showing the site it is paired with', async () => {
+    const site = reExSite({
+      overseasReprocessorName: 'Bengal Steelworks (formerly Acme Recycling)'
+    })
+    const partner = copy({
+      overseasReprocessorName: 'Acme Recycling',
+      applicationReference: null
+    })
+    stubBackend({ reEx: [site], registrationService: [partner] })
+
+    const { $ } = await getPage(sitePath('001'))
+
+    expect(
+      textsOf($, '[data-testid="site-details"] .govuk-summary-list__row').at(-1)
+    ).toBe(
+      'Why it needs a person Paired with ORS ID 001, Acme Recycling, 12 Mill Road in the registration service. Check: former name'
+    )
+    expect(candidatesOf($)).toEqual([
+      'Acme Recycling ORS ID 001 Applications: 2027 Approved, ORS ID 001 Shares: no conflicting details under a former name Paired with this 2026 site now ORS ID stays 001 This one'
+    ])
+    expect($('button[name="choice"]').first().val()).toBe('2027||1')
+  })
+
+  test('Should say a candidate shares nothing when it shares nothing that pairs sites', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('003'))
+
+    expect(
+      textsOf($, '[data-testid="candidate"] [data-testid="shares"]')
+    ).toEqual([
+      'Shares: nothing that pairs sites',
+      'Shares: nothing that pairs sites'
+    ])
+  })
+
+  test('Should offer none of these, an optional reason and a skip to the next site', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect($('button[name="choice"][value="none"]').text().trim()).toBe(
+      'None of these'
+    )
+    expect($('label[for="reason"]').text().trim()).toBe(
+      'Reason for your choice (optional)'
+    )
+    expect($('[data-testid="skip"]').attr('href')).toBe(sitePath('003'))
+  })
+
+  test('Should skip from the last site back to the first', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('003'))
+
+    expect($('[data-testid="skip"]').attr('href')).toBe(sitePath('002'))
+  })
+
+  test('Should open the first site that needs a person when the address names a site that does not', async () => {
+    stubBackend({})
+
+    const { statusCode, headers } = await getPage(sitePath('005'))
+
+    expect(statusCode).toBe(statusCodes.found)
+    expect(headers.location).toBe(queuePath)
+  })
+
+  test('Should show who made a decision that has gone stale, when, what changed and which site they chose', async () => {
+    const asDecided = { ...gangesMetals, cityOrTown: 'Kolkata' }
+    stubBackend({
+      decisions: [
+        decisionOn(asDecided, [gangesMetalsCopy], { reason: 'Same site' })
+      ]
+    })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(textsOf($, '[data-testid="stale-decision"] p')).toEqual([
+      'Decided by Ann Maintainer on 1 December 2026: Same site',
+      "Since then, the 2026 site's town has changed. Check it again."
+    ])
+    expect(
+      textsOf($, '[data-testid="candidate"] [data-testid="chosen-before"]')
+    ).toEqual(['Chosen before'])
+  })
+
+  test("Should name the chosen site's fields that changed since a stale decision", async () => {
+    const asDecidedCopy = { ...gangesMetalsCopy, addressLine2: 'Block B' }
+    stubBackend({ decisions: [decisionOn(gangesMetals, [asDecidedCopy])] })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(textsOf($, '[data-testid="stale-decision"] p')).toEqual([
+      'Decided by Ann Maintainer on 1 December 2026',
+      "Since then, the chosen registration service site's address line 2 has changed. Check it again."
+    ])
+    expect(textsOf($, '[data-testid="changed-since"]')).toEqual([
+      'Changed since the decision: address line 2'
+    ])
+  })
+
+  test('Should list everything that changed since a stale decision, naming by email a person with no name', async () => {
+    const asDecided = {
+      ...gangesMetals,
+      cityOrTown: 'Kolkata',
+      postcode: '711106'
+    }
+    const asDecidedCopy = { ...gangesMetalsCopy, addressLine2: 'Block B' }
+    stubBackend({
+      decisions: [
+        decisionOn(asDecided, [asDecidedCopy], {
+          decidedBy: { id: 'user-2', email: 'tim@example.com' }
+        })
+      ]
+    })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(textsOf($, '[data-testid="stale-decision"] p')).toEqual([
+      'Decided by tim@example.com on 1 December 2026',
+      "Since then, the 2026 site's town and postcode have changed and the chosen registration service site's address line 2 has changed. Check it again."
+    ])
+  })
+
+  test('Should say when a chosen registration service site has gone since a stale decision', async () => {
+    const goneCopy = copy({ siteId: 9, orsId: '009' })
+    stubBackend({ decisions: [decisionOn(gangesMetals, [goneCopy])] })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(textsOf($, '[data-testid="stale-decision"] p')[1]).toBe(
+      'Since then, a registration service site it chose has gone. Check it again.'
+    )
+  })
+
+  test('Should say when a stale decision changed nothing a person can see', async () => {
+    const otherSite = { ...volgaFibres, orsId: '008' }
+    stubBackend({
+      reEx: [...reExSites, otherSite],
+      decisions: [
+        decisionOn(gangesMetals, [gangesMetalsCopy]),
+        decisionOn(otherSite, [gangesMetalsCopy])
+      ]
+    })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(textsOf($, '[data-testid="stale-decision"] p')[1]).toBe(
+      'Since then, another decision chose the same registration service site, or that site gained a copy the decision does not name. Check it again.'
+    )
+  })
+
+  test('Should record every copy of the chosen registration service site, then open the next site', async () => {
+    const writes = stubBackend({
+      registrationService: [
+        gangesMetalsEarlierCopy,
+        ...registrationServiceSites
+      ]
+    })
+
+    const { statusCode, headers } = await postForm(sitePath('002'), {
+      choice: choiceOf(gangesMetalsCopy),
+      reason: 'Same company, town spelt differently'
+    })
+
+    expect(statusCode).toBe(statusCodes.found)
+    expect(headers.location).toBe(sitePath('003'))
+    expect(writes).toEqual([
+      {
+        method: 'POST',
+        path: '/overseas-site-match-decisions',
+        contentType: jsonApi,
+        accept: jsonApi,
+        body: {
+          data: {
+            type: 'overseasSiteMatchDecisions',
+            attributes: {
+              organisationNumber: '500049',
+              registrationNumber,
+              orsId: '002',
+              site: siteAsSeen(gangesMetals),
+              counterpart: [
+                copyAsSeen(gangesMetalsEarlierCopy),
+                copyAsSeen(gangesMetalsCopy)
+              ],
+              reason: 'Same company, town spelt differently'
+            }
+          }
+        }
+      }
+    ])
+  })
+
+  test('Should record that a site has no registration service site, with no reason', async () => {
+    const writes = stubBackend({})
+
+    await postForm(sitePath('002'), { choice: 'none', reason: '' })
+
+    expect(writes).toEqual([
+      expect.objectContaining({
+        body: {
+          data: {
+            type: 'overseasSiteMatchDecisions',
+            attributes: expect.objectContaining({ counterpart: [], reason: '' })
+          }
+        }
+      })
+    ])
+  })
+
+  test('Should change the decision of a site that already has one', async () => {
+    const asDecided = { ...gangesMetals, cityOrTown: 'Kolkata' }
+    const writes = stubBackend({ decisions: [decisionOn(asDecided, [])] })
+
+    await postForm(sitePath('002'), { choice: 'none' })
+
+    expect(writes).toEqual([
+      {
+        method: 'PATCH',
+        path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/match-decision`,
+        contentType: jsonApi,
+        accept: jsonApi,
+        body: {
+          data: {
+            type: 'overseasSiteMatchDecisions',
+            id: `500049/${registrationNumber}/002`,
+            attributes: {
+              site: siteAsSeen(gangesMetals),
+              counterpart: [],
+              reason: ''
+            }
+          }
+        }
+      }
+    ])
+  })
+
+  test('Should open the queue once the last site that needs a person is decided', async () => {
+    stubBackend({ reEx: [gangesMetals, metalWorks] })
+
+    const { headers } = await postForm(sitePath('002'), { choice: 'none' })
+
+    expect(headers.location).toBe(queuePath)
+  })
+
+  test('Should say the decision was not recorded when the backend refuses it, keeping the site open', async () => {
+    stubBackend({ writeStatus: statusCodes.internalServerError })
+
+    const { $, statusCode } = await postForm(sitePath('002'), {
+      choice: 'none'
+    })
+
+    expect(statusCode).toBe(statusCodes.ok)
+    expect($('.govuk-error-summary').text()).toContain(
+      'Your decision was not recorded. Please try again.'
+    )
+    expect($('[data-testid="site-name"]').text().trim()).toBe('Ganges Metals')
+  })
+
+  test('Should ask for a choice again when the chosen registration service site is no longer a candidate', async () => {
+    const writes = stubBackend({})
+
+    const { $, statusCode } = await postForm(sitePath('002'), {
+      choice: '2027|APP-1|99'
+    })
+
+    expect(statusCode).toBe(statusCodes.ok)
+    expect(writes).toEqual([])
+    expect($('.govuk-error-summary').text()).toContain(
+      'The registration service site you chose has changed. Choose again.'
+    )
+  })
+
+  test('Should open the first site that needs a person when a decision is sent for a site that does not', async () => {
+    const writes = stubBackend({})
+
+    const { headers } = await postForm(sitePath('005'), { choice: 'none' })
+
+    expect(headers.location).toBe(queuePath)
+    expect(writes).toEqual([])
+  })
+
+  test('Should explain a failure to read the sites before recording a decision', async () => {
+    stubBackend({})
+    const { cookie, crumb } = await getCsrfToken(server, sitePath('002'), auth)
+    stubBackend({ reEx: statusCodes.internalServerError })
+
+    const { result, statusCode } = await server.inject({
+      method: 'POST',
+      url: sitePath('002'),
+      auth,
+      headers: { cookie },
+      payload: { crumb, choice: 'none' }
+    })
+
+    expect(statusCode).toBe(statusCodes.ok)
+    expect(cheerio.load(result)('.govuk-error-summary').text()).toContain(
+      'There was a problem matching the overseas reprocessing sites. Please try again.'
+    )
+  })
+
+  test('Should explain a failure to read the sites when opening the queue', async () => {
+    stubBackend({ reEx: statusCodes.internalServerError })
+
+    const { $, statusCode } = await getPage(queuePath)
+
+    expect(statusCode).toBe(statusCodes.ok)
+    expect($('.govuk-error-summary').text()).toContain(
+      'There was a problem matching the overseas reprocessing sites. Please try again.'
+    )
+  })
+
+  test('Should say when the registration service could not be read', async () => {
+    stubBackend({ registrationService: statusCodes.badGateway })
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect($('.govuk-error-summary').text()).toContain(
+      'The registration service did not respond. Please try again later.'
+    )
+  })
+
+  test('Should explain a failure to read the sites', async () => {
+    stubBackend({ reEx: statusCodes.internalServerError })
+
+    const { $, statusCode } = await getPage(sitePath('002'))
+
+    expect(statusCode).toBe(statusCodes.ok)
+    expect($('.govuk-error-summary').text()).toContain(
+      'There was a problem matching the overseas reprocessing sites. Please try again.'
+    )
+  })
+
+  test('Should link the matching page to the sites that need a person', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage('/overseas-sites/matches?year=2026')
+
+    expect($('[data-testid="decide-link"]').attr('href')).toBe(queuePath)
+  })
+})
