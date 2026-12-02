@@ -77,7 +77,8 @@ describe('orsIdChangeList', () => {
         registrationServiceRows: [
           copy({ orsId: '007', packagingWasteCategory: 'glass_re_melt' })
         ],
-        decisions: []
+        decisions: [],
+        flags: []
       })
     ).toEqual([
       expect.objectContaining({ registrationMaterial: 'glass_re_melt' })
@@ -91,7 +92,8 @@ describe('orsIdChangeList', () => {
         registrationServiceRows: [
           copy({ orsId: '007', packagingWasteCategory: undefined })
         ],
-        decisions: []
+        decisions: [],
+        flags: []
       })
     ).toEqual([expect.objectContaining({ registrationMaterial: null })])
   })
