@@ -1,6 +1,7 @@
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
- * @import { KeyedSite, NumberReturn, RegistrationServiceSite, RenumberedPair, SitePair } from './overseas-site-matching.js'
+ * @import { NumberReturn, RegistrationServiceSite, RenumberedPair, SitePair } from './overseas-site-matching.js'
+ * @import { KeyedSite } from './site-comparison.js'
  */
 
 /**

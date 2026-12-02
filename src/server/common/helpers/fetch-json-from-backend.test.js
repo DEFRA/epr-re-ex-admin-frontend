@@ -109,6 +109,31 @@ describe('#fetchJsonFromBackend', () => {
         })
       )
     })
+
+    test('sends the content type the caller gives, for a route that takes another', async () => {
+      /** @type {Record<string, string> | null} */
+      let capturedHeaders = null
+
+      const url = `${backendUrl}/v1/decisions`
+      mswServer.use(
+        http.put(url, ({ request }) => {
+          capturedHeaders = Object.fromEntries(request.headers.entries())
+          return HttpResponse.json({})
+        })
+      )
+
+      await fetchJsonFromBackend(mockRequest, '/v1/decisions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/vnd.api+json' }
+      })
+
+      expect(capturedHeaders).toEqual(
+        expect.objectContaining({
+          authorization: `Bearer ${mockUserSession.token}`,
+          'content-type': 'application/vnd.api+json'
+        })
+      )
+    })
   })
 
   test('throws Boom unauthorised error when status is 401', async () => {
