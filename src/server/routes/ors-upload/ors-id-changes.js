@@ -16,6 +16,7 @@ import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
  * the copy off a 2026 site's ORS ID and leaves its new one to the migration.
  * @typedef {{
  *   registrationNumber: string,
+ *   registrationMaterial: string | null,
  *   year: number,
  *   applicationReference: string | null,
  *   siteId: number,
@@ -57,6 +58,7 @@ const orsIdInRegistration = (site, orsId) => `${registrationOf(site)}#${orsId}`
  */
 const changeOf = (site, copy, newOrsId) => ({
   registrationNumber: String(site.registrationNumber),
+  registrationMaterial: site.packagingWasteCategory ?? null,
   year: copy.year,
   applicationReference: copy.applicationReference ?? null,
   siteId: copy.siteId,
@@ -168,6 +170,7 @@ export const orsIdChangeList = ({
 
 const orsIdChangeCsvHeaders = [
   'Registration number',
+  'Registration material',
   'Application year',
   'Application reference',
   'Site ID',
@@ -181,6 +184,7 @@ export const orsIdChangesCsv = (changes) =>
     orsIdChangeCsvHeaders,
     ...changes.map((change) => [
       toCsvValue(change.registrationNumber),
+      toCsvValue(change.registrationMaterial),
       toCsvValue(change.year),
       toCsvValue(change.applicationReference),
       toCsvValue(change.siteId),

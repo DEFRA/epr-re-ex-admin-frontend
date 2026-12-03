@@ -58,6 +58,7 @@ describe('orsIdChangeList', () => {
     ).toEqual([
       {
         registrationNumber: 'R26ER5000490001ST',
+        registrationMaterial: 'steel',
         year: 2027,
         applicationReference: 'APP-1',
         siteId: 4,
@@ -65,6 +66,36 @@ describe('orsIdChangeList', () => {
         newOrsId: '002'
       }
     ])
+  })
+
+  test("Should give each change its registration's material", () => {
+    expect(
+      changesOf({
+        reExRows: [
+          reExSite({ orsId: '002', packagingWasteCategory: 'glass_re_melt' })
+        ],
+        registrationServiceRows: [
+          copy({ orsId: '007', packagingWasteCategory: 'glass_re_melt' })
+        ],
+        decisions: [],
+        flags: []
+      })
+    ).toEqual([
+      expect.objectContaining({ registrationMaterial: 'glass_re_melt' })
+    ])
+  })
+
+  test('Should leave the material empty where the registration service row gives none', () => {
+    expect(
+      changesOf({
+        reExRows: [reExSite({ orsId: '002' })],
+        registrationServiceRows: [
+          copy({ orsId: '007', packagingWasteCategory: undefined })
+        ],
+        decisions: [],
+        flags: []
+      })
+    ).toEqual([expect.objectContaining({ registrationMaterial: null })])
   })
 
   test('Should put the ORS ID back on each copy of the decided site that holds another', () => {
@@ -405,6 +436,7 @@ describe('orsIdChangesCsv', () => {
     const csv = await orsIdChangesCsv([
       {
         registrationNumber: 'R26ER5000490001ST',
+        registrationMaterial: 'glass_re_melt',
         year: 2027,
         applicationReference: 'APP-1',
         siteId: 4,
@@ -413,6 +445,7 @@ describe('orsIdChangesCsv', () => {
       },
       {
         registrationNumber: 'R26ER5000490001ST',
+        registrationMaterial: null,
         year: 2027,
         applicationReference: null,
         siteId: 5,
@@ -422,9 +455,9 @@ describe('orsIdChangesCsv', () => {
     ])
 
     expect(csv.replace(/^\uFEFF/, '').split('\n')).toEqual([
-      'Registration number,Application year,Application reference,Site ID,Current ORS ID,New ORS ID',
-      'R26ER5000490001ST,2027,APP-1,4,007,002',
-      'R26ER5000490001ST,2027,,5,002,'
+      'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID',
+      'R26ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002',
+      'R26ER5000490001ST,,2027,,5,002,'
     ])
   })
 })
