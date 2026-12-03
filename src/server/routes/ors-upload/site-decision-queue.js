@@ -6,7 +6,8 @@ import { flagLookup, registrationOf } from './site-match-decisions.js'
  * @import { InvestigationFlag } from './site-match-decisions.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { Candidate, OverseasSiteMatches, RegistrationServiceSite, SitePair } from './overseas-site-matching.js'
+ * @import { OverseasSiteMatches, RegistrationServiceSite, SitePair } from './overseas-site-matching.js'
+ * @import { Candidate } from './site-candidates.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  */
 
