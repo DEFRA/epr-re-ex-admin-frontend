@@ -4,7 +4,6 @@ import { orsListGetController } from './controller.list.get.js'
 import { orsMatchesGetController } from './controller.matches.get.js'
 import { orsIdChangesGetController } from './controller.ors-id-changes.js'
 import {
-  orsDecideClearDecisionPostController,
   orsDecideClearFlagPostController,
   orsDecideFlagPostController,
   orsDecideQueueGetController,
@@ -100,12 +99,6 @@ const decideRoutes = [
     method: 'POST',
     path: orsUploadRoutes.decideSiteClearFlag,
     ...orsDecideClearFlagPostController,
-    options: siteActionOptions
-  },
-  {
-    method: 'POST',
-    path: orsUploadRoutes.decideSiteClearDecision,
-    ...orsDecideClearDecisionPostController,
     options: siteActionOptions
   }
 ]

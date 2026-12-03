@@ -222,7 +222,7 @@ describe('decide overseas site matches integration', () => {
    * @param {Record<string, string>} form
    */
   const postForm = async (url, form) => {
-    const pageUrl = url.replace(/\/(flag|flag\/clear|decision\/clear)$/, '')
+    const pageUrl = url.replace(/\/(flag|flag\/clear)(?=\?|$)/, '')
     const { cookie, crumb } = await getCsrfToken(server, pageUrl, auth)
     const { result, statusCode, headers } = await server.inject({
       method: 'POST',
@@ -833,10 +833,9 @@ describe('decide overseas site matches integration', () => {
         'Matched by the matching rules'
       )
       expect($('[data-testid="unmatch"]').val()).toBe('none')
-      expect($('[data-testid="clear-decision"]')).toHaveLength(0)
     })
 
-    test('Should say who matched a site a person decided, and offer to clear the decision', async () => {
+    test('Should say who matched a site a person decided, and offer to unmatch it', async () => {
       stubBackend({ decisions: [decisionOn(gangesMetals, [gangesMetalsCopy])] })
 
       const { $ } = await getPage(sitePath('002'))
@@ -845,9 +844,6 @@ describe('decide overseas site matches integration', () => {
         'Decided by Ann Maintainer on 1 December 2026'
       )
       expect($('[data-testid="unmatch"]')).toHaveLength(1)
-      expect(
-        $('[data-testid="clear-decision"]').closest('form').attr('action')
-      ).toBe(`${sitePath('002')}/decision/clear`)
     })
 
     test('Should say a person matched a site with no registration service site, with nothing to unmatch', async () => {
@@ -861,7 +857,6 @@ describe('decide overseas site matches integration', () => {
         ).text()
       ).toBe('Currently matched with no registration service site')
       expect($('[data-testid="unmatch"]')).toHaveLength(0)
-      expect($('[data-testid="clear-decision"]')).toHaveLength(1)
     })
 
     test('Should show no current match for a site that is matched with nothing yet', async () => {
@@ -892,41 +887,6 @@ describe('decide overseas site matches integration', () => {
           }
         })
       ])
-    })
-
-    test('Should clear a decision, then show the site again', async () => {
-      const writes = stubBackend({ decisions: [decisionOn(gangesMetals, [])] })
-
-      const { statusCode, headers } = await postForm(
-        `${sitePath('002')}/decision/clear`,
-        {}
-      )
-
-      expect(statusCode).toBe(statusCodes.found)
-      expect(headers.location).toBe(sitePath('002'))
-      expect(writes).toEqual([
-        {
-          method: 'DELETE',
-          path: `/organisations/500049/registrations/${registrationNumber}/overseas-sites/002/match-decision`,
-          contentType: 'application/json',
-          accept: jsonApi,
-          body: null
-        }
-      ])
-    })
-
-    test('Should say the decision was not cleared when the backend refuses, keeping the site open', async () => {
-      stubBackend({
-        decisions: [decisionOn(gangesMetals, [])],
-        writeStatus: statusCodes.internalServerError
-      })
-
-      const { $ } = await postForm(`${sitePath('002')}/decision/clear`, {})
-
-      expect($('.govuk-error-summary').text()).toContain(
-        'The decision was not cleared. Please try again.'
-      )
-      expect($('[data-testid="site-name"]').text().trim()).toBe('Ganges Metals')
     })
   })
 
@@ -985,19 +945,36 @@ describe('decide overseas site matches integration', () => {
       ])
     })
 
-    test('Should ask what needs investigating when the note is empty, flagging nothing', async () => {
+    test('Should flag a site with no note', async () => {
       const writes = stubBackend({})
 
-      const { $ } = await postForm(`${sitePath('002')}/flag`, { note: '  ' })
+      const { headers } = await postForm(`${sitePath('002')}/flag`, {
+        note: '  '
+      })
 
-      expect(writes).toEqual([])
-      expect($('.govuk-error-summary a').attr('href')).toBe('#note')
-      expect($('#note-error').text()).toContain(
-        'Enter what needs investigating'
+      expect(headers.location).toBe(sitePath('003'))
+      expect(writes).toEqual([
+        expect.objectContaining({
+          body: {
+            data: expect.objectContaining({
+              attributes: expect.objectContaining({
+                counterpart: null,
+                reason: ''
+              })
+            })
+          }
+        })
+      ])
+    })
+
+    test('Should show a flag with no note without one', async () => {
+      stubBackend({ flags: [flagOn(gangesMetals, '')] })
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="flagged"]').text()).toBe(
+        'Flagged for investigation by Ann Maintainer on 2 December 2026'
       )
-      expect(
-        $('[data-testid="flag-for-investigation"]').attr('open')
-      ).toBeDefined()
     })
 
     test('Should say the site was not flagged when the backend refuses, keeping the note', async () => {
@@ -1124,7 +1101,6 @@ describe('decide overseas site matches integration', () => {
       expect($('[data-testid="matched-by"]').text()).toBe(
         'Matched by the matching rules'
       )
-      expect($('[data-testid="clear-decision"]')).toHaveLength(0)
     })
 
     test('Should open the first site that needs a person when a flag is sent for no 2026 site', async () => {
@@ -1143,6 +1119,85 @@ describe('decide overseas site matches integration', () => {
       expect($('.govuk-error-summary').text()).toContain(
         'There was a problem matching the overseas reprocessing sites. Please try again.'
       )
+    })
+  })
+
+  test('Should head each group of candidates once, before its first candidate', async () => {
+    stubBackend({})
+
+    const { $ } = await getPage(sitePath('002'))
+
+    expect(
+      textsOf(
+        $,
+        '[data-testid="candidate-group"], [data-testid="candidate"] .app-candidate__name'
+      )
+    ).toEqual(['Same name', 'Ganges Metals', 'Other', 'Ganges Metal Works'])
+  })
+
+  describe('hiding candidates matched to another 2026 site', () => {
+    const hidden = (path) => `${path}?hide=taken`
+
+    test('Should offer to hide the candidates the rules matched to another 2026 site, showing them all until asked', async () => {
+      stubBackend({})
+
+      const { $ } = await getPage(sitePath('002'))
+
+      expect($('[data-testid="taken-toggle"]').text()).toBe(
+        'Hide candidates already matched to another 2026 site (1)'
+      )
+      expect($('[data-testid="taken-toggle"]').attr('href')).toBe(
+        hidden(sitePath('002'))
+      )
+      expect($('[data-testid="candidate"]')).toHaveLength(2)
+    })
+
+    test('Should hide them when asked, offering to show them again and keeping them hidden on the next site', async () => {
+      stubBackend({})
+
+      const { $ } = await getPage(hidden(sitePath('002')))
+
+      expect(textsOf($, '[data-testid="candidate"] h3')).toEqual([
+        'Ganges Metals'
+      ])
+      expect($('[data-testid="taken-toggle"]').text()).toBe(
+        'Show candidates already matched to another 2026 site (1)'
+      )
+      expect($('[data-testid="taken-toggle"]').attr('href')).toBe(
+        sitePath('002')
+      )
+      expect($('[data-testid="skip"]').attr('href')).toBe(
+        hidden(sitePath('003'))
+      )
+    })
+
+    test('Should offer nothing to hide when no candidate is matched to another 2026 site', async () => {
+      stubBackend({})
+
+      const { $ } = await getPage(sitePath('005'))
+
+      expect($('[data-testid="taken-toggle"]')).toHaveLength(0)
+    })
+
+    test('Should keep them hidden on the site opened after a decision, a flag or clearing a flag', async () => {
+      stubBackend({ flags: [flagOn(volgaFibres, '')] })
+
+      const decided = await postForm(hidden(sitePath('002')), {
+        choice: 'none'
+      })
+      const flagged = await postForm(hidden(`${sitePath('002')}/flag`), {
+        note: ''
+      })
+      const cleared = await postForm(
+        hidden(`${sitePath('003')}/flag/clear`),
+        {}
+      )
+      const queue = await getPage(hidden(queuePath))
+
+      expect(decided.headers.location).toBe(hidden(sitePath('003')))
+      expect(flagged.headers.location).toBe(hidden(sitePath('003')))
+      expect(cleared.headers.location).toBe(hidden(sitePath('003')))
+      expect(queue.headers.location).toBe(hidden(sitePath('002')))
     })
   })
 
