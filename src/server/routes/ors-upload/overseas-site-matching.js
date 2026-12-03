@@ -7,7 +7,6 @@ import {
   sharesNumber
 } from './site-comparison.js'
 import { rankedCandidatesOf } from './site-candidates.js'
-import { isNearby } from './site-map-link.js'
 import {
   applyDecisions,
   copyKeyOf,
@@ -25,7 +24,7 @@ import {
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { AppliedDecision, SiteMatchDecision } from './site-match-decisions.js'
  * @import { NumbersHeld } from './overseas-site-renumbering.js'
- * @import { Difference, KeyedSite, NearMatchReason } from './site-comparison.js'
+ * @import { Comparable, Difference, KeyedSite, NearMatchReason } from './site-comparison.js'
  * @import { Candidate, Pairing } from './site-candidates.js'
  */
 
@@ -509,17 +508,7 @@ const byRegistration = (sites, numbersOf) => {
 }
 
 /**
- * Whether the rules may pair two sites: they are the same site, and not more
- * than 5 km apart.
- *
- * @param {KeyedSite<OverseasSiteRow>} a
- * @param {KeyedSite<OverseasSiteRow>} b
- */
-const canPair = (a, b) =>
-  isSameSite(a.key, b.key) && isNearby(a.site, b.site) !== false
-
-/**
- * Whether either site of a pair could pair with more than one site on the
+ * Whether either site of a pair is the same site as more than one site on the
  * other side of its registration.
  *
  * @param {KeyedSite<OverseasSiteRow>[]} reExSites
@@ -527,24 +516,23 @@ const canPair = (a, b) =>
  */
 const severalCandidatesIn = (reExSites, registrationServiceSites) => {
   /**
-   * @param {KeyedSite<OverseasSiteRow>} site
-   * @param {KeyedSite<OverseasSiteRow>[]} others
+   * @param {Comparable} site
+   * @param {KeyedSite<unknown>[]} others
    */
   const candidatesOf = (site, others) =>
-    others.filter((other) => canPair(site, other)).length
+    others.filter((other) => isSameSite(site, other.key)).length
 
   /**
    * @param {KeyedSite<OverseasSiteRow>} reExSite
    * @param {KeyedSite<RegistrationServiceSite>} partner
    */
   return (reExSite, partner) =>
-    candidatesOf(reExSite, registrationServiceSites) > 1 ||
-    candidatesOf(partner, reExSites) > 1
+    candidatesOf(reExSite.key, registrationServiceSites) > 1 ||
+    candidatesOf(partner.key, reExSites) > 1
 }
 
 /**
- * Pairs the sites of one registration that are the same site and not more
- * than 5 km apart. Where several
+ * Pairs the sites of one registration that are the same site. Where several
  * sites could pair, sites that share a number pair first. A blank field lets a
  * site be the same as several on the other side, so a site moves to another
  * partner when that lets one more site pair.
@@ -570,7 +558,7 @@ const pairSitesIn = (reExSites, registrationServiceSites) => {
       candidates.some((s) => {
         if (
           tried.has(s) ||
-          !canPair(r, s) ||
+          !isSameSite(r.key, s.key) ||
           sharesNumber(r, s) !== keepsNumber
         ) {
           return false

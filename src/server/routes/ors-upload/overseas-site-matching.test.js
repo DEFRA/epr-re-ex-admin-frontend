@@ -2627,37 +2627,6 @@ describe('matchOverseasSites', () => {
     })
   })
 
-  describe('Distance', () => {
-    test('Should not pair the same site when it lies more than 5 km away', () => {
-      const site = reExSite({ coordinates: '22.5, 88.3' })
-      const far = registrationServiceSite({ coordinates: '22.6, 88.3' })
-
-      const matches = matchOverseasSites([site], [far])
-
-      expect(matches.sameNumber).toEqual([])
-      expect(matches.reExOnly).toEqual([expect.objectContaining({ site })])
-    })
-
-    test('Should pair the same site within 5 km, not counting one further away as another candidate', () => {
-      const site = reExSite({ coordinates: '22.5, 88.3' })
-      const near = registrationServiceSite({ coordinates: '22.52, 88.3' })
-      const far = registrationServiceSite({
-        siteId: 2,
-        orsId: '002',
-        coordinates: '22.6, 88.3'
-      })
-
-      const matches = matchOverseasSites([site], [near, far])
-
-      expect(matches.sameNumber).toEqual([
-        expect.objectContaining({
-          registrationService: expect.objectContaining({ orsId: '001' }),
-          severalCandidates: false
-        })
-      ])
-    })
-  })
-
   describe('Candidates', () => {
     /**
      * Each candidate's ORS ID, what it shares, how many fields agree and the
@@ -2713,7 +2682,7 @@ describe('matchOverseasSites', () => {
           agreeingFields: 0,
           pairing: null,
           chosenBy: [],
-          group: 'distanceUnknown'
+          group: 'other'
         }
       ])
     })
@@ -2743,7 +2712,7 @@ describe('matchOverseasSites', () => {
       expect(matches.candidates.get(site)?.map(({ group }) => group)).toEqual([
         'sameName',
         'sameOrsId',
-        'distanceUnknown'
+        'other'
       ])
       expect(candidatesOf(matches, site)).toEqual([
         {
@@ -2798,14 +2767,14 @@ describe('matchOverseasSites', () => {
       ).toEqual(['001', '002', '003'])
     })
 
-    test('Should put candidates within 5 km next, then those with no distance, and leave out those further away', () => {
+    test('Should put candidates within 50 km next, then those with no distance, then those further away', () => {
       const site = reExSite({ orsId: '009', coordinates: '22.5, 88.3' })
       const elsewhere = { cityOrTown: 'Elsewhere' }
       const far = registrationServiceSite({
         orsId: '001',
         ...volgaFibres,
         ...elsewhere,
-        coordinates: '22.6, 88.3'
+        coordinates: '23.5, 88.3'
       })
       const noCoordinates = registrationServiceSite({
         siteId: 2,
@@ -2817,7 +2786,7 @@ describe('matchOverseasSites', () => {
         siteId: 3,
         orsId: '003',
         ...indusRecycling,
-        coordinates: '22.52, 88.3'
+        coordinates: '22.6, 88.3'
       })
 
       const matches = matchOverseasSites([site], [far, noCoordinates, near])
@@ -2828,7 +2797,8 @@ describe('matchOverseasSites', () => {
           ?.map(({ site: { orsId }, group }) => [orsId, group])
       ).toEqual([
         ['003', 'closeTogether'],
-        ['002', 'distanceUnknown']
+        ['002', 'other'],
+        ['001', 'other']
       ])
     })
 

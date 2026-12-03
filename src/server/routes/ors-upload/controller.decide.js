@@ -430,8 +430,8 @@ const hideTaken = 'taken'
 const groupHeadings = {
   sameName: 'Same name',
   sameOrsId: 'Same ID',
-  closeTogether: 'Close together (within 5 km)',
-  distanceUnknown: 'No coordinates'
+  closeTogether: 'Close together (within 50 km)',
+  other: 'Other'
 }
 
 /**

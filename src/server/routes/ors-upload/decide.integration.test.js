@@ -1133,12 +1133,7 @@ describe('decide overseas site matches integration', () => {
         $,
         '[data-testid="candidate-group"], [data-testid="candidate"] .app-candidate__name'
       )
-    ).toEqual([
-      'Same name',
-      'Ganges Metals',
-      'No coordinates',
-      'Ganges Metal Works'
-    ])
+    ).toEqual(['Same name', 'Ganges Metals', 'Other', 'Ganges Metal Works'])
   })
 
   describe('hiding candidates matched to another 2026 site', () => {
