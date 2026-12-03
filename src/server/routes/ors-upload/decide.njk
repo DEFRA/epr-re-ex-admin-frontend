@@ -70,46 +70,6 @@
             rows: siteDetails
           }) }}
 
-          {% if flagged %}
-            {% set flagHtml %}
-              <p class="govuk-body" data-testid="flagged">{{ flagged }}</p>
-              <form method="POST" action="{{ clearFlagUrl }}" novalidate>
-                <input type="hidden" name="crumb" value="{{ crumb }}" />
-                {{ govukButton({
-                  text: "Clear flag",
-                  classes: "govuk-button--secondary govuk-!-margin-bottom-0",
-                  attributes: { "data-testid": "clear-flag" }
-                }) }}
-              </form>
-            {% endset %}
-            {{ govukInsetText({ html: flagHtml }) }}
-          {% else %}
-            {% set flagFormHtml %}
-              <form method="POST" action="{{ flagUrl }}" novalidate>
-                <input type="hidden" name="crumb" value="{{ crumb }}" />
-                {{ govukTextarea({
-                  name: "note",
-                  id: "note",
-                  rows: 2,
-                  value: note,
-                  label: { text: "What needs investigating (optional)", classes: "govuk-label--s" },
-                  errorMessage: { text: error } if note is defined else false
-                }) }}
-                {{ govukButton({
-                  text: "Flag and skip",
-                  classes: "govuk-button--secondary govuk-!-margin-bottom-0",
-                  attributes: { "data-testid": "flag" }
-                }) }}
-              </form>
-            {% endset %}
-            {{ govukDetails({
-              summaryText: "Flag for investigation",
-              html: flagFormHtml,
-              open: note is defined,
-              attributes: { "data-testid": "flag-for-investigation" }
-            }) }}
-          {% endif %}
-
           <form method="POST" action="{{ postUrl }}" novalidate>
             <input type="hidden" name="crumb" value="{{ crumb }}" />
 
@@ -138,9 +98,6 @@
                 {% if candidate.pairing %}
                   <p class="govuk-body govuk-!-margin-bottom-1">{{ candidate.pairing }}</p>
                 {% endif %}
-                {% if candidate.decidedFor %}
-                  <p class="govuk-body govuk-!-margin-bottom-1" data-testid="decided-for"><a href="{{ candidate.decidedFor.href }}" class="govuk-link">{{ candidate.decidedFor.text }}</a></p>
-                {% endif %}
                 {% if candidate.differencesHtml %}
                   {{ candidate.differencesHtml | safe }}
                 {% endif %}
@@ -162,18 +119,16 @@
                 }) }}
                 <p class="govuk-body govuk-!-font-weight-bold" data-testid="consequence">
                   {{ candidate.consequence }}
-                  {% if candidate.unpairs %}
-                    {{ govukTag({ text: candidate.unpairs, classes: "govuk-tag--orange" }) }}
-                  {% endif %}
+                  {% for undone in candidate.undoes %}
+                    {{ govukTag({ text: undone, classes: "govuk-tag--orange", attributes: { "data-testid": "undoes" } }) }}
+                  {% endfor %}
                 </p>
-                {% if candidate.choice %}
-                  {{ govukButton({
-                    text: "This one",
-                    name: "choice",
-                    value: candidate.choice,
-                    classes: "govuk-!-margin-bottom-0"
-                  }) }}
-                {% endif %}
+                {{ govukButton({
+                  text: "This one",
+                  name: "choice",
+                  value: candidate.choice,
+                  classes: "govuk-!-margin-bottom-0"
+                }) }}
               </div>
             {% endfor %}
 

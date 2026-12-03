@@ -139,15 +139,9 @@ const orsIdChangesOf = (reExRows, matches) => {
 export const orsIdChangeList = ({
   reExRows,
   registrationServiceRows,
-  decisions,
-  flags
+  decisions
 }) => {
-  const decidable = decidableSites(
-    reExRows,
-    registrationServiceRows,
-    decisions,
-    flags
-  )
+  const decidable = decidableSites(reExRows, registrationServiceRows, decisions)
   const sitesNeedingAPerson = decidable.filter(
     ({ needsPerson }) => needsPerson
   ).length

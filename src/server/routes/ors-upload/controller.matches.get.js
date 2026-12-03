@@ -20,7 +20,6 @@ import {
   applicationsText,
   checksText,
   decidedText,
-  flaggedText,
   nearMatchReasonText,
   orsIdText,
   siteText
@@ -79,11 +78,8 @@ const decideCell = (toDecide) => {
     return { text: '' }
   }
   const { registrationNumber, orsId } = toDecide.site
-  const flagHtml = toDecide.flag
-    ? `<p class="govuk-body-s govuk-!-margin-top-1 govuk-!-margin-bottom-0" data-testid="flag">${escapeHtml(flaggedText(toDecide.flag))}</p>`
-    : ''
   return {
-    html: `<a href="${escapeHtml(decideAddressOf(toDecide.site))}" class="govuk-link">${action}<span class="govuk-visually-hidden"> ORS ID ${escapeHtml(String(orsId))} in registration ${escapeHtml(String(registrationNumber))}</span></a>${flagHtml}`
+    html: `<a href="${escapeHtml(decideAddressOf(toDecide.site))}" class="govuk-link">${action}<span class="govuk-visually-hidden"> ORS ID ${escapeHtml(String(orsId))} in registration ${escapeHtml(String(registrationNumber))}</span></a>`
   }
 }
 
@@ -476,7 +472,7 @@ export const orsMatchesGetController = {
         groups: toGroups(
           matches,
           year === yearOfDecidedSites
-            ? decideColumn(decidableSitesOf(matches, decisions, sites.flags))
+            ? decideColumn(decidableSitesOf(matches, decisions))
             : noDecideColumn
         )
       })
