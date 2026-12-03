@@ -53,21 +53,20 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  */
 
 /**
- * A candidate as the page shows it. A candidate another site's decision chose
- * offers no choice, only a link to that site.
+ * A candidate as the page shows it, with what choosing it undoes on other
+ * 2026 sites.
  * @typedef {{
  *   name: string,
  *   orsId: string,
  *   applications: string,
  *   shares: string,
  *   pairing: string | null,
- *   decidedFor: { text: string, href: string } | null,
  *   differencesHtml: string | null,
  *   coordinates: { mapLink: MapLink, distance: string } | null,
  *   fullDetails: { text: string }[][],
  *   consequence: string,
- *   unpairs: string | null,
- *   choice: string | null
+ *   undoes: string[],
+ *   choice: string
  * }} CandidateView
  */
 
@@ -83,9 +82,6 @@ const notRecordedMessage = 'Your decision was not recorded. Please try again.'
 
 const choiceChangedMessage =
   'The registration service site you chose has changed. Choose again.'
-
-const choiceDecidedElsewhereMessage =
-  'Another 2026 site is decided to be the registration service site you chose. Change that decision first.'
 
 /**
  * @param {HapiRequest} request
@@ -184,13 +180,13 @@ const isChosen = (candidate, choice) =>
   )
 
 /**
- * The 2026 site, other than this one, whose decision chose the candidate.
+ * The 2026 sites, other than this one, whose decisions chose the candidate.
  *
  * @param {OverseasSiteRow} site
  * @param {Candidate} candidate
  */
-const decidedForOtherSite = (site, { chosenBy }) =>
-  chosenBy.find((chooser) => chooser !== site) ?? null
+const decidedForOtherSites = (site, { chosenBy }) =>
+  chosenBy.filter((chooser) => chooser !== site)
 
 /**
  * The registration service rows of a candidate's copies, in the order of its
@@ -209,11 +205,12 @@ const copiesOf = (candidateSite, rows) =>
   )
 
 /** @param {SiteMatchDecision} decision */
-const decidedOnText = ({ decidedBy, decidedAt, reason }) =>
-  [
-    `Decided by ${decidedBy.name ?? decidedBy.email} on ${formatDate(decidedAt, 'd MMMM yyyy')}`,
-    reason
-  ]
+const byOnText = ({ decidedBy, decidedAt }) =>
+  `${decidedBy.name ?? decidedBy.email} on ${formatDate(decidedAt, 'd MMMM yyyy')}`
+
+/** @param {SiteMatchDecision} decision */
+const decidedOnText = (decision) =>
+  [`Decided by ${byOnText(decision)}`, decision.reason]
     .filter(Boolean)
     .join(': ')
 
@@ -317,41 +314,63 @@ const pairingText = (site, { pairing }) => {
     : `Already paired with 2026 site ${orsIdText(pairing.site.orsId)}, ${siteText(pairing.site)}`
 }
 
+/** @param {OverseasSiteRow} site */
+const otherSiteText = (site) =>
+  `2026 site ${orsIdText(site.orsId)}, ${siteText(site)}`
+
+/**
+ * What choosing the candidate undoes: the rules' pairing with another 2026
+ * site, and other 2026 sites' decisions.
+ *
+ * @param {OverseasSiteRow} site
+ * @param {Candidate} candidate
+ * @param {(chooser: OverseasSiteRow) => SiteMatchDecision} decisionOf
+ */
+const undoesText = (site, candidate, decisionOf) => [
+  ...(candidate.pairing?.by === 'rules' && candidate.pairing.site !== site
+    ? [`Unpairs auto-matched ${otherSiteText(candidate.pairing.site)}`]
+    : []),
+  ...decidedForOtherSites(site, candidate).map(
+    (chooser) =>
+      `Undoes decision by ${byOnText(decisionOf(chooser))} for ${otherSiteText(chooser)}`
+  )
+]
+
 /**
  * @param {SiteToDecide} toDecide
+ * @param {(chooser: OverseasSiteRow) => SiteMatchDecision} decisionOf
  * @returns {(candidate: Candidate) => CandidateView}
  */
 const candidateView =
-  ({ site }) =>
-  (candidate) => {
-    const decidedFor = decidedForOtherSite(site, candidate)
-    return {
-      name: toDisplayValue(candidate.site.overseasReprocessorName),
-      orsId: orsIdText(candidate.site.orsId),
-      applications: applicationsText(candidate.site),
-      shares: candidate.reason
-        ? nearMatchReasonText(candidate.reason, [site, candidate.site])
-        : 'nothing that pairs sites',
-      pairing: pairingText(site, candidate),
-      decidedFor: decidedFor
-        ? {
-            text: `Decided for 2026 site ${orsIdText(decidedFor.orsId)}, ${siteText(decidedFor)}`,
-            href: decideAddressOf(decidedFor)
-          }
-        : null,
-      differencesHtml: candidate.differences.length
-        ? siteDifferencesHtml([site, candidate.site], candidate.differences)
-        : null,
-      coordinates: coordinatesComparisonOf(site, candidate.site),
-      fullDetails: fullDetailsRows(site, candidate.site),
-      consequence: consequenceText(site, candidate),
-      unpairs:
-        candidate.pairing?.by === 'rules' && candidate.pairing.site !== site
-          ? `Unpairs 2026 site ${orsIdText(candidate.pairing.site.orsId)}`
-          : null,
-      choice: decidedFor ? null : choiceOf(candidate.site.applications[0])
-    }
-  }
+  ({ site }, decisionOf) =>
+  (candidate) => ({
+    name: toDisplayValue(candidate.site.overseasReprocessorName),
+    orsId: orsIdText(candidate.site.orsId),
+    applications: applicationsText(candidate.site),
+    shares: candidate.reason
+      ? nearMatchReasonText(candidate.reason, [site, candidate.site])
+      : 'nothing that pairs sites',
+    pairing: pairingText(site, candidate),
+    differencesHtml: candidate.differences.length
+      ? siteDifferencesHtml([site, candidate.site], candidate.differences)
+      : null,
+    coordinates: coordinatesComparisonOf(site, candidate.site),
+    fullDetails: fullDetailsRows(site, candidate.site),
+    consequence: consequenceText(site, candidate),
+    undoes: undoesText(site, candidate, decisionOf),
+    choice: choiceOf(candidate.site.applications[0])
+  })
+
+/**
+ * The decision of each 2026 site that has one.
+ *
+ * @param {SiteToDecide[]} sites
+ * @returns {(chooser: OverseasSiteRow) => SiteMatchDecision}
+ */
+const decisionLookup = (sites) => {
+  const decisions = new Map(sites.map(({ site, decision }) => [site, decision]))
+  return (chooser) => /** @type {SiteMatchDecision} */ (decisions.get(chooser))
+}
 
 /**
  * What the site is matched with now, and who matched it: the registration
@@ -411,8 +430,8 @@ const hideTaken = 'taken'
 const groupHeadings = {
   sameName: 'Same name',
   sameOrsId: 'Same ID',
-  closeTogether: 'Close together (within 50 km)',
-  other: 'Other'
+  closeTogether: 'Close together (within 5 km)',
+  distanceUnknown: 'No coordinates'
 }
 
 /**
@@ -458,6 +477,7 @@ const siteView = (read, toDecide, failure, hidesTaken) => {
         (candidate) => !isTakenByAnother(site, candidate)
       )
     : toDecide.candidates
+  const viewOf = candidateView(toDecide, decisionLookup(read.sites))
   return {
     error: failure?.error,
     errorHref: failure?.note === undefined ? '#candidates' : '#note',
@@ -470,7 +490,7 @@ const siteView = (read, toDecide, failure, hidesTaken) => {
     currentMatch: currentMatchView(toDecide),
     flagged: flag ? flaggedText(flag) : null,
     candidates: shown.map((candidate, index) => ({
-      ...candidateView(toDecide)(candidate),
+      ...viewOf(candidate),
       groupHeading:
         candidate.group === shown[index - 1]?.group
           ? null
@@ -505,25 +525,6 @@ const readFailure = (h, request, error) => {
     pageTitle: request.route.settings.app?.pageTitle,
     error: readFailureMessage(error)
   })
-}
-
-/**
- * Why a choice cannot be recorded, if it cannot.
- *
- * @param {SiteToDecide} toDecide
- * @param {string} choice
- * @param {Candidate | undefined} chosen
- */
-const refusalOf = (toDecide, choice, chosen) => {
-  if (choice === noneChoice) {
-    return null
-  }
-  if (!chosen) {
-    return choiceChangedMessage
-  }
-  return decidedForOtherSite(toDecide.site, chosen)
-    ? choiceDecidedElsewhereMessage
-    : null
 }
 
 export const orsDecideQueueGetController = {
@@ -591,15 +592,24 @@ export const orsDecideSitePostController = {
     const chosen = toDecide.candidates.find((candidate) =>
       isChosen(candidate, choice)
     )
-    const refusal = refusalOf(toDecide, choice, chosen)
     const hidesTaken = hidesTakenIn(request)
-    if (refusal) {
+    if (choice !== noneChoice && !chosen) {
       return h.view(view, {
         pageTitle,
-        ...siteView(read, toDecide, { error: refusal, reason }, hidesTaken)
+        ...siteView(
+          read,
+          toDecide,
+          { error: choiceChangedMessage, reason },
+          hidesTaken
+        )
       })
     }
     try {
+      for (const chooser of chosen
+        ? decidedForOtherSites(toDecide.site, chosen)
+        : []) {
+        await clearSiteMatchDecision(request, chooser)
+      }
       await recordSiteMatchDecision(
         request,
         {

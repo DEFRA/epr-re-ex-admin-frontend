@@ -144,6 +144,24 @@ export const metresBetween = (a, b) => {
   return 2 * earthRadiusMetres * Math.asin(Math.sqrt(h))
 }
 
+const nearbyMetres = 5000
+
+/**
+ * Whether two sites lie within 5 km of each other, or null when either has no
+ * coordinates.
+ *
+ * @param {Pick<OverseasSiteRow, 'coordinates'>} a
+ * @param {Pick<OverseasSiteRow, 'coordinates'>} b
+ */
+export const isNearby = (a, b) => {
+  const pointA = pointOf(a.coordinates)
+  const pointB = pointOf(b.coordinates)
+  if (!pointA || !pointB) {
+    return null
+  }
+  return metresBetween(pointA, pointB) <= nearbyMetres
+}
+
 /** @param {number} metres */
 export const distanceText = (metres) => {
   if (metres < metresRoundedTo) {

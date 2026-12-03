@@ -339,7 +339,7 @@ describe('decide overseas site matches integration', () => {
 
     expect(candidatesOf($)).toEqual([
       'Ganges Metals ORS ID 002 Applications: 2027 Approved, ORS ID 002 Shares: same name • Town: −re-ex has Howrah +registration service has Kolkata ORS ID stays 002 This one',
-      'Ganges Metal Works ORS ID 005 Applications: 2027 Approved, ORS ID 005 Shares: same address line 1 Already paired with 2026 site 005, Ganges Metal Works, 3 River Street • Name: −re-ex has Ganges Metals +registration service has Ganges Metal Works • Town: −re-ex has Howrah +registration service has Kolkata ORS ID changes from 005 to 002 Unpairs 2026 site 005 This one'
+      'Ganges Metal Works ORS ID 005 Applications: 2027 Approved, ORS ID 005 Shares: same address line 1 Already paired with 2026 site 005, Ganges Metal Works, 3 River Street • Name: −re-ex has Ganges Metals +registration service has Ganges Metal Works • Town: −re-ex has Howrah +registration service has Kolkata ORS ID changes from 005 to 002 Unpairs auto-matched 2026 site 005, Ganges Metal Works, 3 River Street This one'
     ])
     expect(
       $('[data-testid="candidate"] button[name="choice"]')
@@ -731,7 +731,7 @@ describe('decide overseas site matches integration', () => {
     expect(headers.location).toBe(sitePath('002'))
   })
 
-  test('Should offer no choice of a registration service site another decision chose, linking to that site instead', async () => {
+  test('Should offer a registration service site another decision chose, saying choosing it undoes that decision', async () => {
     const renamed = { ...metalWorks, overseasReprocessorName: 'Metal Works' }
     stubBackend({
       reEx: [gangesMetals, renamed, volgaFibres],
@@ -742,30 +742,31 @@ describe('decide overseas site matches integration', () => {
 
     const [, decidedElsewhere] = $('[data-testid="candidate"]').toArray()
     expect(
-      $(decidedElsewhere).find('[data-testid="decided-for"] a').text()
-    ).toBe('Decided for 2026 site 005, Metal Works, 3 River Street')
-    expect(
-      $(decidedElsewhere).find('[data-testid="decided-for"] a').attr('href')
-    ).toBe(sitePath('005'))
-    expect($(decidedElsewhere).find('button')).toHaveLength(0)
-    expect($(decidedElsewhere).text()).not.toContain('Unpairs')
+      $(decidedElsewhere).find('[data-testid="undoes"]').text().trim()
+    ).toBe(
+      'Undoes decision by Ann Maintainer on 1 December 2026 for 2026 site 005, Metal Works, 3 River Street'
+    )
+    expect($(decidedElsewhere).find('button').val()).toBe(
+      choiceOf(metalWorksCopy)
+    )
   })
 
-  test('Should refuse to record a registration service site another decision chose', async () => {
+  test('Should undo the other 2026 site’s decision, then record the registration service site it chose', async () => {
     const renamed = { ...metalWorks, overseasReprocessorName: 'Metal Works' }
     const writes = stubBackend({
       reEx: [gangesMetals, renamed, volgaFibres],
       decisions: [decisionOn(renamed, [metalWorksCopy])]
     })
 
-    const { $ } = await postForm(sitePath('002'), {
-      choice: choiceOf(metalWorksCopy)
-    })
+    await postForm(sitePath('002'), { choice: choiceOf(metalWorksCopy) })
 
-    expect(writes).toEqual([])
-    expect($('.govuk-error-summary').text()).toContain(
-      'Another 2026 site is decided to be the registration service site you chose. Change that decision first.'
-    )
+    expect(writes.map(({ method, path }) => [method, path])).toEqual([
+      [
+        'DELETE',
+        `/organisations/500049/registrations/${registrationNumber}/overseas-sites/005/match-decision`
+      ],
+      ['POST', '/overseas-site-match-decisions']
+    ])
   })
 
   test('Should settle a site with the decision it records, so the site leaves the queue', async () => {
@@ -1132,7 +1133,12 @@ describe('decide overseas site matches integration', () => {
         $,
         '[data-testid="candidate-group"], [data-testid="candidate"] .app-candidate__name'
       )
-    ).toEqual(['Same name', 'Ganges Metals', 'Other', 'Ganges Metal Works'])
+    ).toEqual([
+      'Same name',
+      'Ganges Metals',
+      'No coordinates',
+      'Ganges Metal Works'
+    ])
   })
 
   describe('hiding candidates matched to another 2026 site', () => {

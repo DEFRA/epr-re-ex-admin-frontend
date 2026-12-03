@@ -138,9 +138,6 @@
                 {% if candidate.pairing %}
                   <p class="govuk-body govuk-!-margin-bottom-1">{{ candidate.pairing }}</p>
                 {% endif %}
-                {% if candidate.decidedFor %}
-                  <p class="govuk-body govuk-!-margin-bottom-1" data-testid="decided-for"><a href="{{ candidate.decidedFor.href }}" class="govuk-link">{{ candidate.decidedFor.text }}</a></p>
-                {% endif %}
                 {% if candidate.differencesHtml %}
                   {{ candidate.differencesHtml | safe }}
                 {% endif %}
@@ -162,18 +159,16 @@
                 }) }}
                 <p class="govuk-body govuk-!-font-weight-bold" data-testid="consequence">
                   {{ candidate.consequence }}
-                  {% if candidate.unpairs %}
-                    {{ govukTag({ text: candidate.unpairs, classes: "govuk-tag--orange" }) }}
-                  {% endif %}
+                  {% for undone in candidate.undoes %}
+                    {{ govukTag({ text: undone, classes: "govuk-tag--orange", attributes: { "data-testid": "undoes" } }) }}
+                  {% endfor %}
                 </p>
-                {% if candidate.choice %}
-                  {{ govukButton({
-                    text: "This one",
-                    name: "choice",
-                    value: candidate.choice,
-                    classes: "govuk-!-margin-bottom-0"
-                  }) }}
-                {% endif %}
+                {{ govukButton({
+                  text: "This one",
+                  name: "choice",
+                  value: candidate.choice,
+                  classes: "govuk-!-margin-bottom-0"
+                }) }}
               </div>
             {% endfor %}
 
