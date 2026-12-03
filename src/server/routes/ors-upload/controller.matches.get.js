@@ -43,17 +43,19 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
 
 /**
  * The column that links each re-ex site to its page on "Decide overseas site
- * matches", which only the year of the decided sites has.
+ * matches", which only the year of the decided sites has, and that page's
+ * address for any re-ex site that has one.
  * @typedef {{
  *   head: { html: string }[],
- *   cells: (site: OverseasSiteRow) => TableCell[]
+ *   cells: (site: OverseasSiteRow) => TableCell[],
+ *   addressOf: (site: OverseasSiteRow) => string | null
  * }} DecideColumn
  */
 
 const logger = createLogger()
 
 /** @type {DecideColumn} */
-const noDecideColumn = { head: [], cells: () => [] }
+const noDecideColumn = { head: [], cells: () => [], addressOf: () => null }
 
 /**
  * "Decide" for a site that needs a person, and "Change" for one a person
@@ -93,48 +95,61 @@ const decideColumn = (sites) => {
   )
   return {
     head: [{ html: '<span class="govuk-visually-hidden">Action</span>' }],
-    cells: (site) => [decideCell(toDecideBySite.get(site))]
+    cells: (site) => [decideCell(toDecideBySite.get(site))],
+    addressOf: (site) =>
+      toDecideBySite.has(site) ? decideAddressOf(site) : null
   }
 }
 
 /**
- * @param {NearMatch} nearMatch
- * @param {ComparedSites} sites
+ * @param {string} text
+ * @param {string | null} address
  */
-const nearMatchText = ({ reason, site, pairedWith }, sites) =>
-  [
-    `Check: ORS ID ${orsIdText(site.orsId)}, ${siteText(site)} (${nearMatchReasonText(reason, sites)})`,
-    ...(pairedWith
-      ? [
-          `Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
-        ]
-      : [])
-  ].join('. ')
+const linkedHtml = (text, address) =>
+  address
+    ? `<a href="${escapeHtml(address)}" class="govuk-link">${escapeHtml(text)}</a>`
+    : escapeHtml(text)
+
+/** @returns {null} */
+const noAddress = () => null
 
 /**
  * @param {NearMatch} nearMatch
  * @param {ComparedSites} sites
+ * @param {DecideColumn['addressOf']} addressOf
  */
-const nearMatchHtml = (nearMatch, sites) =>
-  `${escapeHtml(nearMatchText(nearMatch, sites))}${
-    nearMatch.differences.length
-      ? siteDifferencesHtml(sites, nearMatch.differences)
-      : ''
-  }`
+const nearMatchHtml = (
+  { reason, site, pairedWith, differences },
+  sites,
+  addressOf
+) =>
+  `${[
+    `Check: ${linkedHtml(`ORS ID ${orsIdText(site.orsId)}, ${siteText(site)}`, addressOf(site))} (${escapeHtml(nearMatchReasonText(reason, sites))})`,
+    ...(pairedWith
+      ? [
+          escapeHtml(
+            `Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
+          )
+        ]
+      : [])
+  ].join(
+    '. '
+  )}${differences.length ? siteDifferencesHtml(sites, differences) : ''}`
 
 /**
  * One item for each candidate, saying what stops it pairing.
  *
  * @param {NearMatch[]} nearMatches
  * @param {(candidate: OverseasSiteRow) => ComparedSites} sitesWith
+ * @param {DecideColumn['addressOf']} addressOf - a re-ex candidate's decide page
  */
-const nearMatchesCell = (nearMatches, sitesWith) =>
+const nearMatchesCell = (nearMatches, sitesWith, addressOf) =>
   nearMatches.length
     ? {
         html: `<ul class="govuk-list">${nearMatches
           .map(
             (nearMatch) =>
-              `<li>${nearMatchHtml(nearMatch, sitesWith(nearMatch.site))}</li>`
+              `<li>${nearMatchHtml(nearMatch, sitesWith(nearMatch.site), addressOf)}</li>`
           )
           .join('')}</ul>`
       }
@@ -255,6 +270,21 @@ const numberAlsoHeldByText = (orsId, otherSites) =>
     : '-'
 
 /**
+ * @param {string | null} orsId
+ * @param {OverseasSiteRow[]} reExSites
+ * @param {DecideColumn['addressOf']} addressOf
+ * @returns {TableCell}
+ */
+const numberAlsoHeldInReExByCell = (orsId, reExSites, addressOf) =>
+  reExSites.length
+    ? {
+        html: `${escapeHtml(`Check: ORS ID ${orsIdText(orsId)} also held by `)}${reExSites
+          .map((site) => linkedHtml(siteText(site), addressOf(site)))
+          .join('; ')}. ${escapeHtml(sameSiteQuestion)}`
+      }
+    : { text: '-' }
+
+/**
  * @param {OverseasSiteMatches['differentNumber']} pairs
  * @param {DecideColumn} decide
  */
@@ -305,7 +335,7 @@ const reExOnlyGroup = (sites, decide) => ({
     ...registrationCells(site),
     ...cells([site.orsId]),
     ...siteCells(site),
-    nearMatchesCell(nearMatches, (candidate) => [site, candidate]),
+    nearMatchesCell(nearMatches, (candidate) => [site, candidate], noAddress),
     {
       text: numberAlsoHeldByText(
         site.orsId,
@@ -350,8 +380,11 @@ const noCounterpartGroup = (sites, decide) => ({
   ])
 })
 
-/** @param {OverseasSiteMatches['registrationServiceOnly']} sites */
-const registrationServiceOnlyGroup = (sites) => ({
+/**
+ * @param {OverseasSiteMatches['registrationServiceOnly']} sites
+ * @param {DecideColumn} decide
+ */
+const registrationServiceOnlyGroup = (sites, decide) => ({
   id: 'registration-service-only',
   sharingNumber: sites.filter(({ numberAlsoHeldBy }) => numberAlsoHeldBy.length)
     .length,
@@ -371,9 +404,13 @@ const registrationServiceOnlyGroup = (sites) => ({
     { text: registrationServiceOrsIdText(site) },
     ...siteCells(site),
     { text: applicationsText(site) },
-    nearMatchesCell(nearMatches, (candidate) => [candidate, site]),
+    nearMatchesCell(
+      nearMatches,
+      (candidate) => [candidate, site],
+      decide.addressOf
+    ),
     { text: numberNeededByText(numberNeededBy) },
-    { text: numberAlsoHeldByText(site.orsId, numberAlsoHeldBy) }
+    numberAlsoHeldInReExByCell(site.orsId, numberAlsoHeldBy, decide.addressOf)
   ])
 })
 
@@ -387,7 +424,8 @@ const toGroups = (matches, decide) => ({
   reExOnly: reExOnlyGroup(matches.reExOnly, decide),
   noCounterpart: noCounterpartGroup(matches.noCounterpart, decide),
   registrationServiceOnly: registrationServiceOnlyGroup(
-    matches.registrationServiceOnly
+    matches.registrationServiceOnly,
+    decide
   )
 })
 
