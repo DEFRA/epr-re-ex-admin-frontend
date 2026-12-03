@@ -14,11 +14,11 @@ const jsonApiMediaType = 'application/vnd.api+json'
 
 /**
  * A person's decision about a 2026 site: the registration service copies it
- * is, none meaning it has no counterpart, or null meaning it needs
- * investigating, and their reason, empty when they gave none.
+ * is, none meaning it has no counterpart, and their reason, empty when they
+ * gave none.
  * @typedef {{
  *   site: OverseasSiteRow,
- *   copies: RegistrationServiceSiteRow[] | null,
+ *   copies: RegistrationServiceSiteRow[],
  *   reason: string
  * }} DecisionToRecord
  */
@@ -45,11 +45,11 @@ export const clearSiteMatchDecision = (request, site) =>
 
 /**
  * Records a person's decision through epr-backend, creating it, or changing
- * the decision or flag the site already has.
+ * the decision or old flag the site already has.
  *
  * @param {HapiRequest} request
  * @param {DecisionToRecord} decision
- * @param {boolean} siteHasDecision - it has a decision or a flag
+ * @param {boolean} siteHasDecision - it has a decision or an old flag
  */
 export const recordSiteMatchDecision = (
   request,
@@ -62,7 +62,7 @@ export const recordSiteMatchDecision = (
     orsId: String(site.orsId)
   }
   const decided = {
-    counterpart: copies === null ? null : copies.map(chosenCopyOf),
+    counterpart: copies.map(chosenCopyOf),
     reason
   }
   const headers = { 'Content-Type': jsonApiMediaType, Accept: jsonApiMediaType }

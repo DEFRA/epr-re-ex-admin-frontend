@@ -70,46 +70,6 @@
             rows: siteDetails
           }) }}
 
-          {% if flagged %}
-            {% set flagHtml %}
-              <p class="govuk-body" data-testid="flagged">{{ flagged }}</p>
-              <form method="POST" action="{{ clearFlagUrl }}" novalidate>
-                <input type="hidden" name="crumb" value="{{ crumb }}" />
-                {{ govukButton({
-                  text: "Clear flag",
-                  classes: "govuk-button--secondary govuk-!-margin-bottom-0",
-                  attributes: { "data-testid": "clear-flag" }
-                }) }}
-              </form>
-            {% endset %}
-            {{ govukInsetText({ html: flagHtml }) }}
-          {% else %}
-            {% set flagFormHtml %}
-              <form method="POST" action="{{ flagUrl }}" novalidate>
-                <input type="hidden" name="crumb" value="{{ crumb }}" />
-                {{ govukTextarea({
-                  name: "note",
-                  id: "note",
-                  rows: 2,
-                  value: note,
-                  label: { text: "What needs investigating (optional)", classes: "govuk-label--s" },
-                  errorMessage: { text: error } if note is defined else false
-                }) }}
-                {{ govukButton({
-                  text: "Flag and skip",
-                  classes: "govuk-button--secondary govuk-!-margin-bottom-0",
-                  attributes: { "data-testid": "flag" }
-                }) }}
-              </form>
-            {% endset %}
-            {{ govukDetails({
-              summaryText: "Flag for investigation",
-              html: flagFormHtml,
-              open: note is defined,
-              attributes: { "data-testid": "flag-for-investigation" }
-            }) }}
-          {% endif %}
-
           <form method="POST" action="{{ postUrl }}" novalidate>
             <input type="hidden" name="crumb" value="{{ crumb }}" />
 

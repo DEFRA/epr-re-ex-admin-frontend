@@ -14,7 +14,6 @@ import { registrationOf, yearOfDecidedSites } from './site-match-decisions.js'
 import {
   applicationsText,
   checksText,
-  flaggedText,
   nearMatchReasonText,
   orsIdText,
   siteText
@@ -44,12 +43,10 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
 
 /** @typedef {{ choice: string, reason: string }} DecisionForm */
 
-/** @typedef {{ note: string }} FlagForm */
-
 /**
- * Why a form on the page was refused, and what the person typed, to show
+ * Why the decision was refused, and the reason the person typed, to show
  * again.
- * @typedef {{ error: string, reason?: string, note?: string }} Failure
+ * @typedef {{ error: string, reason?: string }} Failure
  */
 
 /**
@@ -415,14 +412,8 @@ const currentMatchView = ({ pairedWith, decision }) => {
 }
 
 /** @param {SiteToDecide[]} queue */
-const stillToDecideText = (queue) => {
-  const flagged = queue.filter(({ flag }) => flag).length
-  return [
-    `${queue.length} ${queue.length === 1 ? 'site still needs' : 'sites still need'} a person`,
-    flagged ? ` (${flagged} flagged for investigation)` : '',
-    '.'
-  ].join('')
-}
+const stillToDecideText = (queue) =>
+  `${queue.length} ${queue.length === 1 ? 'site still needs' : 'sites still need'} a person.`
 
 const hideTaken = 'taken'
 
@@ -467,7 +458,7 @@ const isTakenByAnother = (site, { pairing }) =>
  * @param {boolean} hidesTaken - hide candidates matched with another 2026 site
  */
 const siteView = (read, toDecide, failure, hidesTaken) => {
-  const { site, decision, flag } = toDecide
+  const { site, decision } = toDecide
   const address = decideAddressOf(site)
   const taken = toDecide.candidates.filter((candidate) =>
     isTakenByAnother(site, candidate)
@@ -480,15 +471,13 @@ const siteView = (read, toDecide, failure, hidesTaken) => {
   const viewOf = candidateView(toDecide, decisionLookup(read.sites))
   return {
     error: failure?.error,
-    errorHref: failure?.note === undefined ? '#candidates' : '#note',
+    errorHref: '#candidates',
     reason: failure?.reason,
-    note: failure?.note,
     siteHeading: `Registration ${site.registrationNumber}, 2026 ORS ID ${site.orsId}`,
     siteName: toDisplayValue(site.overseasReprocessorName),
     siteDetails: detailsRows(toDecide),
     stillToDecide: stillToDecideText(read.queue),
     currentMatch: currentMatchView(toDecide),
-    flagged: flag ? flaggedText(flag) : null,
     candidates: shown.map((candidate, index) => ({
       ...viewOf(candidate),
       groupHeading:
@@ -505,8 +494,6 @@ const siteView = (read, toDecide, failure, hidesTaken) => {
     noneChoice,
     noneChosen: decision?.counterpart.length === 0 ? chosenText : null,
     postUrl: keepingView(address, hidesTaken),
-    flagUrl: keepingView(`${address}/flag`, hidesTaken),
-    clearFlagUrl: keepingView(`${address}/flag/clear`, hidesTaken),
     skipUrl: keepingView(nextAddress(read.queue, toDecide), hidesTaken)
   }
 }
@@ -646,109 +633,10 @@ export const orsDecideSitePostController = {
 }
 
 /**
- * Whether the backend holds a decision or a flag for the site, which a new
- * one changes rather than creates.
+ * Whether the backend holds a decision or an old investigation flag for the
+ * site, which a new decision changes rather than creates.
  *
  * @param {SiteToDecide} toDecide
  */
 const hasRecord = ({ decision, flag }) =>
   decision !== undefined || flag !== undefined
-
-/**
- * Runs an action on the 2026 site the address names, once the sites are
- * read, or opens the queue when the address names no site.
- *
- * @param {HapiRequest & { params: SiteParams }} request
- * @param {ResponseToolkit} h
- * @param {(read: DecideQueue, toDecide: SiteToDecide) => Promise<unknown>} act
- */
-const onSite = async (request, h, act) => {
-  /** @type {DecideQueue} */
-  let read
-  try {
-    read = await readQueue(request)
-  } catch (error) {
-    return readFailure(h, request, error)
-  }
-  const toDecide = findSite(read.sites, request.params)
-  return toDecide ? act(read, toDecide) : h.redirect(orsUploadRoutes.decide)
-}
-
-/**
- * Shows the site again, saying why an action on it failed.
- *
- * @param {HapiRequest} request
- * @param {ResponseToolkit} h
- * @param {DecideQueue} read
- * @param {SiteToDecide} toDecide
- * @param {Failure} failure
- */
-const siteFailure = (request, h, read, toDecide, failure) =>
-  h.view(view, {
-    pageTitle: request.route.settings.app?.pageTitle,
-    ...siteView(read, toDecide, failure, hidesTakenIn(request))
-  })
-
-const notFlaggedMessage = 'The site was not flagged. Please try again.'
-
-const flagNotClearedMessage = 'The flag was not cleared. Please try again.'
-
-export const orsDecideFlagPostController = {
-  /**
-   * Flags the site for investigation, then opens the next site.
-   *
-   * @param {HapiRequest & { params: SiteParams, payload: FlagForm }} request
-   * @param {ResponseToolkit} h
-   */
-  handler: (request, h) =>
-    onSite(request, h, async (read, toDecide) => {
-      const { note } = request.payload
-      if (!toDecide.flag) {
-        try {
-          await recordSiteMatchDecision(
-            request,
-            { site: toDecide.site, copies: null, reason: note },
-            hasRecord(toDecide)
-          )
-        } catch (error) {
-          logger.error({
-            err: error,
-            message: 'Failed to flag an overseas site for investigation'
-          })
-          return siteFailure(request, h, read, toDecide, {
-            error: notFlaggedMessage,
-            note
-          })
-        }
-      }
-      return h.redirect(
-        keepingView(nextAddress(read.queue, toDecide), hidesTakenIn(request))
-      )
-    })
-}
-
-export const orsDecideClearFlagPostController = {
-  /**
-   * Clears the site's flag, then shows the site again.
-   *
-   * @param {HapiRequest & { params: SiteParams }} request
-   * @param {ResponseToolkit} h
-   */
-  handler: (request, h) =>
-    onSite(request, h, async (read, toDecide) => {
-      try {
-        await clearSiteMatchDecision(request, toDecide.site)
-      } catch (error) {
-        logger.error({
-          err: error,
-          message: 'Failed to clear an overseas site investigation flag'
-        })
-        return siteFailure(request, h, read, toDecide, {
-          error: flagNotClearedMessage
-        })
-      }
-      return h.redirect(
-        keepingView(decideAddressOf(toDecide.site), hidesTakenIn(request))
-      )
-    })
-}

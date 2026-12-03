@@ -3,10 +3,6 @@ export const orsUploadRoutes = {
   matches: '/overseas-sites/matches',
   decide: '/overseas-sites/matches/decide',
   decideSite: '/overseas-sites/matches/decide/{registrationNumber}/{orsId}',
-  decideSiteFlag:
-    '/overseas-sites/matches/decide/{registrationNumber}/{orsId}/flag',
-  decideSiteClearFlag:
-    '/overseas-sites/matches/decide/{registrationNumber}/{orsId}/flag/clear',
   orsIdChanges: '/overseas-sites/matches/ors-id-changes',
   registrationServiceDownload: '/overseas-sites/registration-service',
   uploads: '/overseas-sites/imports',

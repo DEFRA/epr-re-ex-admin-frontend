@@ -1093,7 +1093,7 @@ describe('overseas sites matches integration', () => {
       ).toHaveLength(0)
     })
 
-    test('Should hold the list back while a 2026 site the rules settled is flagged for investigation', async () => {
+    test('Should offer the list when a 2026 site the rules settled has an old investigation flag, showing no flag', async () => {
       stubBackend({
         ...renumberedSites,
         flags: [flagOn(renumberedSites.reEx[0], 'Check the address')]
@@ -1101,13 +1101,10 @@ describe('overseas sites matches integration', () => {
 
       const { $ } = await getPage()
 
-      expect($('[data-testid="ors-id-changes-download"]')).toHaveLength(0)
-      expect(
-        $('[data-testid="ors-id-changes-sites-needing-a-person"]').text()
-      ).toContain('1 site needs one.')
-      expect($('[data-testid="flag"]').text()).toBe(
-        'Flagged for investigation by Ann Maintainer on 2 December 2026: Check the address'
+      expect($('[data-testid="ors-id-changes-download"]').attr('href')).toBe(
+        downloadPath
       )
+      expect($('[data-testid="app-page-body"]').text()).not.toContain('Flagged')
     })
 
     test('Should download the list of ORS ID changes as a CSV named for when it was taken', async () => {
