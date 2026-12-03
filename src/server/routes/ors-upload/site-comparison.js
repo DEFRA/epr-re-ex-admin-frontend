@@ -104,7 +104,7 @@ export const comparable = (site) => {
  * @param {Comparable} b
  * @returns {'current' | 'former' | null}
  */
-const sharedNameOf = (a, b) => {
+export const sharedNameOf = (a, b) => {
   const [currentKey] = a.nameKeys
   if (currentKey !== '' && currentKey === b.nameKeys[0]) {
     return 'current'

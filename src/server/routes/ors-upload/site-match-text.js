@@ -26,7 +26,12 @@ export const orsIdText = (orsId) => orsId ?? 'None'
 
 /** @param {InvestigationFlag} flag */
 export const flaggedText = ({ decidedBy, decidedAt, reason }) =>
-  `Flagged for investigation by ${decidedBy.name ?? decidedBy.email} on ${formatDate(decidedAt, 'd MMMM yyyy')}: ${reason}`
+  [
+    `Flagged for investigation by ${decidedBy.name ?? decidedBy.email} on ${formatDate(decidedAt, 'd MMMM yyyy')}`,
+    reason
+  ]
+    .filter(Boolean)
+    .join(': ')
 
 /** @param {Pick<OverseasSiteRow, 'overseasReprocessorName' | 'addressLine1'>} site */
 export const siteText = (site) =>

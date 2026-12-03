@@ -26,7 +26,7 @@ import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
- * @import { Candidate, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
+ * @import { Candidate, CandidateGroup, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
  * @import { SiteToDecide } from './site-decision-queue.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  * @import { SitesToMatch } from './sites-to-match.js'
@@ -404,14 +404,59 @@ const stillToDecideText = (queue) => {
   ].join('')
 }
 
+const hideTaken = 'taken'
+
+/** @type {Record<CandidateGroup, string>} */
+const groupHeadings = {
+  sameName: 'Same name',
+  sameOrsId: 'Same ID',
+  closeTogether: 'Close together (within 50 km)',
+  other: 'Other'
+}
+
+/**
+ * Whether the person chose to hide candidates already matched to another 2026
+ * site.
+ *
+ * @param {HapiRequest} request
+ */
+const hidesTakenIn = (request) => request.query.hide === hideTaken
+
+/**
+ * An address on the page, keeping the person's choice to hide candidates.
+ *
+ * @param {string} address
+ * @param {boolean} hidesTaken
+ */
+const keepingView = (address, hidesTaken) =>
+  hidesTaken ? `${address}?hide=${hideTaken}` : address
+
+/**
+ * A candidate the matching rules have matched with another 2026 site.
+ *
+ * @param {OverseasSiteRow} site
+ * @param {Candidate} candidate
+ */
+const isTakenByAnother = (site, { pairing }) =>
+  pairing?.by === 'rules' && pairing.site !== site
+
 /**
  * @param {DecideQueue} read
  * @param {SiteToDecide} toDecide
- * @param {Failure} [failure] - why a form was refused, and what the person typed
+ * @param {Failure | undefined} failure - why a form was refused, and what the person typed
+ * @param {boolean} hidesTaken - hide candidates matched with another 2026 site
  */
-const siteView = (read, toDecide, failure) => {
+const siteView = (read, toDecide, failure, hidesTaken) => {
   const { site, decision, flag } = toDecide
   const address = decideAddressOf(site)
+  const taken = toDecide.candidates.filter((candidate) =>
+    isTakenByAnother(site, candidate)
+  ).length
+  const shown = hidesTaken
+    ? toDecide.candidates.filter(
+        (candidate) => !isTakenByAnother(site, candidate)
+      )
+    : toDecide.candidates
   return {
     error: failure?.error,
     errorHref: failure?.note === undefined ? '#candidates' : '#note',
@@ -422,16 +467,26 @@ const siteView = (read, toDecide, failure) => {
     siteDetails: detailsRows(toDecide),
     stillToDecide: stillToDecideText(read.queue),
     currentMatch: currentMatchView(toDecide),
-    hasDecision: decision !== undefined,
     flagged: flag ? flaggedText(flag) : null,
-    candidates: toDecide.candidates.map(candidateView(toDecide)),
+    candidates: shown.map((candidate, index) => ({
+      ...candidateView(toDecide)(candidate),
+      groupHeading:
+        candidate.group === shown[index - 1]?.group
+          ? null
+          : groupHeadings[candidate.group]
+    })),
+    takenToggle: taken
+      ? {
+          text: `${hidesTaken ? 'Show' : 'Hide'} candidates already matched to another 2026 site (${taken})`,
+          href: keepingView(address, !hidesTaken)
+        }
+      : null,
     noneChoice,
     noneChosen: decision?.counterpart.length === 0 ? chosenText : null,
-    postUrl: address,
-    flagUrl: `${address}/flag`,
-    clearFlagUrl: `${address}/flag/clear`,
-    clearDecisionUrl: `${address}/decision/clear`,
-    skipUrl: nextAddress(read.queue, toDecide)
+    postUrl: keepingView(address, hidesTaken),
+    flagUrl: keepingView(`${address}/flag`, hidesTaken),
+    clearFlagUrl: keepingView(`${address}/flag/clear`, hidesTaken),
+    skipUrl: keepingView(nextAddress(read.queue, toDecide), hidesTaken)
   }
 }
 
@@ -479,7 +534,9 @@ export const orsDecideQueueGetController = {
     try {
       const { queue } = await readQueue(request)
       return queue.length
-        ? h.redirect(decideAddressOf(queue[0].site))
+        ? h.redirect(
+            keepingView(decideAddressOf(queue[0].site), hidesTakenIn(request))
+          )
         : h.view(view, {
             pageTitle: request.route.settings.app?.pageTitle,
             nothingToDecide: true
@@ -502,7 +559,7 @@ export const orsDecideSiteGetController = {
       return toDecide
         ? h.view(view, {
             pageTitle: request.route.settings.app?.pageTitle,
-            ...siteView(read, toDecide)
+            ...siteView(read, toDecide, undefined, hidesTakenIn(request))
           })
         : h.redirect(orsUploadRoutes.decide)
     } catch (error) {
@@ -534,10 +591,11 @@ export const orsDecideSitePostController = {
       isChosen(candidate, choice)
     )
     const refusal = refusalOf(toDecide, choice, chosen)
+    const hidesTaken = hidesTakenIn(request)
     if (refusal) {
       return h.view(view, {
         pageTitle,
-        ...siteView(read, toDecide, { error: refusal, reason })
+        ...siteView(read, toDecide, { error: refusal, reason }, hidesTaken)
       })
     }
     try {
@@ -559,10 +617,20 @@ export const orsDecideSitePostController = {
       })
       return h.view(view, {
         pageTitle,
-        ...siteView(read, toDecide, { error: notRecordedMessage, reason })
+        ...siteView(
+          read,
+          toDecide,
+          { error: notRecordedMessage, reason },
+          hidesTaken
+        )
       })
     }
-    return h.redirect(await addressAfterDecision(request, read.queue, toDecide))
+    return h.redirect(
+      keepingView(
+        await addressAfterDecision(request, read.queue, toDecide),
+        hidesTaken
+      )
+    )
   }
 }
 
@@ -607,17 +675,12 @@ const onSite = async (request, h, act) => {
 const siteFailure = (request, h, read, toDecide, failure) =>
   h.view(view, {
     pageTitle: request.route.settings.app?.pageTitle,
-    ...siteView(read, toDecide, failure)
+    ...siteView(read, toDecide, failure, hidesTakenIn(request))
   })
-
-const noteMissingMessage = 'Enter what needs investigating'
 
 const notFlaggedMessage = 'The site was not flagged. Please try again.'
 
 const flagNotClearedMessage = 'The flag was not cleared. Please try again.'
-
-const decisionNotClearedMessage =
-  'The decision was not cleared. Please try again.'
 
 export const orsDecideFlagPostController = {
   /**
@@ -629,12 +692,6 @@ export const orsDecideFlagPostController = {
   handler: (request, h) =>
     onSite(request, h, async (read, toDecide) => {
       const { note } = request.payload
-      if (!note) {
-        return siteFailure(request, h, read, toDecide, {
-          error: noteMissingMessage,
-          note
-        })
-      }
       if (!toDecide.flag) {
         try {
           await recordSiteMatchDecision(
@@ -653,7 +710,9 @@ export const orsDecideFlagPostController = {
           })
         }
       }
-      return h.redirect(nextAddress(read.queue, toDecide))
+      return h.redirect(
+        keepingView(nextAddress(read.queue, toDecide), hidesTakenIn(request))
+      )
     })
 }
 
@@ -677,31 +736,8 @@ export const orsDecideClearFlagPostController = {
           error: flagNotClearedMessage
         })
       }
-      return h.redirect(decideAddressOf(toDecide.site))
-    })
-}
-
-export const orsDecideClearDecisionPostController = {
-  /**
-   * Removes the person's decision on the site, so the matching rules decide
-   * it again, then shows the site again.
-   *
-   * @param {HapiRequest & { params: SiteParams }} request
-   * @param {ResponseToolkit} h
-   */
-  handler: (request, h) =>
-    onSite(request, h, async (read, toDecide) => {
-      try {
-        await clearSiteMatchDecision(request, toDecide.site)
-      } catch (error) {
-        logger.error({
-          err: error,
-          message: 'Failed to clear an overseas site match decision'
-        })
-        return siteFailure(request, h, read, toDecide, {
-          error: decisionNotClearedMessage
-        })
-      }
-      return h.redirect(decideAddressOf(toDecide.site))
+      return h.redirect(
+        keepingView(decideAddressOf(toDecide.site), hidesTakenIn(request))
+      )
     })
 }
