@@ -128,6 +128,7 @@ describe('matchOverseasSites', () => {
                 orsId: '001',
                 applicationReference: 'APP-1',
                 applicationStatus: 'Approved',
+                applicationCreatedAt: null,
                 accreditationNumber: 'A27ER5000490001ST',
                 siteId: 1,
                 selected: true
@@ -1087,6 +1088,7 @@ describe('matchOverseasSites', () => {
           siteId: 7,
           applicationReference: null,
           applicationStatus: 'Started',
+          applicationCreatedAt: '2026-09-02T11:00:00.000Z',
           accreditationNumber: null
         })
       ]
@@ -1100,6 +1102,7 @@ describe('matchOverseasSites', () => {
         orsId: '001',
         applicationReference: null,
         applicationStatus: 'Started',
+        applicationCreatedAt: '2026-09-02T11:00:00.000Z',
         accreditationNumber: null,
         siteId: 7,
         selected: true

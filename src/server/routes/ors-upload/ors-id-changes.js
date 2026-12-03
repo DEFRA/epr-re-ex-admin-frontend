@@ -21,7 +21,8 @@ import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
  *   applicationReference: string | null,
  *   siteId: number,
  *   currentOrsId: string | null,
- *   newOrsId: string | null
+ *   newOrsId: string | null,
+ *   applicationCreatedAt: string | null
  * }} OrsIdChange
  */
 
@@ -63,7 +64,8 @@ const changeOf = (site, copy, newOrsId) => ({
   applicationReference: copy.applicationReference ?? null,
   siteId: copy.siteId,
   currentOrsId: copy.orsId,
-  newOrsId
+  newOrsId,
+  applicationCreatedAt: copy.applicationCreatedAt
 })
 
 /**
@@ -169,7 +171,8 @@ const orsIdChangeCsvHeaders = [
   'Application reference',
   'Site ID',
   'Current ORS ID',
-  'New ORS ID'
+  'New ORS ID',
+  'Application created'
 ]
 
 /** @param {OrsIdChange[]} changes */
@@ -183,6 +186,7 @@ export const orsIdChangesCsv = (changes) =>
       toCsvValue(change.applicationReference),
       toCsvValue(change.siteId),
       toCsvValue(change.currentOrsId),
-      toCsvValue(change.newOrsId)
+      toCsvValue(change.newOrsId),
+      toCsvValue(change.applicationCreatedAt)
     ])
   ])
