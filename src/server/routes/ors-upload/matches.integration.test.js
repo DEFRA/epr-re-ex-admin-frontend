@@ -961,6 +961,74 @@ describe('overseas sites matches integration', () => {
     expect(lastHeadingOf($, 're-ex-only')).toBe('ORS ID also held by')
   })
 
+  describe('a registration service only site', () => {
+    /**
+     * Each link in the registration service only table, as its text and
+     * address.
+     *
+     * @param {cheerio.CheerioAPI} $
+     */
+    const registrationServiceOnlyLinks = ($) =>
+      $('[data-testid="registration-service-only"] tbody a')
+        .toArray()
+        .map((link) => ({
+          text: $(link).text().trim(),
+          href: $(link).attr('href')
+        }))
+
+    test('Should link each 2026 site it is compared with, or that holds its ORS ID, to its decide page', async () => {
+      stubBackend(sitesInEveryGroup)
+
+      const { $ } = await getPage()
+
+      expect(registrationServiceOnlyLinks($)).toEqual([
+        {
+          text: 'ORS ID 002, Ganges Metals, 3 River Street',
+          href: '/overseas-sites/matches/decide/R26ER5000490001ST/002'
+        },
+        {
+          text: 'ORS ID 003, Indus Recycling, 4 Port Lane',
+          href: '/overseas-sites/matches/decide/R26ER5000490001ST/003'
+        },
+        {
+          text: 'Indus Recycling, 4 Port Lane',
+          href: '/overseas-sites/matches/decide/R26ER5000490001ST/003'
+        },
+        {
+          text: 'ORS ID 005, Kaveri Plastics, 8 Canal Road',
+          href: '/overseas-sites/matches/decide/R26ER5000490001ST/005'
+        }
+      ])
+    })
+
+    test('Should not link a 2026 site with no ORS ID', async () => {
+      stubBackend({
+        reEx: [
+          { ...reExSite('001', 'Volga Fibres', '4 Port Lane'), orsId: null }
+        ],
+        registrationService: [
+          registrationServiceSite('002', 'Volga Fibres', '5 Quay Road')
+        ]
+      })
+
+      const { $ } = await getPage()
+
+      expect(tableRows($, 'registration-service-only')[0][7]).toContain(
+        'Volga Fibres, 4 Port Lane'
+      )
+      expect(registrationServiceOnlyLinks($)).toEqual([])
+    })
+
+    test('Should link no 2026 site in a year after 2026', async () => {
+      stubBackend(sitesInEveryGroup)
+
+      const { $ } = await getPage('2027')
+
+      expect(tableRows($, 'registration-service-only')).not.toHaveLength(0)
+      expect(registrationServiceOnlyLinks($)).toEqual([])
+    })
+  })
+
   test('Should show no groups when the decisions cannot be read', async () => {
     stubBackend({ decisions: statusCodes.internalServerError })
 
