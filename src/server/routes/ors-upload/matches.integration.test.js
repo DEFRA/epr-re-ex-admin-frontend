@@ -399,6 +399,68 @@ describe('overseas sites matches integration', () => {
     ])
   })
 
+  test.for([
+    {
+      when: 'its application was created at a known time',
+      createdAt: { applicationCreatedAt: '2026-08-14T09:30:00.000Z' },
+      expected: '2027 Approved, ORS ID 001, created 14 August 2026 at 9:30am'
+    },
+    {
+      when: 'its application has no creation time',
+      createdAt: { applicationCreatedAt: null },
+      expected: '2027 Approved, ORS ID 001'
+    },
+    {
+      when: 'the backend gives no creation time at all',
+      createdAt: {},
+      expected: '2027 Approved, ORS ID 001'
+    }
+  ])(
+    "Should show when a site's application was created when $when",
+    async ({ createdAt, expected }) => {
+      stubBackend({
+        reEx: [reExSite('001', 'Bengal Steelworks', '12 Mill Road')],
+        registrationService: [
+          registrationServiceSite(
+            '001',
+            'Bengal Steelworks',
+            '12 Mill Road',
+            createdAt
+          )
+        ]
+      })
+
+      const { $ } = await getPage()
+
+      expect(tableRows($, 'same-number').map((row) => row[6])).toEqual([
+        expected
+      ])
+    }
+  )
+
+  test("Should show when each of a site's applications was created", async () => {
+    stubBackend({
+      reEx: [reExSite('001', 'Bengal Steelworks', '12 Mill Road')],
+      registrationService: [
+        registrationServiceSite('001', 'Bengal Steelworks', '12 Mill Road', {
+          accreditationNumber: 'A27ER5000490001ST',
+          applicationCreatedAt: '2026-08-14T09:30:00.000Z'
+        }),
+        registrationServiceSite('001', 'Bengal Steelworks', '12 Mill Road', {
+          applicationReference: 'APP-2',
+          applicationStatus: 'Started',
+          applicationCreatedAt: '2026-09-02T14:05:00.000Z'
+        })
+      ]
+    })
+
+    const { $ } = await getPage()
+
+    expect(tableRows($, 'same-number').map((row) => row[6])).toEqual([
+      '2027 Approved, ORS ID 001, created 14 August 2026 at 9:30am; 2027 Started, ORS ID 001, created 2 September 2026 at 2:05pm'
+    ])
+  })
+
   test('Should open with every table collapsed under its heading', async () => {
     stubBackend(sitesInEveryGroup)
 
@@ -1187,9 +1249,32 @@ describe('overseas sites matches integration', () => {
         /^attachment; filename="ors-id-changes-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.csv"$/
       )
       expect(payload.replace(/^\uFEFF/, '').split('\n')).toEqual([
-        'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID',
-        'R26ER5000490001ST,steel,2027,APP-1,4,007,002'
+        'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created',
+        'R26ER5000490001ST,steel,2027,APP-1,4,007,002,'
       ])
+    })
+
+    test('Should give each change the time its application was created', async () => {
+      stubBackend({
+        ...renumberedSites,
+        registrationService: renumberedSites.registrationService.map(
+          (site) => ({
+            ...site,
+            applicationCreatedAt: '2026-08-14T09:30:00.000Z'
+          })
+        )
+      })
+
+      const { payload } = await download()
+
+      expect(
+        payload
+          .replace(/^\uFEFF/, '')
+          .split('\n')
+          .at(1)
+      ).toBe(
+        'R26ER5000490001ST,steel,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z'
+      )
     })
 
     test('Should say how many 2026 sites need a person instead of offering the list', async () => {

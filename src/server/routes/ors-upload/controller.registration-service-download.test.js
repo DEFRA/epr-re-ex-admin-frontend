@@ -35,7 +35,8 @@ const site = {
   addressLine1: '1 Rue de Test',
   addressLine2: 'Zone 2',
   cityOrTown: 'Paris',
-  coordinates: '48.8566,2.3522'
+  coordinates: '48.8566,2.3522',
+  applicationCreatedAt: '2026-08-14T09:30:00.000Z'
 }
 
 describe('registrationServiceDownloadController', () => {
@@ -76,10 +77,10 @@ describe('registrationServiceDownloadController', () => {
     const [header, row] = (await downloadCsv()).split('\n')
 
     expect(header).toBe(
-      '\uFEFFOrg ID,Registration Number,Accreditation Number,ORS ID,Packaging waste category,Destination country,Overseas reprocessor name,Address line 1,Address line 2,City or town,"State, province or region",Postcode or similar,Coordinates,Valid from,Application reference,Application status,Year,Selected,Site ID,Formatted address'
+      '\uFEFFOrg ID,Registration Number,Accreditation Number,ORS ID,Packaging waste category,Destination country,Overseas reprocessor name,Address line 1,Address line 2,City or town,"State, province or region",Postcode or similar,Coordinates,Valid from,Application reference,Application status,Year,Selected,Site ID,Formatted address,Application created'
     )
     expect(row).toBe(
-      '500001,R25SR5000010001PA,ACC5000010001,001,paper,France,Alpha Reprocessor,1 Rue de Test,Zone 2,Paris,,,"48.8566,2.3522",,APP-123,submitted,2027,Yes,7,"1 Rue de Test, Paris"'
+      '500001,R25SR5000010001PA,ACC5000010001,001,paper,France,Alpha Reprocessor,1 Rue de Test,Zone 2,Paris,,,"48.8566,2.3522",,APP-123,submitted,2027,Yes,7,"1 Rue de Test, Paris",2026-08-14T09:30:00.000Z'
     )
   })
 
@@ -92,7 +93,8 @@ describe('registrationServiceDownloadController', () => {
           applicationReference: null,
           accreditationNumber: null,
           orsId: null,
-          formattedAddress: null
+          formattedAddress: null,
+          applicationCreatedAt: null
         }
       ]
     })
@@ -100,7 +102,21 @@ describe('registrationServiceDownloadController', () => {
     const [, row] = (await downloadCsv()).split('\n')
 
     expect(row).toBe(
-      '500001,R25SR5000010001PA,,,paper,France,Alpha Reprocessor,1 Rue de Test,Zone 2,Paris,,,"48.8566,2.3522",,,submitted,2027,No,7,'
+      '500001,R25SR5000010001PA,,,paper,France,Alpha Reprocessor,1 Rue de Test,Zone 2,Paris,,,"48.8566,2.3522",,,submitted,2027,No,7,,'
+    )
+  })
+
+  test('Should write a blank creation time when the backend gives none at all', async () => {
+    const { applicationCreatedAt, ...siteWithoutCreationTime } = site
+    mockFetchJsonFromBackend.mockResolvedValue({
+      rows: [siteWithoutCreationTime]
+    })
+
+    const [header, row] = (await downloadCsv()).split('\n')
+
+    expect(header).toMatch(/,Application created$/)
+    expect(row).toBe(
+      '500001,R25SR5000010001PA,ACC5000010001,001,paper,France,Alpha Reprocessor,1 Rue de Test,Zone 2,Paris,,,"48.8566,2.3522",,APP-123,submitted,2027,Yes,7,"1 Rue de Test, Paris",'
     )
   })
 
