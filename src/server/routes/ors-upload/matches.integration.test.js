@@ -1254,6 +1254,29 @@ describe('overseas sites matches integration', () => {
       ])
     })
 
+    test('Should give each change the time its application was created', async () => {
+      stubBackend({
+        ...renumberedSites,
+        registrationService: renumberedSites.registrationService.map(
+          (site) => ({
+            ...site,
+            applicationCreatedAt: '2026-08-14T09:30:00.000Z'
+          })
+        )
+      })
+
+      const { payload } = await download()
+
+      expect(
+        payload
+          .replace(/^\uFEFF/, '')
+          .split('\n')
+          .at(1)
+      ).toBe(
+        'R26ER5000490001ST,steel,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z'
+      )
+    })
+
     test('Should say how many 2026 sites need a person instead of offering the list', async () => {
       stubBackend({
         reEx: [
