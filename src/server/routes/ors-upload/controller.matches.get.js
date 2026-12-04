@@ -128,15 +128,16 @@ const nearMatchHtml = (
     addressOf(site)
   )
   const reasonHtml = escapeHtml(nearMatchReasonText(reason, sites))
-  const pairedWithText = pairedWith
-    ? [
-        `Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
-      ]
-    : []
+  const checkHtml = `Check: ${siteHtml} (${reasonHtml})`
+  const pairedWithHtml = pairedWith
+    ? escapeHtml(
+        `. Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
+      )
+    : ''
   const differencesHtml = differences.length
     ? siteDifferencesHtml(sites, differences)
     : ''
-  return `${[`Check: ${siteHtml} (${reasonHtml})`, ...pairedWithText.map(escapeHtml)].join('. ')}${differencesHtml}`
+  return checkHtml + pairedWithHtml + differencesHtml
 }
 
 /**
