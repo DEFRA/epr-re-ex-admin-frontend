@@ -836,30 +836,6 @@ describe('decide overseas site matches integration', () => {
       expect($('[data-testid="unmatch"]').val()).toBe('none')
     })
 
-    test("Should show when the matched site's application was created", async () => {
-      stubBackend({
-        registrationService: [
-          gangesMetalsCopy,
-          {
-            ...metalWorksCopy,
-            applicationCreatedAt: '2026-08-14T09:30:00.000Z'
-          }
-        ]
-      })
-
-      const { $ } = await getPage(sitePath('005'))
-
-      expect(
-        $('[data-testid="current-match"] .govuk-summary-list__row')
-          .last()
-          .text()
-          .replace(/\s+/g, ' ')
-          .trim()
-      ).toBe(
-        'Applications 2027 Approved, ORS ID 005, created 14 August 2026 at 9:30am'
-      )
-    })
-
     test('Should say who matched a site a person decided, and offer to unmatch it', async () => {
       stubBackend({ decisions: [decisionOn(gangesMetals, [gangesMetalsCopy])] })
 

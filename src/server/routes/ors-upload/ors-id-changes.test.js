@@ -63,68 +63,8 @@ describe('orsIdChangeList', () => {
         applicationReference: 'APP-1',
         siteId: 4,
         currentOrsId: '007',
-        newOrsId: '002',
-        applicationCreatedAt: null
+        newOrsId: '002'
       }
-    ])
-  })
-
-  test.for([
-    {
-      when: 'its application was created at a known time',
-      createdAt: { applicationCreatedAt: '2026-08-14T09:30:00.000Z' },
-      expected: '2026-08-14T09:30:00.000Z'
-    },
-    {
-      when: 'its application has no creation time',
-      createdAt: { applicationCreatedAt: null },
-      expected: null
-    },
-    {
-      when: 'the backend gives no creation time at all',
-      createdAt: {},
-      expected: null
-    }
-  ])(
-    "Should give a change the creation time of its copy's application when $when",
-    ({ createdAt, expected }) => {
-      expect(
-        changesOf({
-          reExRows: [reExSite({ orsId: '002' })],
-          registrationServiceRows: [copy({ orsId: '007', ...createdAt })],
-          decisions: [],
-          flags: []
-        }).map(({ applicationCreatedAt }) => applicationCreatedAt)
-      ).toEqual([expected])
-    }
-  )
-
-  test("Should give each copy of a site its own application's creation time", () => {
-    expect(
-      changesOf({
-        reExRows: [reExSite({ orsId: '002' })],
-        registrationServiceRows: [
-          copy({
-            orsId: '007',
-            applicationCreatedAt: '2026-08-14T09:30:00.000Z'
-          }),
-          copy({
-            orsId: '007',
-            applicationReference: 'APP-2',
-            applicationStatus: 'Started',
-            accreditationNumber: null,
-            applicationCreatedAt: '2026-09-02T11:00:00.000Z'
-          })
-        ],
-        decisions: [],
-        flags: []
-      }).map(({ applicationReference, applicationCreatedAt }) => [
-        applicationReference,
-        applicationCreatedAt
-      ])
-    ).toEqual([
-      ['APP-1', '2026-08-14T09:30:00.000Z'],
-      ['APP-2', '2026-09-02T11:00:00.000Z']
     ])
   })
 
@@ -183,8 +123,7 @@ describe('orsIdChangeList', () => {
         applicationReference: 'APP-2',
         siteId: 2,
         currentOrsId: '007',
-        newOrsId: '002',
-        applicationCreatedAt: null
+        newOrsId: '002'
       })
     ])
   })
@@ -204,14 +143,12 @@ describe('orsIdChangeList', () => {
       expect.objectContaining({
         siteId: 1,
         currentOrsId: '007',
-        newOrsId: '001',
-        applicationCreatedAt: null
+        newOrsId: '001'
       }),
       expect.objectContaining({
         siteId: 2,
         currentOrsId: '001',
-        newOrsId: null,
-        applicationCreatedAt: null
+        newOrsId: null
       })
     ])
   })
@@ -230,8 +167,7 @@ describe('orsIdChangeList', () => {
       expect.objectContaining({
         siteId: 3,
         currentOrsId: '001',
-        newOrsId: null,
-        applicationCreatedAt: null
+        newOrsId: null
       })
     ])
   })
@@ -254,14 +190,12 @@ describe('orsIdChangeList', () => {
       expect.objectContaining({
         siteId: 1,
         currentOrsId: '002',
-        newOrsId: '001',
-        applicationCreatedAt: null
+        newOrsId: '001'
       }),
       expect.objectContaining({
         siteId: 2,
         currentOrsId: '003',
-        newOrsId: '002',
-        applicationCreatedAt: null
+        newOrsId: '002'
       })
     ])
   })
@@ -284,14 +218,12 @@ describe('orsIdChangeList', () => {
       expect.objectContaining({
         siteId: 1,
         currentOrsId: '002',
-        newOrsId: null,
-        applicationCreatedAt: null
+        newOrsId: null
       }),
       expect.objectContaining({
         siteId: 2,
         currentOrsId: '005',
-        newOrsId: '002',
-        applicationCreatedAt: null
+        newOrsId: '002'
       })
     ])
   })
@@ -311,8 +243,7 @@ describe('orsIdChangeList', () => {
       expect.objectContaining({
         siteId: 5,
         currentOrsId: '009',
-        newOrsId: '001',
-        applicationCreatedAt: null
+        newOrsId: '001'
       })
     ])
   })
@@ -501,7 +432,7 @@ describe('orsIdChangeList', () => {
 })
 
 describe('orsIdChangesCsv', () => {
-  test('Should give a header and a row for each change, leaving the new ORS ID and an unknown creation time blank', async () => {
+  test('Should give a header and a row for each change, leaving the new ORS ID blank where the migration gives one', async () => {
     const csv = await orsIdChangesCsv([
       {
         registrationNumber: 'R26ER5000490001ST',
@@ -510,8 +441,7 @@ describe('orsIdChangesCsv', () => {
         applicationReference: 'APP-1',
         siteId: 4,
         currentOrsId: '007',
-        newOrsId: '002',
-        applicationCreatedAt: '2026-08-14T09:30:00.000Z'
+        newOrsId: '002'
       },
       {
         registrationNumber: 'R26ER5000490001ST',
@@ -520,15 +450,14 @@ describe('orsIdChangesCsv', () => {
         applicationReference: null,
         siteId: 5,
         currentOrsId: '002',
-        newOrsId: null,
-        applicationCreatedAt: null
+        newOrsId: null
       }
     ])
 
     expect(csv.replace(/^\uFEFF/, '').split('\n')).toEqual([
-      'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created',
-      'R26ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z',
-      'R26ER5000490001ST,,2027,,5,002,,'
+      'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID',
+      'R26ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002',
+      'R26ER5000490001ST,,2027,,5,002,'
     ])
   })
 })

@@ -20,13 +20,11 @@ import {
 
 /**
  * One site on one registration application, as
- * `GET /v1/admin/registration-service/overseas-sites` returns it. A backend
- * release older than `applicationCreatedAt` leaves it out.
+ * `GET /v1/admin/registration-service/overseas-sites` returns it.
  * @typedef {OverseasSiteRow & {
  *   year: number,
  *   applicationReference: string | null,
  *   applicationStatus: string,
- *   applicationCreatedAt?: string | null,
  *   siteId: number,
  *   selected: boolean,
  *   formattedAddress: string | null
@@ -59,8 +57,7 @@ const applicationCsvHeaders = [
   'Year',
   'Selected',
   'Site ID',
-  'Formatted address',
-  'Application created'
+  'Formatted address'
 ]
 
 /**
@@ -74,8 +71,7 @@ function applicationCsvValues(row) {
     toCsvValue(row.year),
     row.selected ? 'Yes' : 'No',
     toCsvValue(row.siteId),
-    toCsvValue(row.formattedAddress),
-    toCsvValue(row.applicationCreatedAt)
+    toCsvValue(row.formattedAddress)
   ]
 }
 

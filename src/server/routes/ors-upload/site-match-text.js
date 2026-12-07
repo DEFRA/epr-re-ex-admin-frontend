@@ -1,4 +1,3 @@
-import { formatDateTime } from '#server/common/helpers/formatters.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 
 /**
@@ -56,19 +55,9 @@ export const checkTexts = {
 export const checksText = (checks) =>
   `Check: ${checks.map((check) => checkTexts[check]).join(', ')}`
 
-/** @param {string | null} createdAt */
-const createdText = (createdAt) =>
-  createdAt ? `, created ${formatDateTime(createdAt)}` : ''
-
 /** @param {SiteApplication} application */
-const applicationText = ({
-  year,
-  applicationStatus,
-  orsId,
-  selected,
-  applicationCreatedAt
-}) =>
-  `${year} ${applicationStatus}, ORS ID ${orsIdText(orsId)}${selected ? '' : ' (deselected)'}${createdText(applicationCreatedAt)}`
+const applicationText = ({ year, applicationStatus, orsId, selected }) =>
+  `${year} ${applicationStatus}, ORS ID ${orsIdText(orsId)}${selected ? '' : ' (deselected)'}`
 
 /** @param {RegistrationServiceSite} site */
 export const applicationsText = (site) =>

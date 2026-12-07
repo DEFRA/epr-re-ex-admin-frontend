@@ -34,7 +34,6 @@ import {
  *   orsId: string | null,
  *   applicationReference: string | null,
  *   applicationStatus: string,
- *   applicationCreatedAt: string | null,
  *   accreditationNumber: string | null,
  *   siteId: number,
  *   selected: boolean
@@ -375,7 +374,6 @@ const copyOf = (row) => {
     orsId,
     applicationReference,
     applicationStatus,
-    applicationCreatedAt,
     accreditationNumber,
     siteId,
     selected,
@@ -387,7 +385,6 @@ const copyOf = (row) => {
     orsId: orsId ?? null,
     applicationReference,
     applicationStatus,
-    applicationCreatedAt: applicationCreatedAt ?? null,
     accreditationNumber: accreditationNumber ?? null,
     siteId,
     selected
