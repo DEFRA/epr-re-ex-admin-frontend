@@ -1,6 +1,7 @@
 {% extends 'layout.njk' %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/select/macro.njk" import govukSelect %}
 
 {% block content %}
   <div class="govuk-grid-row">
@@ -20,6 +21,19 @@
 
         <h1 class="govuk-heading-xl">{{ heading }}</h1>
 
+        <form method="get" action="/public-register">
+          {{ govukSelect({
+            id: "year",
+            name: "year",
+            label: { text: "Year" },
+            items: yearItems
+          }) }}
+          {{ govukButton({
+            text: "Show year",
+            classes: "govuk-button--secondary"
+          }) }}
+        </form>
+
         <p class="govuk-body">
           The public register contains a full list of approved registrations and accreditations.
         </p>
@@ -28,7 +42,7 @@
           You can download this data as a CSV file to use in a spreadsheet.
         </p>
 
-        <form method="POST">
+        <form method="POST" action="/public-register?year={{ year | urlencode }}">
           <input type="hidden" name="crumb" value="{{ crumb }}" />
           {{ govukButton({
             text: "Download public register"

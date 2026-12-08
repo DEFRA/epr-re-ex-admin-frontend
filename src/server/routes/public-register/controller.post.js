@@ -1,4 +1,10 @@
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
+import {
+  defaultReportYear,
+  reportUrlForYear,
+  reportYears
+} from '#server/common/helpers/report-year.js'
+import { publicRegisterPath } from './controller.get.js'
 
 const ALLOWED_URL_PATTERNS = [
   /^https:\/\/[a-z0-9-]+\.s3\.[a-z0-9-]+\.amazonaws\.com\//,
@@ -14,10 +20,17 @@ function isAllowedDownloadUrl(url) {
 
 export const publicRegisterPostController = {
   async handler(request, h) {
+    const { years, year } = await reportYears(request)
+    if (year === undefined) {
+      return h.redirect(
+        reportUrlForYear(publicRegisterPath, defaultReportYear(years))
+      )
+    }
+
     try {
       const response = await fetchJsonFromBackend(
         request,
-        '/v1/public-register/generate',
+        `/v1/public-register/generate?year=${year}`,
         { method: 'POST' }
       )
 
@@ -32,7 +45,7 @@ export const publicRegisterPostController = {
       }
 
       const fileContent = await fileResponse.text()
-      const filename = 'public-register.csv'
+      const filename = `public-register-${year}.csv`
 
       return h
         .response(fileContent)
@@ -45,7 +58,7 @@ export const publicRegisterPostController = {
 
       request.yar.set('error', errorMessage)
 
-      return h.redirect('/public-register')
+      return h.redirect(reportUrlForYear(publicRegisterPath, year))
     }
   }
 }
