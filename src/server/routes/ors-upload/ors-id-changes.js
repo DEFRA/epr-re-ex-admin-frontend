@@ -14,6 +14,7 @@ import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
  * A change to the ORS ID of one registration service copy of a site, which a
  * migration in the registration service applies. A new ORS ID of null moves
  * the copy off a 2026 site's ORS ID and leaves its new one to the migration.
+ * The site's name, country and address are those of the copy that changes.
  * @typedef {{
  *   registrationNumber: string,
  *   registrationMaterial: string | null,
@@ -22,8 +23,17 @@ import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
  *   siteId: number,
  *   currentOrsId: string | null,
  *   newOrsId: string | null,
- *   applicationCreatedAt: string | null
+ *   applicationCreatedAt: string | null,
+ *   organisationNumber: string,
+ *   siteName: string | null,
+ *   siteCountry: string | null,
+ *   siteAddress: string | null
  * }} OrsIdChange
+ */
+
+/**
+ * An ORS ID change, with the name of the operator whose registration it is.
+ * @typedef {OrsIdChange & { operatorName: string }} OrsIdChangeOfOperator
  */
 
 /**
@@ -65,7 +75,11 @@ const changeOf = (site, copy, newOrsId) => ({
   siteId: copy.siteId,
   currentOrsId: copy.orsId,
   newOrsId,
-  applicationCreatedAt: copy.applicationCreatedAt
+  applicationCreatedAt: copy.applicationCreatedAt,
+  organisationNumber: String(site.orgId),
+  siteName: site.overseasReprocessorName ?? null,
+  siteCountry: site.destinationCountry ?? null,
+  siteAddress: site.formattedAddress ?? null
 })
 
 /**
@@ -172,10 +186,14 @@ const orsIdChangeCsvHeaders = [
   'Site ID',
   'Current ORS ID',
   'New ORS ID',
-  'Application created'
+  'Application created',
+  'Operator name',
+  'Site name',
+  'Site country',
+  'Site address'
 ]
 
-/** @param {OrsIdChange[]} changes */
+/** @param {OrsIdChangeOfOperator[]} changes */
 export const orsIdChangesCsv = (changes) =>
   toCsv([
     orsIdChangeCsvHeaders,
@@ -187,6 +205,10 @@ export const orsIdChangesCsv = (changes) =>
       toCsvValue(change.siteId),
       toCsvValue(change.currentOrsId),
       toCsvValue(change.newOrsId),
-      toCsvValue(change.applicationCreatedAt)
+      toCsvValue(change.applicationCreatedAt),
+      toCsvValue(change.operatorName),
+      toCsvValue(change.siteName),
+      toCsvValue(change.siteCountry),
+      toCsvValue(change.siteAddress)
     ])
   ])

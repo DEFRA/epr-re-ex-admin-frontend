@@ -64,8 +64,66 @@ describe('orsIdChangeList', () => {
         siteId: 4,
         currentOrsId: '007',
         newOrsId: '002',
-        applicationCreatedAt: null
+        applicationCreatedAt: null,
+        organisationNumber: '500049',
+        siteName: 'Bengal Steelworks',
+        siteCountry: 'India',
+        siteAddress: '12 Mill Road, Kolkata, India'
       }
+    ])
+  })
+
+  test('Should name the registration service copy of the site that changes, whatever the 2026 site it is paired with is called', () => {
+    const site = reExSite({ orsId: '002', ...volgaFibres })
+    const copies = [
+      copy({
+        orsId: '007',
+        overseasReprocessorName: 'Volga Fibre Mills',
+        destinationCountry: 'Russia',
+        formattedAddress: '5 Quay Road, Samara, Russia'
+      })
+    ]
+
+    expect(
+      changesOf({
+        reExRows: [site],
+        registrationServiceRows: copies,
+        decisions: [decisionOn(site, copies)],
+        flags: []
+      })
+    ).toEqual([
+      expect.objectContaining({
+        siteName: 'Volga Fibre Mills',
+        siteCountry: 'Russia',
+        siteAddress: '5 Quay Road, Samara, Russia'
+      })
+    ])
+  })
+
+  test('Should leave the site details empty where the registration service row gives none', () => {
+    const site = reExSite({ orsId: '002' })
+    const copies = [
+      copy({
+        orsId: '007',
+        overseasReprocessorName: undefined,
+        destinationCountry: null,
+        formattedAddress: null
+      })
+    ]
+
+    expect(
+      changesOf({
+        reExRows: [site],
+        registrationServiceRows: copies,
+        decisions: [decisionOn(site, copies)],
+        flags: []
+      })
+    ).toEqual([
+      expect.objectContaining({
+        siteName: null,
+        siteCountry: null,
+        siteAddress: null
+      })
     ])
   })
 
@@ -501,7 +559,7 @@ describe('orsIdChangeList', () => {
 })
 
 describe('orsIdChangesCsv', () => {
-  test('Should give a header and a row for each change, leaving the new ORS ID and an unknown creation time blank', async () => {
+  test('Should give a header and a row for each change, leaving the new ORS ID, an unknown creation time and unknown site details blank', async () => {
     const csv = await orsIdChangesCsv([
       {
         registrationNumber: 'R26ER5000490001ST',
@@ -511,7 +569,12 @@ describe('orsIdChangesCsv', () => {
         siteId: 4,
         currentOrsId: '007',
         newOrsId: '002',
-        applicationCreatedAt: '2026-08-14T09:30:00.000Z'
+        applicationCreatedAt: '2026-08-14T09:30:00.000Z',
+        organisationNumber: '500049',
+        operatorName: 'Made Up Exports Ltd',
+        siteName: 'Bengal Steelworks',
+        siteCountry: 'India',
+        siteAddress: '12 Mill Road, Kolkata, India'
       },
       {
         registrationNumber: 'R26ER5000490001ST',
@@ -521,14 +584,19 @@ describe('orsIdChangesCsv', () => {
         siteId: 5,
         currentOrsId: '002',
         newOrsId: null,
-        applicationCreatedAt: null
+        applicationCreatedAt: null,
+        organisationNumber: '500049',
+        operatorName: 'Made Up Exports Ltd',
+        siteName: null,
+        siteCountry: null,
+        siteAddress: null
       }
     ])
 
     expect(csv.replace(/^\uFEFF/, '').split('\n')).toEqual([
-      'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created',
-      'R26ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z',
-      'R26ER5000490001ST,,2027,,5,002,,'
+      'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Operator name,Site name,Site country,Site address',
+      'R26ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Made Up Exports Ltd,Bengal Steelworks,India,"12 Mill Road, Kolkata, India"',
+      'R26ER5000490001ST,,2027,,5,002,,,Made Up Exports Ltd,,,'
     ])
   })
 })

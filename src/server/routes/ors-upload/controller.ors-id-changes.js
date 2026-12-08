@@ -1,6 +1,7 @@
 import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { reportUrlForYear } from '#server/common/helpers/report-year.js'
 import { orsUploadRoutes } from './constants.js'
+import { withOperatorNames } from './ors-id-change-operators.js'
 import { orsIdChangeList, orsIdChangesCsv } from './ors-id-changes.js'
 import { csvAttachment } from './overseas-sites-csv.js'
 import { yearOfDecidedSites } from './site-match-decisions.js'
@@ -45,7 +46,7 @@ export const orsIdChangesGetController = {
 
       return csvAttachment(
         h,
-        await orsIdChangesCsv(list.changes),
+        await orsIdChangesCsv(await withOperatorNames(request, list.changes)),
         `ors-id-changes-${filenameTimeOf(new Date())}.csv`
       )
     } catch (error) {
