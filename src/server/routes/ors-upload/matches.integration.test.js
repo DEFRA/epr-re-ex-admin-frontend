@@ -116,6 +116,8 @@ describe('overseas sites matches integration', () => {
   const backendUrl = config.get('eprBackendUrl')
   const pagePath = '/overseas-sites/matches'
   let server
+  /** @type {string[]} the organisation numbers of the operators read */
+  let operatorReads = []
 
   beforeAll(async () => {
     createMockOidcServer()
@@ -134,6 +136,7 @@ describe('overseas sites matches integration', () => {
   afterEach(() => {
     vi.clearAllMocks()
     registrationServiceSitesCache.clear()
+    operatorReads = []
   })
 
   /**
@@ -141,15 +144,17 @@ describe('overseas sites matches integration', () => {
    *   reEx?: OverseasSiteRow[] | number,
    *   registrationService?: RegistrationServiceSiteRow[] | number,
    *   decisions?: SiteMatchDecision[] | number,
-   *   flags?: InvestigationFlag[]
-   * }} answers - a number answers that request with that status, and flags
-   *   are listed among the decisions
+   *   flags?: InvestigationFlag[],
+   *   operatorNames?: Record<string, string>
+   * }} answers - a number answers that request with that status, flags
+   *   are listed among the decisions, and an operator not named is not found
    */
   const stubBackend = ({
     reEx = [],
     registrationService = [],
     decisions = [],
-    flags = []
+    flags = [],
+    operatorNames = { [registration.orgId]: 'Made Up Exports Ltd' }
   }) => {
     /** @type {string[]} */
     const reExQueries = []
@@ -187,7 +192,28 @@ describe('overseas sites matches integration', () => {
               { headers: { 'content-type': 'application/vnd.api+json' } }
             )
           : new HttpResponse(null, { status: recorded })
-      )
+      ),
+      http.get(`${backendUrl}/organisations`, ({ request }) => {
+        const organisationNumber =
+          new URL(request.url).searchParams.get('organisationNumber') ?? ''
+        operatorReads.push(organisationNumber)
+        const items = Object.hasOwn(operatorNames, organisationNumber)
+          ? [
+              {
+                organisationNumber,
+                name: operatorNames[organisationNumber],
+                registrations: {}
+              }
+            ]
+          : []
+        return HttpResponse.json({
+          items,
+          page: 1,
+          pageSize: 1,
+          totalItems: items.length,
+          totalPages: items.length
+        })
+      })
     )
     return reExQueries
   }
@@ -1249,9 +1275,105 @@ describe('overseas sites matches integration', () => {
         /^attachment; filename="ors-id-changes-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.csv"$/
       )
       expect(payload.replace(/^\uFEFF/, '').split('\n')).toEqual([
-        'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created',
-        'R26ER5000490001ST,steel,2027,APP-1,4,007,002,'
+        'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Operator name,Site name,Site country,Site address',
+        'R26ER5000490001ST,steel,2027,APP-1,4,007,002,,Made Up Exports Ltd,Bengal Steelworks,India,'
       ])
+    })
+
+    test('Should read each operator once, however many of its sites and registrations change', async () => {
+      const secondRegistration = {
+        registrationNumber: 'R26ER5000490002AL',
+        packagingWasteCategory: 'aluminium'
+      }
+      const secondOperator = {
+        orgId: 500050,
+        registrationNumber: 'R26ER5000500001PA',
+        packagingWasteCategory: 'paper'
+      }
+      stubBackend({
+        reEx: [
+          reExSite('002', 'Bengal Steelworks', '12 Mill Road'),
+          {
+            ...reExSite('003', 'Ganges Metals', '3 River Street'),
+            ...secondRegistration
+          },
+          {
+            ...reExSite('004', 'Andes Paper', '1 Calle Uno'),
+            ...secondOperator
+          }
+        ],
+        registrationService: [
+          registrationServiceSite('007', 'Bengal Steelworks', '12 Mill Road'),
+          {
+            ...registrationServiceSite(
+              '008',
+              'Ganges Metals',
+              '3 River Street',
+              { siteId: 2 }
+            ),
+            ...secondRegistration
+          },
+          {
+            ...registrationServiceSite('009', 'Andes Paper', '1 Calle Uno', {
+              siteId: 3
+            }),
+            ...secondOperator
+          }
+        ],
+        operatorNames: {
+          [registration.orgId]: 'Made Up Exports Ltd',
+          [secondOperator.orgId]: 'Invented Paper Traders Ltd'
+        }
+      })
+
+      const { payload } = await download()
+
+      expect(operatorReads.toSorted()).toEqual([
+        String(registration.orgId),
+        String(secondOperator.orgId)
+      ])
+      expect(
+        payload
+          .replace(/^\uFEFF/, '')
+          .split('\n')
+          .slice(1)
+          .map((row) => row.split(',').slice(8, 10))
+      ).toEqual([
+        ['Made Up Exports Ltd', 'Bengal Steelworks'],
+        ['Made Up Exports Ltd', 'Ganges Metals'],
+        ['Invented Paper Traders Ltd', 'Andes Paper']
+      ])
+    })
+
+    test('Should name an operator that cannot be found rather than leave its name out', async () => {
+      stubBackend({ ...renumberedSites, operatorNames: {} })
+
+      const { statusCode, headers, result } = await download()
+      const $ = cheerio.load(String(result))
+
+      expect(statusCode).toBe(statusCodes.ok)
+      expect(headers['content-type']).toContain('text/html')
+      expect($('.govuk-error-summary').text()).toContain(
+        'The operator with organisation number 500049 could not be found, so the list of ORS ID changes cannot name it.'
+      )
+    })
+
+    test('Should say there was a problem when the operators cannot be read', async () => {
+      stubBackend(renumberedSites)
+      mswServer.use(
+        http.get(
+          `${backendUrl}/organisations`,
+          () =>
+            new HttpResponse(null, { status: statusCodes.internalServerError })
+        )
+      )
+
+      const { result } = await download()
+      const $ = cheerio.load(String(result))
+
+      expect($('.govuk-error-summary').text()).toContain(
+        'There was a problem matching the overseas reprocessing sites. Please try again.'
+      )
     })
 
     test('Should give each change the time its application was created', async () => {
@@ -1273,7 +1395,7 @@ describe('overseas sites matches integration', () => {
           .split('\n')
           .at(1)
       ).toBe(
-        'R26ER5000490001ST,steel,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z'
+        'R26ER5000490001ST,steel,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Made Up Exports Ltd,Bengal Steelworks,India,'
       )
     })
 

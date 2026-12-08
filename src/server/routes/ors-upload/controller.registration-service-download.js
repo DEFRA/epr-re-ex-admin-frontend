@@ -23,6 +23,7 @@ import {
  * `GET /v1/admin/registration-service/overseas-sites` returns it. A backend
  * release older than `applicationCreatedAt` leaves it out.
  * @typedef {OverseasSiteRow & {
+ *   orgId: number,
  *   year: number,
  *   applicationReference: string | null,
  *   applicationStatus: string,

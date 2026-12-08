@@ -29,6 +29,8 @@ import {
  */
 
 /**
+ * The copy of a site on one application, with the details the registration
+ * service gives that copy. Copies grouped as one site can differ in details.
  * @typedef {{
  *   year: number,
  *   orsId: string | null,
@@ -37,7 +39,8 @@ import {
  *   applicationCreatedAt: string | null,
  *   accreditationNumber: string | null,
  *   siteId: number,
- *   selected: boolean
+ *   selected: boolean,
+ *   details: SiteDetails
  * }} SiteApplication
  */
 
@@ -390,7 +393,8 @@ const copyOf = (row) => {
     applicationCreatedAt: applicationCreatedAt ?? null,
     accreditationNumber: accreditationNumber ?? null,
     siteId,
-    selected
+    selected,
+    details: site
   }
   return { site, copy }
 }
