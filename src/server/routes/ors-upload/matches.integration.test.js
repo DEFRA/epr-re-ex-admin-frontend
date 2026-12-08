@@ -193,20 +193,27 @@ describe('overseas sites matches integration', () => {
             )
           : new HttpResponse(null, { status: recorded })
       ),
-      http.get(
-        `${backendUrl}/organisations/:organisationNumber`,
-        ({ params }) => {
-          const organisationNumber = String(params.organisationNumber)
-          operatorReads.push(organisationNumber)
-          return Object.hasOwn(operatorNames, organisationNumber)
-            ? HttpResponse.json({
+      http.get(`${backendUrl}/organisations`, ({ request }) => {
+        const organisationNumber =
+          new URL(request.url).searchParams.get('organisationNumber') ?? ''
+        operatorReads.push(organisationNumber)
+        const items = Object.hasOwn(operatorNames, organisationNumber)
+          ? [
+              {
                 organisationNumber,
                 name: operatorNames[organisationNumber],
                 registrations: {}
-              })
-            : new HttpResponse(null, { status: statusCodes.notFound })
-        }
-      )
+              }
+            ]
+          : []
+        return HttpResponse.json({
+          items,
+          page: 1,
+          pageSize: 1,
+          totalItems: items.length,
+          totalPages: items.length
+        })
+      })
     )
     return reExQueries
   }
@@ -1338,7 +1345,7 @@ describe('overseas sites matches integration', () => {
       ])
     })
 
-    test('Should say there was a problem rather than leave a name out when an operator cannot be found', async () => {
+    test('Should name an operator that cannot be found rather than leave its name out', async () => {
       stubBackend({ ...renumberedSites, operatorNames: {} })
 
       const { statusCode, headers, result } = await download()
@@ -1346,6 +1353,24 @@ describe('overseas sites matches integration', () => {
 
       expect(statusCode).toBe(statusCodes.ok)
       expect(headers['content-type']).toContain('text/html')
+      expect($('.govuk-error-summary').text()).toContain(
+        'The operator with organisation number 500049 could not be found, so the list of ORS ID changes cannot name it.'
+      )
+    })
+
+    test('Should say there was a problem when the operators cannot be read', async () => {
+      stubBackend(renumberedSites)
+      mswServer.use(
+        http.get(
+          `${backendUrl}/organisations`,
+          () =>
+            new HttpResponse(null, { status: statusCodes.internalServerError })
+        )
+      )
+
+      const { result } = await download()
+      const $ = cheerio.load(String(result))
+
       expect($('.govuk-error-summary').text()).toContain(
         'There was a problem matching the overseas reprocessing sites. Please try again.'
       )
