@@ -100,6 +100,39 @@ describe('orsIdChangeList', () => {
     ])
   })
 
+  test('Should name the copy that changes by its own details where a person decided copies with different details are one site', () => {
+    const site = reExSite({ orsId: '002' })
+    const copies = [
+      copy({ orsId: '002', siteId: 1 }),
+      copy({
+        orsId: '007',
+        applicationReference: 'APP-2',
+        applicationStatus: 'Started',
+        accreditationNumber: null,
+        siteId: 2,
+        overseasReprocessorName: 'Bengal Steel Mills',
+        destinationCountry: 'Bangladesh',
+        formattedAddress: '14 Mill Road, Dhaka, Bangladesh'
+      })
+    ]
+
+    expect(
+      changesOf({
+        reExRows: [site],
+        registrationServiceRows: copies,
+        decisions: [decisionOn(site, copies)],
+        flags: []
+      })
+    ).toEqual([
+      expect.objectContaining({
+        siteId: 2,
+        siteName: 'Bengal Steel Mills',
+        siteCountry: 'Bangladesh',
+        siteAddress: '14 Mill Road, Dhaka, Bangladesh'
+      })
+    ])
+  })
+
   test('Should leave the site details empty where the registration service row gives none', () => {
     const site = reExSite({ orsId: '002' })
     const copies = [

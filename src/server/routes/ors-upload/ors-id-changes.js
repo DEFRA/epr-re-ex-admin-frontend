@@ -77,9 +77,9 @@ const changeOf = (site, copy, newOrsId) => ({
   newOrsId,
   applicationCreatedAt: copy.applicationCreatedAt,
   organisationNumber: String(site.orgId),
-  siteName: site.overseasReprocessorName ?? null,
-  siteCountry: site.destinationCountry ?? null,
-  siteAddress: site.formattedAddress ?? null
+  siteName: copy.details.overseasReprocessorName ?? null,
+  siteCountry: copy.details.destinationCountry ?? null,
+  siteAddress: copy.details.formattedAddress ?? null
 })
 
 /**

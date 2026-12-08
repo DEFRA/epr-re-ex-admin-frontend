@@ -131,7 +131,19 @@ describe('matchOverseasSites', () => {
                 applicationCreatedAt: null,
                 accreditationNumber: 'A27ER5000490001ST',
                 siteId: 1,
-                selected: true
+                selected: true,
+                details: {
+                  orgId: 500049,
+                  registrationNumber: 'R26ER5000490001ST',
+                  packagingWasteCategory: 'steel',
+                  overseasReprocessorName: 'Bengal Steelworks',
+                  formattedAddress: '12 Mill Road, Kolkata, India',
+                  destinationCountry: 'India',
+                  addressLine1: '12 Mill Road',
+                  addressLine2: null,
+                  cityOrTown: 'Kolkata',
+                  coordinates: null
+                }
               }
             ]
           },
@@ -1105,7 +1117,10 @@ describe('matchOverseasSites', () => {
         applicationCreatedAt: '2026-09-02T11:00:00.000Z',
         accreditationNumber: null,
         siteId: 7,
-        selected: true
+        selected: true,
+        details: expect.objectContaining({
+          overseasReprocessorName: 'Bengal Steelworks'
+        })
       }
     ])
   })
@@ -1136,10 +1151,21 @@ describe('matchOverseasSites', () => {
         registrationService: expect.objectContaining({
           orsId: '005',
           applications: [
-            expect.objectContaining({ year: 2027, orsId: '001' }),
+            expect.objectContaining({
+              year: 2027,
+              orsId: '001',
+              details: expect.objectContaining({
+                overseasReprocessorName: 'Bengal Steelworks',
+                destinationCountry: 'Turkey'
+              })
+            }),
             expect.objectContaining({
               applicationReference: 'APP-3',
-              orsId: '005'
+              orsId: '005',
+              details: expect.objectContaining({
+                overseasReprocessorName: 'Bengal Steelworks Pvt Ltd',
+                destinationCountry: 'Türkiye'
+              })
             })
           ]
         })

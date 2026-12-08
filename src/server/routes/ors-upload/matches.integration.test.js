@@ -1273,7 +1273,11 @@ describe('overseas sites matches integration', () => {
       ])
     })
 
-    test('Should read each operator once, however many of its sites change', async () => {
+    test('Should read each operator once, however many of its sites and registrations change', async () => {
+      const secondRegistration = {
+        registrationNumber: 'R26ER5000490002AL',
+        packagingWasteCategory: 'aluminium'
+      }
       const secondOperator = {
         orgId: 500050,
         registrationNumber: 'R26ER5000500001PA',
@@ -1282,7 +1286,10 @@ describe('overseas sites matches integration', () => {
       stubBackend({
         reEx: [
           reExSite('002', 'Bengal Steelworks', '12 Mill Road'),
-          reExSite('003', 'Ganges Metals', '3 River Street'),
+          {
+            ...reExSite('003', 'Ganges Metals', '3 River Street'),
+            ...secondRegistration
+          },
           {
             ...reExSite('004', 'Andes Paper', '1 Calle Uno'),
             ...secondOperator
@@ -1290,9 +1297,15 @@ describe('overseas sites matches integration', () => {
         ],
         registrationService: [
           registrationServiceSite('007', 'Bengal Steelworks', '12 Mill Road'),
-          registrationServiceSite('008', 'Ganges Metals', '3 River Street', {
-            siteId: 2
-          }),
+          {
+            ...registrationServiceSite(
+              '008',
+              'Ganges Metals',
+              '3 River Street',
+              { siteId: 2 }
+            ),
+            ...secondRegistration
+          },
           {
             ...registrationServiceSite('009', 'Andes Paper', '1 Calle Uno', {
               siteId: 3
@@ -1301,14 +1314,17 @@ describe('overseas sites matches integration', () => {
           }
         ],
         operatorNames: {
-          500049: 'Made Up Exports Ltd',
-          500050: 'Invented Paper Traders Ltd'
+          [registration.orgId]: 'Made Up Exports Ltd',
+          [secondOperator.orgId]: 'Invented Paper Traders Ltd'
         }
       })
 
       const { payload } = await download()
 
-      expect(operatorReads.toSorted()).toEqual(['500049', '500050'])
+      expect(operatorReads.toSorted()).toEqual([
+        String(registration.orgId),
+        String(secondOperator.orgId)
+      ])
       expect(
         payload
           .replace(/^\uFEFF/, '')
