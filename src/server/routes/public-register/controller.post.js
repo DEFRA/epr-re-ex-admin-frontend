@@ -30,7 +30,7 @@ export const publicRegisterPostController = {
     try {
       const response = await fetchJsonFromBackend(
         request,
-        `/v1/public-register/generate?year=${year}`,
+        `/v1/public-register/${year}/generate`,
         { method: 'POST' }
       )
 

@@ -111,7 +111,7 @@ describe('public-register', () => {
         expect($('h1').text()).toContain('Public register')
       })
 
-      test('Should render page with body text', async () => {
+      test('Should describe the register for the selected year', async () => {
         const { result, statusCode } = await server.inject({
           method: 'GET',
           url: '/public-register?year=2026',
@@ -125,7 +125,7 @@ describe('public-register', () => {
 
         const $ = cheerio.load(result)
         expect($('.govuk-body').text()).toContain(
-          'full list of approved registrations and accreditations'
+          'The public register for 2026 lists the registrations approved at any point in 2026, with their 2026 accreditations.'
         )
       })
 
@@ -220,14 +220,14 @@ describe('public-register', () => {
           'https://epr-bucket.s3.eu-west-2.amazonaws.com/public-register.csv?signed=abc123'
         const mockCsvContent = 'name,status\nOrg1,approved\nOrg2,pending'
 
-        /** @type {URL[]} */
-        const generateRequests = []
+        /** @type {string[]} */
+        const generatedYears = []
 
         mswServer.use(
           http.post(
-            `${backendUrl}/v1/public-register/generate`,
-            ({ request }) => {
-              generateRequests.push(new URL(request.url))
+            `${backendUrl}/v1/public-register/:year/generate`,
+            ({ params }) => {
+              generatedYears.push(String(params.year))
               return HttpResponse.json(
                 {
                   status: 'generated',
@@ -273,16 +273,14 @@ describe('public-register', () => {
           'attachment; filename="public-register-2026.csv"'
         )
         expect(payload).toBe(mockCsvContent)
-        expect(
-          generateRequests.map((url) => url.searchParams.get('year'))
-        ).toEqual(['2026'])
+        expect(generatedYears).toEqual(['2026'])
       })
 
       test('Should redirect back to GET with error on backend failure', async () => {
         vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
 
         mswServer.use(
-          http.post(`${backendUrl}/v1/public-register/generate`, () => {
+          http.post(`${backendUrl}/v1/public-register/:year/generate`, () => {
             return HttpResponse.json(
               { message: 'Generation failed' },
               { status: 500 }

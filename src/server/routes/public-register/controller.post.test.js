@@ -53,7 +53,7 @@ describe('public-register POST controller', () => {
 
     expect(fetchJsonFromBackend).toHaveBeenCalledWith(
       mockRequest,
-      '/v1/public-register/generate?year=2026',
+      '/v1/public-register/2026/generate',
       { method: 'POST' }
     )
   })
