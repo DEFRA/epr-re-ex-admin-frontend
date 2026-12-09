@@ -1,4 +1,4 @@
-/** @import { PeriodSubmissionParams } from './backend-paths.js'; */ import Boom from '@hapi/boom'
+import Boom from '@hapi/boom'
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
 import {
   accreditationPath,
@@ -30,6 +30,7 @@ import { fetchWasteRecordYears } from '#server/common/helpers/fetch-waste-record
  *
  * @import { PeriodStatus } from '#server/common/constants/report-status.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
+ * @import { PeriodSubmissionParams } from '#server/common/helpers/backend-paths.js'
  * @import { RegistrationView } from '#server/common/helpers/fetch-organisation-view.js'
  * @import { AccreditationKeys, RegistrationKeys } from '#server/common/helpers/natural-keys/swap-keys.js'
  */
