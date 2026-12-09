@@ -76,6 +76,13 @@ export const periodSubmissionUnsubmitPath = (params) =>
   `${periodSubmissionPath(params)}/unsubmit`
 
 /**
+ * Why a single submission requires resubmission.
+ * @param {PeriodSubmissionParams} params
+ */
+export const periodSubmissionResubmissionReasonsPath = (params) =>
+  `${periodSubmissionPath(params)}/resubmission-reasons`
+
+/**
  * A year's reporting calendar, expanded so every submission of a period is
  * listed rather than collapsed to the current one - the view both the
  * registration overview and the unsubmit confirmation need to spot a superseded

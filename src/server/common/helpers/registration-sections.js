@@ -10,6 +10,7 @@ import { statusCodes } from '#server/common/constants/status-codes.js'
 import {
   overseasSitesUrl,
   prnActivityDownloadUrl,
+  reportResubmissionReasonsUrl,
   reportSubmissionUrl,
   reportUnsubmitUrl,
   summaryLogUrl,
@@ -57,7 +58,8 @@ const PERIOD_STATUS_LABELS = {
  * template. The Unsubmit action is offered only where the backend would accept
  * it - a submitted report that is neither superseded nor flagged for
  * resubmission. Hiding it is UX; the backend enforces both rules and the
- * admin.write scope.
+ * admin.write scope. View reasons is offered on a period that requires
+ * resubmission, pointing at its latest submitted report (the flagged one).
  * @param {{ organisationNumber: string, registrationNumber: string }} keys
  * @param {boolean} hasAdminWrite
  */
@@ -85,13 +87,25 @@ const toReportRow = (keys, hasAdminWrite) => (period) => {
       ? period.periodStatus
       : (period.report?.status ?? period.periodStatus)
 
+  const reasonsUrl =
+    status === periodStatus.requiresResubmission &&
+    period.latestSubmittedSubmissionNumber
+      ? reportResubmissionReasonsUrl({
+          ...submission,
+          submissionNumber: String(period.latestSubmittedSubmissionNumber)
+        })
+      : null
+
   return {
     formattedPeriod: period.formattedPeriod,
     submissionNumber: period.report ? period.submissionNumber : '',
     dueDate: period.dueDate,
     statusText: PERIOD_STATUS_LABELS[status] ?? status,
     viewUrl: period.report ? reportSubmissionUrl(submission) : null,
-    unsubmitUrl: canUnsubmit ? `${reportUnsubmitUrl(submission)}/confirm` : null
+    unsubmitUrl: canUnsubmit
+      ? `${reportUnsubmitUrl(submission)}/confirm`
+      : null,
+    reasonsUrl
   }
 }
 
