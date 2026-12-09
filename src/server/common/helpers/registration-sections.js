@@ -96,24 +96,29 @@ const toReportRow = (keys, hasAdminWrite) => (period) => {
     unsubmitUrl: canUnsubmit
       ? `${reportUnsubmitUrl(submission)}/confirm`
       : null,
-    reasonsUrl:
-      status === periodStatus.requiresResubmission
-        ? toReasonsUrl(submission, period.latestSubmittedSubmissionNumber)
-        : null
+    reasonsUrl: toReasonsUrl(
+      status,
+      submission,
+      period.latestSubmittedSubmissionNumber
+    )
   }
 }
 
 /**
- * The flagged report's reasons page: a period only requires resubmission once
- * a submitted report is flagged, so its latest submitted submission exists.
+ * The flagged report's reasons page, for a period requiring resubmission. Such
+ * a period always has a flagged submitted report, so its latest submitted
+ * submission exists.
+ * @param {string} status
  * @param {PeriodSubmissionParams} submission
  * @param {number | undefined} latestSubmittedSubmissionNumber
  */
-const toReasonsUrl = (submission, latestSubmittedSubmissionNumber) =>
-  reportResubmissionReasonsUrl({
-    ...submission,
-    submissionNumber: String(latestSubmittedSubmissionNumber)
-  })
+const toReasonsUrl = (status, submission, latestSubmittedSubmissionNumber) =>
+  status === periodStatus.requiresResubmission
+    ? reportResubmissionReasonsUrl({
+        ...submission,
+        submissionNumber: String(latestSubmittedSubmissionNumber)
+      })
+    : null
 
 const STATUS_DISPLAY = {
   submitted: { label: 'Success', className: GREEN_TAG },
