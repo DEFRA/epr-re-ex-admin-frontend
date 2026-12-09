@@ -122,19 +122,23 @@ const nearMatchHtml = (
   { reason, site, pairedWith, differences },
   sites,
   addressOf
-) =>
-  `${[
-    `Check: ${linkedHtml(`ORS ID ${orsIdText(site.orsId)}, ${siteText(site)}`, addressOf(site))} (${escapeHtml(nearMatchReasonText(reason, sites))})`,
-    ...(pairedWith
-      ? [
-          escapeHtml(
-            `Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
-          )
-        ]
-      : [])
-  ].join(
-    '. '
-  )}${differences.length ? siteDifferencesHtml(sites, differences) : ''}`
+) => {
+  const siteHtml = linkedHtml(
+    `ORS ID ${orsIdText(site.orsId)}, ${siteText(site)}`,
+    addressOf(site)
+  )
+  const reasonHtml = escapeHtml(nearMatchReasonText(reason, sites))
+  const checkHtml = `Check: ${siteHtml} (${reasonHtml})`
+  const pairedWithHtml = pairedWith
+    ? escapeHtml(
+        `. Already paired with ORS ID ${orsIdText(pairedWith.orsId)}, ${siteText(pairedWith)}`
+      )
+    : ''
+  const differencesHtml = differences.length
+    ? siteDifferencesHtml(sites, differences)
+    : ''
+  return checkHtml + pairedWithHtml + differencesHtml
+}
 
 /**
  * One item for each candidate, saying what stops it pairing.
@@ -275,14 +279,16 @@ const numberAlsoHeldByText = (orsId, otherSites) =>
  * @param {DecideColumn['addressOf']} addressOf
  * @returns {TableCell}
  */
-const numberAlsoHeldInReExByCell = (orsId, reExSites, addressOf) =>
-  reExSites.length
-    ? {
-        html: `${escapeHtml(`Check: ORS ID ${orsIdText(orsId)} also held by `)}${reExSites
-          .map((site) => linkedHtml(siteText(site), addressOf(site)))
-          .join('; ')}. ${escapeHtml(sameSiteQuestion)}`
-      }
-    : { text: '-' }
+const numberAlsoHeldInReExByCell = (orsId, reExSites, addressOf) => {
+  if (!reExSites.length) {
+    return { text: '-' }
+  }
+  const checkHtml = escapeHtml(`Check: ORS ID ${orsIdText(orsId)} also held by`)
+  const sitesHtml = reExSites
+    .map((site) => linkedHtml(siteText(site), addressOf(site)))
+    .join('; ')
+  return { html: `${checkHtml} ${sitesHtml}. ${escapeHtml(sameSiteQuestion)}` }
+}
 
 /**
  * @param {OverseasSiteMatches['differentNumber']} pairs
