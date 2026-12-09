@@ -58,6 +58,7 @@ describe('orsIdChangeList', () => {
     ).toEqual([
       {
         registrationNumber: 'R26ER5000490001ST',
+        accreditationNumber: 'A27ER5000490001ST',
         registrationMaterial: 'steel',
         year: 2027,
         applicationReference: 'APP-1',
@@ -189,6 +190,125 @@ describe('orsIdChangeList', () => {
       ).toEqual([expected])
     }
   )
+
+  test('Should give a change on an application still in progress the number of the accreditation its registration holds that year', () => {
+    expect(
+      changesOf({
+        reExRows: [reExSite({ orsId: '002' })],
+        registrationServiceRows: [
+          copy({ orsId: '007' }),
+          copy({
+            orsId: '007',
+            applicationReference: 'APP-2',
+            applicationStatus: 'Started',
+            accreditationNumber: null
+          })
+        ],
+        decisions: [],
+        flags: []
+      }).map(({ applicationReference, accreditationNumber }) => [
+        applicationReference,
+        accreditationNumber
+      ])
+    ).toEqual([
+      ['APP-1', 'A27ER5000490001ST'],
+      ['APP-2', 'A27ER5000490001ST']
+    ])
+  })
+
+  test('Should give a site added after the accreditation was granted the number of that accreditation', () => {
+    expect(
+      changesOf({
+        reExRows: [
+          reExSite({ orsId: '001' }),
+          reExSite({ orsId: '003', ...gangesMetals })
+        ],
+        registrationServiceRows: [
+          copy({ orsId: '001' }),
+          copy({
+            orsId: '001',
+            applicationReference: 'APP-2',
+            applicationStatus: 'Started',
+            accreditationNumber: null
+          }),
+          copy({
+            orsId: '009',
+            applicationReference: 'APP-2',
+            applicationStatus: 'Started',
+            accreditationNumber: null,
+            siteId: 2,
+            ...gangesMetals
+          })
+        ],
+        decisions: [],
+        flags: []
+      }).map(({ siteId, accreditationNumber }) => [siteId, accreditationNumber])
+    ).toEqual([[2, 'A27ER5000490001ST']])
+  })
+
+  test('Should take the accreditation number from an approved application only', () => {
+    expect(
+      changesOf({
+        reExRows: [reExSite({ orsId: '002' })],
+        registrationServiceRows: [
+          copy({
+            orsId: '007',
+            applicationStatus: 'Started',
+            accreditationNumber: 'A27ER5000490099ST'
+          })
+        ],
+        decisions: [],
+        flags: []
+      }).map(({ accreditationNumber }) => accreditationNumber)
+    ).toEqual([null])
+  })
+
+  test.for([
+    { when: 'none', accreditationNumber: null },
+    { when: 'a blank one', accreditationNumber: ' ' },
+    { when: 'no field at all', accreditationNumber: undefined }
+  ])(
+    'Should leave the accreditation number empty where the approved application in that year has $when',
+    ({ accreditationNumber }) => {
+      expect(
+        changesOf({
+          reExRows: [reExSite({ orsId: '002' })],
+          registrationServiceRows: [
+            copy({ orsId: '007', accreditationNumber })
+          ],
+          decisions: [],
+          flags: []
+        }).map((change) => change.accreditationNumber)
+      ).toEqual([null])
+    }
+  )
+
+  test('Should give each registration the number of its own accreditation', () => {
+    expect(
+      changesOf({
+        reExRows: [
+          reExSite({ orsId: '002' }),
+          reExSite({ registrationNumber: secondRegistration, orsId: '002' })
+        ],
+        registrationServiceRows: [
+          copy({ orsId: '007' }),
+          copy({
+            registrationNumber: secondRegistration,
+            accreditationNumber: 'A27ER5000490002ST',
+            orsId: '007'
+          })
+        ],
+        decisions: [],
+        flags: []
+      }).map(({ registrationNumber, accreditationNumber }) => [
+        registrationNumber,
+        accreditationNumber
+      ])
+    ).toEqual([
+      ['R26ER5000490001ST', 'A27ER5000490001ST'],
+      [secondRegistration, 'A27ER5000490002ST']
+    ])
+  })
 
   test("Should give each copy of a site its own application's creation time", () => {
     expect(
@@ -592,13 +712,14 @@ describe('orsIdChangeList', () => {
 })
 
 describe('orsIdChangesCsv', () => {
-  test('Should give a header and a row for each change, leaving the new ORS ID, an unknown creation time and unknown site details blank', async () => {
+  test('Should give a header and a row for each change, leaving the new ORS ID, a missing accreditation number, an unknown creation time and unknown site details blank', async () => {
     const csv = await orsIdChangesCsv([
       {
         registrationNumber: 'R26ER5000490001ST',
         registrationMaterial: 'glass_re_melt',
         year: 2027,
         applicationReference: 'APP-1',
+        accreditationNumber: 'A27ER5000490001ST',
         siteId: 4,
         currentOrsId: '007',
         newOrsId: '002',
@@ -614,6 +735,7 @@ describe('orsIdChangesCsv', () => {
         registrationMaterial: null,
         year: 2027,
         applicationReference: null,
+        accreditationNumber: null,
         siteId: 5,
         currentOrsId: '002',
         newOrsId: null,
@@ -627,9 +749,9 @@ describe('orsIdChangesCsv', () => {
     ])
 
     expect(csv.replace(/^\uFEFF/, '').split('\n')).toEqual([
-      'Registration number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Operator name,Site name,Site country,Site address',
-      'R26ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Made Up Exports Ltd,Bengal Steelworks,India,"12 Mill Road, Kolkata, India"',
-      'R26ER5000490001ST,,2027,,5,002,,,Made Up Exports Ltd,,,'
+      'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Operator name,Site name,Site country,Site address',
+      'R26ER5000490001ST,A27ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Made Up Exports Ltd,Bengal Steelworks,India,"12 Mill Road, Kolkata, India"',
+      'R26ER5000490001ST,,,2027,,5,002,,,Made Up Exports Ltd,,,'
     ])
   })
 })
