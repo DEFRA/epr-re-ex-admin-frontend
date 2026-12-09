@@ -1,11 +1,12 @@
 import { matchOverseasSites } from './kept-site-matches.js'
+import { grantedAccreditationNumbers } from './overseas-site-matching.js'
 import { toCsv, toCsvValue } from './overseas-sites-csv.js'
 import { decidableSites } from './site-decision-queue.js'
 import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
 
 /**
  * @import { OverseasSiteRow } from './overseas-sites-csv.js'
- * @import { OverseasSiteMatches, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
+ * @import { AccreditationNumberOf, OverseasSiteMatches, RegistrationServiceSite, SiteApplication } from './overseas-site-matching.js'
  * @import { MissingCopy } from './site-match-decisions.js'
  * @import { SitesToMatch } from './sites-to-match.js'
  */
@@ -15,12 +16,14 @@ import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
  * migration in the registration service applies. A new ORS ID of null moves
  * the copy off a 2026 site's ORS ID and leaves its new one to the migration.
  * The site's name, country and address are those of the copy that changes.
+ * The accreditation number is that of the accreditation the registration
+ * holds in the copy's year, whichever application the copy is on.
  * @typedef {{
  *   registrationNumber: string,
+ *   accreditationNumber: string | null,
  *   registrationMaterial: string | null,
  *   year: number,
  *   applicationReference: string | null,
- *   accreditationNumber: string | null,
  *   siteId: number,
  *   currentOrsId: string | null,
  *   newOrsId: string | null,
@@ -66,14 +69,19 @@ const orsIdInRegistration = (site, orsId) => `${registrationOf(site)}#${orsId}`
  * @param {RegistrationServiceSite} site
  * @param {SiteApplication} copy
  * @param {string | null} newOrsId
+ * @param {AccreditationNumberOf} accreditationNumberOf
  * @returns {OrsIdChange}
  */
-const changeOf = (site, copy, newOrsId) => ({
+const changeOf = (site, copy, newOrsId, accreditationNumberOf) => ({
   registrationNumber: String(site.registrationNumber),
+  accreditationNumber: accreditationNumberOf({
+    orgId: site.orgId,
+    registrationNumber: site.registrationNumber,
+    year: copy.year
+  }),
   registrationMaterial: site.packagingWasteCategory ?? null,
   year: copy.year,
   applicationReference: copy.applicationReference ?? null,
-  accreditationNumber: copy.accreditationNumber,
   siteId: copy.siteId,
   currentOrsId: copy.orsId,
   newOrsId,
@@ -109,9 +117,10 @@ const byCopy = (a, b) =>
  *
  * @param {OverseasSiteRow[]} reExRows - the 2026 sites
  * @param {OverseasSiteMatches} matches
+ * @param {AccreditationNumberOf} accreditationNumberOf
  * @returns {OrsIdChange[]}
  */
-const orsIdChangesOf = (reExRows, matches) => {
+const orsIdChangesOf = (reExRows, matches, accreditationNumberOf) => {
   const orsIdsOf2026Sites = new Set(
     reExRows.flatMap((site) =>
       site.orsId ? [orsIdInRegistration(site, site.orsId)] : []
@@ -135,11 +144,13 @@ const orsIdChangesOf = (reExRows, matches) => {
     .flatMap(({ site, takes }) =>
       site.applications.flatMap((copy) => {
         if (takes !== null) {
-          return copy.orsId === takes ? [] : [changeOf(site, copy, takes)]
+          return copy.orsId === takes
+            ? []
+            : [changeOf(site, copy, takes, accreditationNumberOf)]
         }
         return copy.orsId !== null &&
           orsIdsOf2026Sites.has(orsIdInRegistration(site, copy.orsId))
-          ? [changeOf(site, copy, null)]
+          ? [changeOf(site, copy, null, accreditationNumberOf)]
           : []
       })
     )
@@ -175,17 +186,18 @@ export const orsIdChangeList = ({
     ready: true,
     changes: orsIdChangesOf(
       reExRows,
-      matchOverseasSites(reExRows, registrationServiceRows, decisions)
+      matchOverseasSites(reExRows, registrationServiceRows, decisions),
+      grantedAccreditationNumbers(registrationServiceRows)
     )
   }
 }
 
 const orsIdChangeCsvHeaders = [
   'Registration number',
+  'Accreditation number',
   'Registration material',
   'Application year',
   'Application reference',
-  'Accreditation number',
   'Site ID',
   'Current ORS ID',
   'New ORS ID',
@@ -202,10 +214,10 @@ export const orsIdChangesCsv = (changes) =>
     orsIdChangeCsvHeaders,
     ...changes.map((change) => [
       toCsvValue(change.registrationNumber),
+      toCsvValue(change.accreditationNumber),
       toCsvValue(change.registrationMaterial),
       toCsvValue(change.year),
       toCsvValue(change.applicationReference),
-      toCsvValue(change.accreditationNumber),
       toCsvValue(change.siteId),
       toCsvValue(change.currentOrsId),
       toCsvValue(change.newOrsId),

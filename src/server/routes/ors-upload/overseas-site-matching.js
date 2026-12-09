@@ -239,8 +239,14 @@ const isOnApplicationWithStatus = ({ applicationStatus }, status) =>
 const applicationOf = ({ year, applicationReference }) =>
   `${year}|${applicationReference ?? ''}`
 
-/** @param {RegistrationServiceSiteRow} row */
-const registrationYearOf = (row) => `${registrationOf(row)}#${row.year}`
+/**
+ * A registration in one year.
+ * @typedef {Pick<RegistrationServiceSiteRow, 'orgId' | 'registrationNumber' | 'year'>} RegistrationYear
+ */
+
+/** @param {RegistrationYear} registrationYear */
+const registrationYearOf = (registrationYear) =>
+  `${registrationOf(registrationYear)}#${registrationYear.year}`
 
 /**
  * A test of whether a row is on the kind of application being looked for.
@@ -291,6 +297,30 @@ const rowsOnUsableApplications = (rows) => {
       isOnGrantedApplication(row) ||
       (isOnLiveApplication(row) && !isOnApplicationWithStatus(row, 'rejected'))
   )
+}
+
+/**
+ * The number of the accreditation a registration holds in a year, or null
+ * where it holds none.
+ * @typedef {(registrationYear: RegistrationYear) => string | null} AccreditationNumberOf
+ */
+
+/**
+ * The number of the accreditation each registration holds in each year. That
+ * is the number on the application the matching treats as its granted
+ * accreditation.
+ *
+ * @param {RegistrationServiceSiteRow[]} rows
+ * @returns {AccreditationNumberOf}
+ */
+export const grantedAccreditationNumbers = (rows) => {
+  const numbers = new Map(
+    rows
+      .filter(newestApplicationOf(rows, isGranted))
+      .map((row) => [registrationYearOf(row), row.accreditationNumber])
+  )
+  return (registrationYear) =>
+    numbers.get(registrationYearOf(registrationYear)) ?? null
 }
 
 /**
