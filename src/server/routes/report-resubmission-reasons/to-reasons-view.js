@@ -47,7 +47,7 @@ const displayValue = (value) => {
   if (value === null || value === undefined) {
     return ''
   }
-  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+  return typeof value === 'string' ? value : JSON.stringify(value)
 }
 
 /**

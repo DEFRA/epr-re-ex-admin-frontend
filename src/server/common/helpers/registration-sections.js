@@ -1,4 +1,4 @@
-import Boom from '@hapi/boom'
+/** @import { PeriodSubmissionParams } from './backend-paths.js'; */ import Boom from '@hapi/boom'
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
 import {
   accreditationPath,
@@ -87,15 +87,6 @@ const toReportRow = (keys, hasAdminWrite) => (period) => {
       ? period.periodStatus
       : (period.report?.status ?? period.periodStatus)
 
-  const reasonsUrl =
-    status === periodStatus.requiresResubmission &&
-    period.latestSubmittedSubmissionNumber
-      ? reportResubmissionReasonsUrl({
-          ...submission,
-          submissionNumber: String(period.latestSubmittedSubmissionNumber)
-        })
-      : null
-
   return {
     formattedPeriod: period.formattedPeriod,
     submissionNumber: period.report ? period.submissionNumber : '',
@@ -105,9 +96,24 @@ const toReportRow = (keys, hasAdminWrite) => (period) => {
     unsubmitUrl: canUnsubmit
       ? `${reportUnsubmitUrl(submission)}/confirm`
       : null,
-    reasonsUrl
+    reasonsUrl:
+      status === periodStatus.requiresResubmission
+        ? toReasonsUrl(submission, period.latestSubmittedSubmissionNumber)
+        : null
   }
 }
+
+/**
+ * The flagged report's reasons page: a period only requires resubmission once
+ * a submitted report is flagged, so its latest submitted submission exists.
+ * @param {PeriodSubmissionParams} submission
+ * @param {number | undefined} latestSubmittedSubmissionNumber
+ */
+const toReasonsUrl = (submission, latestSubmittedSubmissionNumber) =>
+  reportResubmissionReasonsUrl({
+    ...submission,
+    submissionNumber: String(latestSubmittedSubmissionNumber)
+  })
 
 const STATUS_DISPLAY = {
   submitted: { label: 'Success', className: GREEN_TAG },
