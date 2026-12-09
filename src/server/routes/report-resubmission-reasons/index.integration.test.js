@@ -3,6 +3,10 @@ import * as cheerio from 'cheerio'
 import { config } from '#config/config.js'
 import { statusCodes } from '#server/common/constants/status-codes.js'
 import { mockUserSession } from '#server/common/test-helpers/fixtures.js'
+import {
+  accreditationView,
+  reprocessorView
+} from '#server/common/test-helpers/registration-view.js'
 import { getUserSession } from '#server/common/helpers/auth/get-user-session.js'
 import { createMockOidcServer } from '#server/common/test-helpers/mock-oidc.js'
 import { http, server as mswServer, HttpResponse } from '#vite/setup-msw.js'
@@ -120,8 +124,26 @@ describe('report-resubmission-reasons', () => {
     await server.stop({ timeout: 0 })
   })
 
+  const organisation = {
+    name: 'ACME ltd',
+    displayName: 'ACME',
+    organisationNumber,
+    status: { current: 'approved' },
+    submittedToRegulator: { code: 'ea' },
+    registrations: {
+      [registrationNumber]: reprocessorView({
+        accreditations: { 2026: accreditationView('ACC-50030-001') }
+      })
+    }
+  }
+
   beforeEach(() => {
     vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
+    mswServer.use(
+      http.get(`${backendUrl}/organisations/${organisationNumber}`, () =>
+        HttpResponse.json(organisation)
+      )
+    )
   })
 
   afterEach(() => {
@@ -163,6 +185,31 @@ describe('report-resubmission-reasons', () => {
     expect($('.govuk-back-link')).toHaveLength(0)
   })
 
+  const holderDetails = ($) =>
+    Object.fromEntries(
+      $('.govuk-summary-list__row')
+        .toArray()
+        .map((row) => [
+          $(row).find('.govuk-summary-list__key').text().trim(),
+          $(row).find('.govuk-summary-list__value').text().trim()
+        ])
+    )
+
+  test('names the organisation, registration and accreditation of an accredited report', async () => {
+    stubReasons({
+      flaggedBecause: { closedPeriodRestated: upload },
+      changesSinceSubmission: comparison
+    })
+
+    const { $ } = await load()
+
+    expect(holderDetails($)).toEqual({
+      Organisation: 'ACME ltd',
+      'Registration number': registrationNumber,
+      'Accreditation number': 'ACC-50030-001'
+    })
+  })
+
   test('titles a registered-only page with the quarter', async () => {
     stubReasons(
       {
@@ -180,6 +227,10 @@ describe('report-resubmission-reasons', () => {
     expect($('h1').text().trim()).toBe(
       'Why Quarter 1 2026 requires resubmission'
     )
+    expect(holderDetails($)).toEqual({
+      Organisation: 'ACME ltd',
+      'Registration number': registrationNumber
+    })
   })
 
   test('shows the date of the flagging upload with a link to its summary log', async () => {

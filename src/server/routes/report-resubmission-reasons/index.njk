@@ -1,6 +1,7 @@
 {% extends 'layout.njk' %}
 {% from "govuk/components/table/macro.njk" import govukTable %}
 {% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 
 {% block content %}
   {% macro summaryLogLine(label, ref) %}
@@ -20,6 +21,17 @@
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-full">
       <h1 class="govuk-heading-xl">{{ heading }}</h1>
+
+      {% set holderRows = [
+        { key: { text: "Organisation" }, value: { text: holder.organisationName } },
+        { key: { text: "Registration number" }, value: { text: holder.registrationNumber } }
+      ] %}
+      {% if holder.accreditationNumber %}
+        {% set holderRows = holderRows.concat([
+          { key: { text: "Accreditation number" }, value: { text: holder.accreditationNumber } }
+        ]) %}
+      {% endif %}
+      {{ govukSummaryList({ rows: holderRows }) }}
 
       <h2 class="govuk-heading-m">Why it was flagged</h2>
       {% if flaggedBecause.upload %}
