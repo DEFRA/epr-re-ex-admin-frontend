@@ -16,6 +16,7 @@ function buildDataRow(row) {
   return [
     row.regulator,
     sanitizeFormulaInjection(row.organisationName),
+    row.organisationNumber,
     row.approvedPersonsPhone,
     row.approvedPersonsEmail,
     row.submitterPhone,
@@ -67,6 +68,7 @@ function generateCsv(reportSubmissions, generatedAt) {
     [
       'Regulator',
       'Organisation name',
+      'Organisation number',
       'Organisation registered approver contact number',
       'Organisation registered approver person email address',
       'Organisation registered submitter contact number',
