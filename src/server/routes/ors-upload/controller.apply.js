@@ -1,3 +1,4 @@
+import escapeHtml from 'lodash/escape.js'
 import Boom from '@hapi/boom'
 
 import { statusCodes } from '#server/common/constants/status-codes.js'
@@ -101,7 +102,7 @@ const registrationRows = ({ toCorrect, corrections }) => {
         { text: String(changes.length) },
         { text: 'Not applied' },
         {
-          html: `<a href="${registrationAddressOf(registrationNumber)}" class="govuk-link">Preview<span class="govuk-visually-hidden"> registration ${registrationNumber}</span></a>`
+          html: `<a href="${escapeHtml(registrationAddressOf(registrationNumber))}" class="govuk-link">Preview<span class="govuk-visually-hidden"> registration ${escapeHtml(registrationNumber)}</span></a>`
         }
       ]
     })),

@@ -260,6 +260,26 @@ describe('apply the ORS ID changes integration', () => {
       )
     })
 
+    test('Should show a registration number as text, never as markup', async () => {
+      const marked = { registrationNumber: 'R26<b>X</b>' }
+      stubBackend({
+        reEx: [reExSite({ ...steel, ...marked, orsId: '002' })],
+        registrationService: [
+          copy({ ...steel, ...marked, orsId: '007', siteId: 4 })
+        ]
+      })
+
+      const { $ } = await getPage(listPath)
+
+      expect($('[data-testid="registrations"] b')).toHaveLength(0)
+      expect($('[data-testid="registrations"] a').attr('href')).toBe(
+        `${listPath}/R26%3Cb%3EX%3C%2Fb%3E`
+      )
+      expect(textsOf($, '[data-testid="registrations"] a')).toEqual([
+        'Preview registration R26<b>X</b>'
+      ])
+    })
+
     test('Should show who applied a registration’s changes and when, with no preview, even once its changes are gone', async () => {
       stubBackend({ reEx: [reExSites[0]], corrections: [paperCorrection] })
 
