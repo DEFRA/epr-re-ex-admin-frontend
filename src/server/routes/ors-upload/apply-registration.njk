@@ -59,6 +59,7 @@
 
           <form method="POST" novalidate>
             <input type="hidden" name="crumb" value="{{ crumb }}" />
+            <input type="hidden" name="previewed" value="{{ preview.previewed }}" />
             {{ govukButton({
               text: "Apply these changes",
               preventDoubleClick: true,
@@ -67,7 +68,7 @@
           </form>
         {% endif %}
 
-        <p class="govuk-body"><a href="/overseas-sites/matches/ors-id-changes/apply" class="govuk-link">Back to the registrations</a></p>
+        <p class="govuk-body"><a href="{{ listUrl }}" class="govuk-link">Back to the registrations</a></p>
       </div>
     </div>
   </div>

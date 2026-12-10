@@ -1,8 +1,12 @@
+import { createHash } from 'node:crypto'
+
 import { fetchJsonFromBackend } from '#server/common/helpers/fetch-json-from-backend.js'
+import { chosenCopyOf } from './site-match-decisions.js'
 
 /**
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OrsIdChange } from './ors-id-changes.js'
+ * @import { ChosenCopy } from './site-match-decisions.js'
  */
 
 /**
@@ -50,6 +54,13 @@ const previewsPath = '/ors-id-correction-previews'
 const jsonApiMediaType = 'application/vnd.api+json'
 
 /**
+ * A change as epr-backend takes it, naming the copy as a decision does.
+ * @typedef {{ copy: ChosenCopy, newOrsId: string | null }} CorrectionChange
+ */
+
+/** @typedef {'orsIdCorrections' | 'orsIdCorrectionPreviews'} CorrectionType */
+
+/**
  * Gathers the changes by registration, keeping the order they come in.
  *
  * @param {OrsIdChange[]} changes
@@ -72,27 +83,27 @@ export const registrationsToCorrect = (changes) => {
 }
 
 /**
- * A change as epr-backend takes it, naming the copy by its year, its
- * application where it has a reference, and its site.
- *
  * @param {OrsIdChange} change
+ * @returns {CorrectionChange}
  */
-const correctionChangeOf = ({
-  year,
-  applicationReference,
-  siteId,
-  newOrsId
-}) => ({
-  copy: {
-    year,
-    ...(applicationReference === null ? {} : { applicationReference }),
-    siteId
-  },
-  newOrsId
+const correctionChangeOf = (change) => ({
+  copy: chosenCopyOf(change),
+  newOrsId: change.newOrsId
 })
 
 /**
- * @param {string} type
+ * A fingerprint of the changes epr-backend would be sent for a registration,
+ * which differs whenever they do.
+ *
+ * @param {RegistrationToCorrect} registration
+ */
+export const fingerprintOf = ({ changes }) =>
+  createHash('sha256')
+    .update(JSON.stringify(changes.map(correctionChangeOf)))
+    .digest('hex')
+
+/**
+ * @param {CorrectionType} type
  * @param {RegistrationToCorrect} registration
  */
 const writeOf = (
@@ -151,10 +162,12 @@ export const previewCorrection = async (request, registration) => {
  *
  * @param {HapiRequest} request
  * @param {RegistrationToCorrect} registration
+ * @returns {Promise<void>}
  */
-export const applyCorrection = (request, registration) =>
-  fetchJsonFromBackend(
+export const applyCorrection = async (request, registration) => {
+  await fetchJsonFromBackend(
     request,
     correctionsPath,
     writeOf('orsIdCorrections', registration)
   )
+}

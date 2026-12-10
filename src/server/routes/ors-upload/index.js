@@ -74,7 +74,10 @@ const applyRoutes = [
       app: applyPage,
       validate: {
         params: applyRegistrationParams,
-        payload: Joi.object({ crumb: Joi.string() })
+        payload: Joi.object({
+          crumb: Joi.string(),
+          previewed: Joi.string().required()
+        })
       }
     }
   }
