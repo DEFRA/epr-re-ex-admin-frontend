@@ -239,6 +239,34 @@ describe('#fetchJsonFromBackend', () => {
     })
   })
 
+  test('includes a JSON:API error document in the Boom error', async () => {
+    const path = '/refused'
+    const errorDocument = {
+      errors: [
+        {
+          status: '422',
+          code: 'registration-service-refused',
+          title: 'The registration service refused the correction'
+        }
+      ]
+    }
+    mswServer.use(
+      http.post(`${backendUrl}${path}`, () =>
+        HttpResponse.json(errorDocument, {
+          status: 422,
+          headers: { 'content-type': 'application/vnd.api+json' }
+        })
+      )
+    )
+
+    await expect(
+      fetchJsonFromBackend(mockRequest, path, { method: 'POST' })
+    ).rejects.toMatchObject({
+      isBoom: true,
+      output: { statusCode: 422, payload: errorDocument }
+    })
+  })
+
   test('handles malformed JSON in error response gracefully', async () => {
     const path = '/malformed'
     const url = `${backendUrl}${path}`

@@ -4,6 +4,9 @@ export const orsUploadRoutes = {
   decide: '/overseas-sites/matches/decide',
   decideSite: '/overseas-sites/matches/decide/{registrationNumber}/{orsId}',
   orsIdChanges: '/overseas-sites/matches/ors-id-changes',
+  apply: '/overseas-sites/matches/ors-id-changes/apply',
+  applyRegistration:
+    '/overseas-sites/matches/ors-id-changes/apply/{registrationNumber}',
   registrationServiceDownload: '/overseas-sites/registration-service',
   uploads: '/overseas-sites/imports',
   uploadStatus: '/overseas-sites/imports/{importId}'

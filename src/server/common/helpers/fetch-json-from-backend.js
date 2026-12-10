@@ -12,6 +12,16 @@ import { getTracingHeaderName } from './request-tracing.js'
  */
 
 /**
+ * Whether the response's body is JSON, plain or JSON:API.
+ *
+ * @param {Response} response
+ */
+const carriesJson = (response) =>
+  /^application\/(?:[\w.-]+\+)?json\b/.test(
+    response.headers.get('content-type') ?? ''
+  )
+
+/**
  * Fetch JSON from a given path in the backend service.
  * @param {HapiRequest} request
  * @param {string} path
@@ -45,8 +55,7 @@ export const fetchJsonFromBackend = async (request, path, options) => {
         { statusCode: response.status }
       )
 
-      // Add response body to the error payload if needed
-      if (response.headers.get('content-type')?.includes('application/json')) {
+      if (carriesJson(response)) {
         error.output.payload = await response.json()
       }
 
