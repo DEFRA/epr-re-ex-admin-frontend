@@ -1308,6 +1308,82 @@ describe('#accreditedYearGETController', () => {
       })
     })
 
+    describe('View reasons link visibility', () => {
+      afterEach(() => {
+        vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
+      })
+
+      const reasonsHref =
+        '/organisations/500123/registrations/REG-50030-001/accreditations/2026/reports/monthly/1/submissions/1/resubmission-reasons'
+
+      it.each([
+        {
+          state: 'before the resubmission draft exists',
+          calendar: mockCalendarWithSkeleton
+        },
+        {
+          state: 'while the resubmission draft is in flight',
+          calendar: mockCalendarWithResubmissionDraft
+        }
+      ])(
+        'should link the row requiring resubmission to its latest submitted report, $state',
+        async ({ calendar }) => {
+          useMockBackend(mockOrganisation, calendar)
+
+          const { result } = await server.inject({
+            method: 'GET',
+            url,
+            auth: { strategy: 'session', credentials: mockUserSession }
+          })
+
+          const [submittedRow, flaggedRow] = getDataRows(
+            getReportsTable(renderPage(result))
+          )
+
+          expect(
+            within(flaggedRow).getByRole('link', { name: 'View reasons' })
+          ).toHaveAttribute('href', reasonsHref)
+          expect(
+            within(submittedRow).queryByRole('link', { name: 'View reasons' })
+          ).toBeNull()
+        }
+      )
+
+      test('Should not render the link on reports that do not require resubmission', async () => {
+        useMockBackend(mockOrganisation, mockCalendarWithHistory)
+
+        const { result } = await server.inject({
+          method: 'GET',
+          url,
+          auth: { strategy: 'session', credentials: mockUserSession }
+        })
+
+        expect(
+          within(getReportsTable(renderPage(result))).queryByRole('link', {
+            name: 'View reasons'
+          })
+        ).toBeNull()
+      })
+
+      test('Should render the link for a user with read access only', async () => {
+        const readOnlySession = { ...mockUserSession, scopes: ['admin.read'] }
+        vi.mocked(getUserSession).mockResolvedValue(readOnlySession)
+        useMockBackend(mockOrganisation, mockCalendarWithSkeleton)
+
+        const { result } = await server.inject({
+          method: 'GET',
+          url,
+          auth: { strategy: 'session', credentials: readOnlySession }
+        })
+
+        expect(
+          within(getReportsTable(renderPage(result))).getByRole('link', {
+            name: 'View reasons'
+          })
+        ).toHaveAttribute('href', reasonsHref)
+      })
+    })
+
     describe('Unsubmit link visibility', () => {
       afterEach(() => {
         vi.mocked(getUserSession).mockResolvedValue(mockUserSession)

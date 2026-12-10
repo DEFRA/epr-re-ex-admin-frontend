@@ -1,0 +1,123 @@
+{% extends 'layout.njk' %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
+
+{% block content %}
+  {% macro summaryLogLine(label, ref) %}
+    <li>
+      {{ label }}:
+      {% if not ref %}
+        No submitted summary log
+      {% elif ref.url %}
+        <a class="govuk-link" href="{{ ref.url }}">View summary log</a>
+      {% else %}
+        Summary log not found
+      {% endif %}
+      {% if ref.date %}(submitted {{ ref.date }}){% endif %}
+    </li>
+  {% endmacro %}
+
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-full">
+      <h1 class="govuk-heading-xl">{{ heading }}</h1>
+
+      {% set holderRows = [
+        { key: { text: "Organisation" }, value: { text: holder.organisationName } },
+        { key: { text: "Registration number" }, value: { text: holder.registrationNumber } }
+      ] %}
+      {% if holder.accreditationNumber %}
+        {% set holderRows = holderRows.concat([
+          { key: { text: "Accreditation number" }, value: { text: holder.accreditationNumber } }
+        ]) %}
+      {% endif %}
+      {{ govukSummaryList({ rows: holderRows }) }}
+
+      <h2 class="govuk-heading-m">Why it was flagged</h2>
+      {% if flaggedBecause.upload %}
+        <p class="govuk-body">
+          A summary log uploaded on {{ flaggedBecause.upload.uploadedAt }} changed figures in this report after it was submitted.
+          {% if flaggedBecause.upload.summaryLogUrl %}
+            <a class="govuk-link" href="{{ flaggedBecause.upload.summaryLogUrl }}">View summary log</a>
+          {% endif %}
+        </p>
+      {% endif %}
+      {% if flaggedBecause.request %}
+        <p class="govuk-body">
+          Requested by {{ flaggedBecause.request.requestedBy }} on {{ flaggedBecause.request.requestedAt }}.
+        </p>
+      {% endif %}
+
+      <h2 class="govuk-heading-m">What has changed since it was submitted</h2>
+      {% if changes.cannotCompare %}
+        <p class="govuk-body">Can't list the changes: {{ changes.cannotCompare }}.</p>
+        {% if changes.reportSource or changes.latest %}
+          <ul class="govuk-list">
+            {% if changes.reportSource %}
+              {{ summaryLogLine("Report source", changes.reportSource) }}
+            {% endif %}
+            {% if changes.latest %}
+              {{ summaryLogLine("Latest submitted summary log", changes.latest) }}
+            {% endif %}
+          </ul>
+        {% endif %}
+      {% else %}
+        <ul class="govuk-list">
+          {{ summaryLogLine("Report source", changes.reportSource) }}
+          {{ summaryLogLine("Latest submitted summary log", changes.latest) }}
+        </ul>
+
+        {% if changes.hasNoChanges %}
+          <p class="govuk-body">No changes to reported data since submission</p>
+        {% endif %}
+
+        {% if changes.changedFields.length %}
+          <h3 class="govuk-heading-s">Report fields that differ</h3>
+          <ul class="govuk-list govuk-list--bullet">
+            {% for label in changes.changedFields %}
+              <li>{{ label }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+
+        {% if csvUrl %}
+          {{ govukButton({
+            text: "Download CSV",
+            href: csvUrl,
+            classes: "govuk-button--secondary"
+          }) }}
+        {% endif %}
+
+        {% for section in changes.sections %}
+          {% set tableRows = [] %}
+          {% for row in section.rows %}
+            {% set fieldHtml %}
+              {{ row.fieldLabel }}<br>
+              <span class="govuk-hint govuk-!-font-size-16 govuk-!-margin-bottom-0">{{ row.fieldName }}</span>
+            {% endset %}
+            {% set tableRows = tableRows.concat([[
+              { text: row.rowId },
+              { text: row.change },
+              { html: fieldHtml },
+              { text: row.before },
+              { text: row.after }
+            ]]) %}
+          {% endfor %}
+
+          {{ govukTable({
+            caption: section.title,
+            captionClasses: "govuk-table__caption--m",
+            head: [
+              { text: "Row ID" },
+              { text: "Change" },
+              { text: "Field" },
+              { text: "Before" },
+              { text: "After" }
+            ],
+            rows: tableRows
+          }) }}
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+{% endblock %}

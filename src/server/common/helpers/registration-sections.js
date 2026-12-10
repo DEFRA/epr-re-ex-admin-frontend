@@ -10,6 +10,7 @@ import { statusCodes } from '#server/common/constants/status-codes.js'
 import {
   overseasSitesUrl,
   prnActivityDownloadUrl,
+  reportResubmissionReasonsUrl,
   reportSubmissionUrl,
   reportUnsubmitUrl,
   summaryLogUrl,
@@ -29,6 +30,7 @@ import { fetchWasteRecordYears } from '#server/common/helpers/fetch-waste-record
  *
  * @import { PeriodStatus } from '#server/common/constants/report-status.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
+ * @import { PeriodSubmissionParams } from '#server/common/helpers/backend-paths.js'
  * @import { RegistrationView } from '#server/common/helpers/fetch-organisation-view.js'
  * @import { AccreditationKeys, RegistrationKeys } from '#server/common/helpers/natural-keys/swap-keys.js'
  */
@@ -57,7 +59,8 @@ const PERIOD_STATUS_LABELS = {
  * template. The Unsubmit action is offered only where the backend would accept
  * it - a submitted report that is neither superseded nor flagged for
  * resubmission. Hiding it is UX; the backend enforces both rules and the
- * admin.write scope.
+ * admin.write scope. View reasons is offered on a period that requires
+ * resubmission, pointing at its latest submitted report (the flagged one).
  * @param {{ organisationNumber: string, registrationNumber: string }} keys
  * @param {boolean} hasAdminWrite
  */
@@ -91,9 +94,32 @@ const toReportRow = (keys, hasAdminWrite) => (period) => {
     dueDate: period.dueDate,
     statusText: PERIOD_STATUS_LABELS[status] ?? status,
     viewUrl: period.report ? reportSubmissionUrl(submission) : null,
-    unsubmitUrl: canUnsubmit ? `${reportUnsubmitUrl(submission)}/confirm` : null
+    unsubmitUrl: canUnsubmit
+      ? `${reportUnsubmitUrl(submission)}/confirm`
+      : null,
+    reasonsUrl: toReasonsUrl(
+      status,
+      submission,
+      period.latestSubmittedSubmissionNumber
+    )
   }
 }
+
+/**
+ * The flagged report's reasons page, for a period requiring resubmission. Such
+ * a period always has a flagged submitted report, so its latest submitted
+ * submission exists.
+ * @param {string} status
+ * @param {PeriodSubmissionParams} submission
+ * @param {number | undefined} latestSubmittedSubmissionNumber
+ */
+const toReasonsUrl = (status, submission, latestSubmittedSubmissionNumber) =>
+  status === periodStatus.requiresResubmission
+    ? reportResubmissionReasonsUrl({
+        ...submission,
+        submissionNumber: String(latestSubmittedSubmissionNumber)
+      })
+    : null
 
 const STATUS_DISPLAY = {
   submitted: { label: 'Success', className: GREEN_TAG },
