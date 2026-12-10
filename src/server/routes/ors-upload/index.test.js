@@ -27,7 +27,7 @@ describe('#ors-upload routes plugin', () => {
 
     const registeredRoutes = mockServer.route.mock.calls[0][0]
 
-    expect(registeredRoutes).toHaveLength(13)
+    expect(registeredRoutes).toHaveLength(14)
     expect(registeredRoutes[0]).toMatchObject({
       method: 'GET',
       path: orsUploadRoutes.list,
@@ -110,6 +110,12 @@ describe('#ors-upload routes plugin', () => {
       {
         method: 'POST',
         path: orsUploadRoutes.applyRegistration,
+        pageTitle: 'Apply the ORS ID changes',
+        pre: 1
+      },
+      {
+        method: 'POST',
+        path: orsUploadRoutes.checkRegistration,
         pageTitle: 'Apply the ORS ID changes',
         pre: 1
       }

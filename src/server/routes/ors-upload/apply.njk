@@ -1,5 +1,6 @@
 {% extends 'layout.njk' %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
 {% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/table/macro.njk" import govukTable %}
 
@@ -24,15 +25,22 @@
 
         <h1 class="govuk-heading-xl">{{ pageTitle }}</h1>
 
+        {% if rows and not ready %}
+          {{ govukInsetText({
+            html: 'Registrations with changes still to apply show here once every site in the <a href="' + matchingUrl + '" class="govuk-link">matching</a> is decided.',
+            attributes: { "data-testid": "not-ready" }
+          }) }}
+        {% endif %}
+
         {% if rows %}
-          <p class="govuk-body">The registration service applies each registration's ORS ID changes in one go. Preview a registration's changes to see what the registration service would do, then apply them. Once a registration's changes are applied, they are not applied again.</p>
+          <p class="govuk-body">The registration service applies each registration's ORS ID changes in one go. Preview a registration's changes to see what the registration service would do, then apply them. Once a registration's changes are applied, they are not applied again. Where the registration service did not say whether it applied them, check with it to find out.</p>
 
           {{ govukTable({
             attributes: { "data-testid": "registrations" },
             head: [
               { text: "Registration number" },
               { text: "Organisation number" },
-              { text: "Sites" },
+              { text: "Changes" },
               { text: "Status" },
               { html: '<span class="govuk-visually-hidden">Action</span>' }
             ],

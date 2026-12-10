@@ -7,6 +7,8 @@ export const orsUploadRoutes = {
   apply: '/overseas-sites/matches/ors-id-changes/apply',
   applyRegistration:
     '/overseas-sites/matches/ors-id-changes/apply/{registrationNumber}',
+  checkRegistration:
+    '/overseas-sites/matches/ors-id-changes/apply/{registrationNumber}/check',
   registrationServiceDownload: '/overseas-sites/registration-service',
   uploads: '/overseas-sites/imports',
   uploadStatus: '/overseas-sites/imports/{importId}'

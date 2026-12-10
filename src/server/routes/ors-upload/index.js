@@ -12,7 +12,8 @@ import { orsUploadStatusGetController } from './controller.status.get.js'
 import {
   orsApplyListGetController,
   orsApplyRegistrationGetController,
-  orsApplyRegistrationPostController
+  orsApplyRegistrationPostController,
+  orsCheckRegistrationPostController
 } from './controller.apply.js'
 import { registrationServiceDownloadController } from './controller.registration-service-download.js'
 import { orsUploadRoutes } from './constants.js'
@@ -78,6 +79,19 @@ const applyRoutes = [
           crumb: Joi.string(),
           previewed: Joi.string().required()
         })
+      }
+    }
+  },
+  {
+    method: 'POST',
+    path: orsUploadRoutes.checkRegistration,
+    ...orsCheckRegistrationPostController,
+    options: {
+      pre: requireMatchDecisions,
+      app: applyPage,
+      validate: {
+        params: applyRegistrationParams,
+        payload: Joi.object({ crumb: Joi.string() })
       }
     }
   }

@@ -29,16 +29,32 @@ import { chosenCopyOf } from './site-match-decisions.js'
  * }} SiteOutcome
  */
 
+/** @typedef {{ id: string, email: string, name?: string }} Person */
+
 /**
- * A registration whose ORS ID changes the registration service has applied,
- * as epr-backend records it.
+ * A change as epr-backend recorded it, with the ORS ID its copy had before.
+ * @typedef {CorrectionChange & { previousOrsId: string | null }} RecordedChange
+ */
+
+/**
+ * A registration whose ORS ID changes were sent to the registration service,
+ * as epr-backend records it. A pending correction's outcome is not known: the
+ * registration service did not answer. A corrected one is as the registration
+ * service answered, and a confirmed one as a person found it once they checked.
  * @typedef {{
  *   organisationNumber: string,
  *   registrationNumber: string,
- *   sites: SiteOutcome[],
- *   correctedBy: { id: string, email: string, name?: string },
+ *   status: 'pending' | 'corrected' | 'confirmed',
+ *   changes: RecordedChange[],
+ *   correctedBy: Person,
  *   correctedAt: string
  * }} Correction
+ */
+
+/**
+ * What a completion did with a pending correction: confirmed it, or removed
+ * it because the registration service holds none of its changes.
+ * @typedef {'confirmed' | 'removed'} CompletionOutcome
  */
 
 /**
@@ -170,4 +186,29 @@ export const applyCorrection = async (request, registration) => {
     correctionsPath,
     writeOf('orsIdCorrections', registration)
   )
+}
+
+/**
+ * Has epr-backend settle a pending correction by reading what the
+ * registration service holds, which changes nothing there.
+ *
+ * @param {HapiRequest} request
+ * @param {Pick<Correction, 'organisationNumber' | 'registrationNumber'>} correction
+ * @returns {Promise<CompletionOutcome>}
+ */
+export const completeCorrection = async (
+  request,
+  { organisationNumber, registrationNumber }
+) => {
+  /** @type {{ data: { attributes: { outcome: CompletionOutcome } } }} */
+  const { data } = await fetchJsonFromBackend(
+    request,
+    `/organisations/${encodeURIComponent(organisationNumber)}/registrations/${encodeURIComponent(registrationNumber)}/ors-id-correction/completions`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': jsonApiMediaType, Accept: jsonApiMediaType },
+      body: JSON.stringify({ data: { type: 'orsIdCorrectionCompletions' } })
+    }
+  )
+  return data.attributes.outcome
 }

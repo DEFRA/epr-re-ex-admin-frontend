@@ -18,22 +18,48 @@
         <span class="govuk-caption-xl">{{ pageTitle }}</span>
         <h1 class="govuk-heading-xl">Registration {{ registrationNumber }}</h1>
 
-        <h2 class="govuk-heading-l">The changes</h2>
-        {{ govukTable({
-          attributes: { "data-testid": "changes" },
-          head: [
-            { text: "Application year" },
-            { text: "Application reference" },
-            { text: "Site ID" },
-            { text: "Site name" },
-            { text: "Current ORS ID" },
-            { text: "New ORS ID" }
-          ],
-          rows: changeRows
-        }) }}
+        {% if pending %}
+          <h2 class="govuk-heading-l">Whether these changes were applied is not known</h2>
+          <p class="govuk-body" data-testid="sent">{{ pending.sentBy }} sent the changes to the registration service on {{ pending.sentAt }}. It did not say whether it applied them.</p>
+          <p class="govuk-body">Checking reads what the registration service holds now and changes nothing there. If it holds every change, the registration is recorded as applied. If it holds none, the changes can be previewed and applied again.</p>
+          {{ govukTable({
+            attributes: { "data-testid": "changes" },
+            head: [
+              { text: "Application year" },
+              { text: "Application reference" },
+              { text: "Site ID" },
+              { text: "ORS ID before" },
+              { text: "New ORS ID" }
+            ],
+            rows: pending.changeRows
+          }) }}
 
-        {% if previewAgainUrl %}
-          <p class="govuk-body"><a href="{{ previewAgainUrl }}" class="govuk-link" data-testid="preview-again">Preview the changes again</a></p>
+          <form method="POST" action="{{ pending.checkUrl }}" novalidate>
+            <input type="hidden" name="crumb" value="{{ crumb }}" />
+            {{ govukButton({
+              text: "Check with the registration service",
+              preventDoubleClick: true,
+              attributes: { "data-testid": "check" }
+            }) }}
+          </form>
+        {% else %}
+          <h2 class="govuk-heading-l">The changes</h2>
+          {{ govukTable({
+            attributes: { "data-testid": "changes" },
+            head: [
+              { text: "Application year" },
+              { text: "Application reference" },
+              { text: "Site ID" },
+              { text: "Site name" },
+              { text: "Current ORS ID" },
+              { text: "New ORS ID" }
+            ],
+            rows: changeRows
+          }) }}
+        {% endif %}
+
+        {% if again %}
+          <p class="govuk-body"><a href="{{ again.href }}" class="govuk-link" data-testid="again">{{ again.text }}</a></p>
         {% endif %}
 
         {% if preview %}

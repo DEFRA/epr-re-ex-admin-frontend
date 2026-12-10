@@ -87,8 +87,9 @@ const steelPreview = {
 const paperCorrection = {
   organisationNumber: '500050',
   registrationNumber: 'R26ER5000500001PA',
-  sites: [
-    { siteId: 2, previousOrsId: '008', orsId: '003', outcome: 'corrected' }
+  status: 'corrected',
+  changes: [
+    { copy: { year: 2027, siteId: 2 }, newOrsId: '003', previousOrsId: '008' }
   ],
   correctedBy: {
     id: 'user-2',
@@ -102,7 +103,7 @@ const paperCorrection = {
  * A JSON:API error document, as epr-backend refuses a write.
  *
  * @param {number} status
- * @param {{ code: string, title: string, detail?: string }[]} errors
+ * @param {{ code: string, title: string, detail?: string, source?: { pointer: string } }[]} errors
  */
 const refusal = (status, errors) =>
   HttpResponse.json(
@@ -117,6 +118,41 @@ const refusal = (status, errors) =>
  *   body: { data: { type: string, attributes: { changes: unknown[] } } }
  * }} Write
  */
+
+/**
+ * epr-backend's answer to a completion.
+ *
+ * @param {'confirmed' | 'removed'} outcome
+ */
+const completion = (outcome) =>
+  HttpResponse.json(
+    {
+      data: {
+        type: 'orsIdCorrectionCompletions',
+        id: 'x',
+        attributes: { outcome }
+      }
+    },
+    { headers: { 'content-type': jsonApi } }
+  )
+
+/**
+ * A made-up correction of the paper registration whose outcome is not known.
+ *
+ * @type {Correction}
+ */
+const paperPending = {
+  ...paperCorrection,
+  status: 'pending',
+  changes: [
+    ...paperCorrection.changes,
+    {
+      copy: { year: 2027, applicationReference: 'APP-2', siteId: 5 },
+      newOrsId: null,
+      previousOrsId: null
+    }
+  ]
+}
 
 describe('apply the ORS ID changes integration', () => {
   const backendUrl = config.get('eprBackendUrl')
@@ -149,7 +185,8 @@ describe('apply the ORS ID changes integration', () => {
    *   registrationService?: RegistrationServiceSiteRow[],
    *   corrections?: Correction[] | number,
    *   preview?: () => Response,
-   *   apply?: () => Response
+   *   apply?: () => Response,
+   *   complete?: () => Response
    * }} answers - a number answers that read with that status
    * @returns {Write[]} the writes the page made
    */
@@ -172,7 +209,8 @@ describe('apply the ORS ID changes integration', () => {
       HttpResponse.json(
         { data: { type: 'orsIdCorrections', id: 'x', attributes: {} } },
         { status: statusCodes.created, headers: { 'content-type': jsonApi } }
-      )
+      ),
+    complete = () => completion('confirmed')
   } = {}) => {
     /** @type {Write[]} */
     const writes = []
@@ -215,7 +253,14 @@ describe('apply the ORS ID changes integration', () => {
       http.post(`${backendUrl}/ors-id-corrections`, async ({ request }) => {
         await recordWrite(request)
         return apply()
-      })
+      }),
+      http.post(
+        `${backendUrl}/organisations/:organisationNumber/registrations/:registrationNumber/ors-id-correction/completions`,
+        async ({ request }) => {
+          await recordWrite(request)
+          return complete()
+        }
+      )
     )
     return writes
   }
@@ -253,6 +298,27 @@ describe('apply the ORS ID changes integration', () => {
     })
     return { $: cheerio.load(result), statusCode, headers }
   }
+
+  /** @param {string} registrationNumber */
+  const check = async (registrationNumber) => {
+    const { cookie, crumb } = await getCsrfToken(server, listPath, auth)
+    const { result, statusCode, headers } = await server.inject({
+      method: 'POST',
+      url: `${registrationPath(registrationNumber)}/check`,
+      auth,
+      headers: { cookie },
+      payload: { crumb }
+    })
+    return { $: cheerio.load(result), statusCode, headers }
+  }
+
+  /**
+   * The writes that settled a registration whose outcome was not known.
+   *
+   * @param {Write[]} writes
+   */
+  const completionsIn = (writes) =>
+    writes.filter(({ path }) => path.endsWith('/completions'))
 
   /**
    * The writes that applied a registration's changes.
@@ -339,6 +405,7 @@ describe('apply the ORS ID changes integration', () => {
 
     test('Should name by email someone with no name', async () => {
       stubBackend({
+        reEx: [reExSites[0]],
         corrections: [
           {
             ...paperCorrection,
@@ -667,14 +734,24 @@ describe('apply the ORS ID changes integration', () => {
       expect(headers.location).toBe(listPath)
     })
 
-    test('Should give the registration service’s refusal', async () => {
+    test('Should give each reason epr-backend refuses the changes for once, naming the sites it concerns', async () => {
+      const atTheChange = { pointer: '/data/attributes/changes/0' }
+      const refused = {
+        code: 'registration-service-refused',
+        title: 'The registration service refused the correction',
+        detail: 'duplicate_ors_id: Two sites would have ORS ID 002',
+        source: atTheChange
+      }
       stubBackend({
         apply: () =>
           refusal(422, [
+            refused,
+            refused,
             {
-              code: 'registration-service-refused',
-              title: 'The registration service refused the correction',
-              detail: 'duplicate_ors_id: Two sites would have ORS ID 002'
+              code: 'indistinct-sites',
+              title:
+                'The registration service cannot yet tell these copies apart',
+              source: atTheChange
             },
             {
               code: 'registration-service-refused',
@@ -686,7 +763,8 @@ describe('apply the ORS ID changes integration', () => {
       const { $ } = await apply('R26ER5000490001ST')
 
       expect(textsOf($, '.govuk-error-summary__list li')).toEqual([
-        'The registration service refused the changes: duplicate_ors_id: Two sites would have ORS ID 002',
+        'The registration service refused the changes: duplicate_ors_id: Two sites would have ORS ID 002 (site 4 in 2027)',
+        'The changes cannot be applied: The registration service cannot yet tell these copies apart (site 4 in 2027)',
         'The registration service refused the changes: The registration service refused the correction'
       ])
       expect($('[data-testid="apply"]')).toHaveLength(0)
@@ -721,9 +799,12 @@ describe('apply the ORS ID changes integration', () => {
       const { $ } = await apply('R26ER5000490001ST')
 
       expect(textsOf($, '.govuk-error-summary__list li')).toEqual([
-        'Whether the ORS ID changes were applied is not known. Preview them again to find out before applying them again.'
+        'Whether the ORS ID changes were applied is not known. Check with the registration service to find out.'
       ])
-      expect($('[data-testid="preview-again"]').attr('href')).toBe(
+      expect(textsOf($, '[data-testid="again"]')).toEqual([
+        'Check whether they were applied'
+      ])
+      expect($('[data-testid="again"]').attr('href')).toBe(
         registrationPath('R26ER5000490001ST')
       )
       expect($('[data-testid="apply"]')).toHaveLength(0)
@@ -779,7 +860,10 @@ describe('apply the ORS ID changes integration', () => {
       expect(textsOf($, '.govuk-error-summary__list li')).toEqual([
         'The changes have changed since you previewed them. Preview them again before applying them.'
       ])
-      expect($('[data-testid="preview-again"]').attr('href')).toBe(
+      expect(textsOf($, '[data-testid="again"]')).toEqual([
+        'Preview the changes again'
+      ])
+      expect($('[data-testid="again"]').attr('href')).toBe(
         registrationPath('R26ER5000490001ST')
       )
       expect($('[data-testid="apply"]')).toHaveLength(0)
@@ -816,7 +900,7 @@ describe('apply the ORS ID changes integration', () => {
 
       expect(statusCode).toBe(statusCodes.ok)
       expect(textsOf($, '.govuk-error-summary__list li')).toEqual([
-        'Whether the ORS ID changes were applied is not known. Preview them again to find out before applying them again.'
+        'Whether the ORS ID changes were applied is not known. Check with the registration service to find out.'
       ])
     })
 
@@ -837,6 +921,225 @@ describe('apply the ORS ID changes integration', () => {
       expect(textsOf($, '.govuk-error-summary__list li')).toEqual([
         'The registration service refused the changes.'
       ])
+    })
+  })
+
+  describe('a registration whose outcome is not known', () => {
+    test('Should show it on the list, with who sent its changes and when, offering to check it', async () => {
+      stubBackend({ corrections: [paperPending] })
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
+        'R26ER5000500001PA 500050 2 Outcome not known: sent by Ann Maintainer on 10 December 2026 at 10:30am Check registration R26ER5000500001PA'
+      )
+      expect(
+        $('[data-testid="registrations"] tbody tr').eq(1).find('a').attr('href')
+      ).toBe(registrationPath('R26ER5000500001PA'))
+    })
+
+    test('Should say nothing was applied while its outcome is not known', async () => {
+      stubBackend({ corrections: [paperPending] })
+
+      const { $ } = await getPage(`${listPath}?applied=R26ER5000500001PA`)
+
+      expect($('[data-testid="applied"]')).toHaveLength(0)
+    })
+
+    test('Should show the changes sent, offering to check with the registration service, and preview nothing', async () => {
+      const writes = stubBackend({ corrections: [paperPending] })
+
+      const { $ } = await getPage(registrationPath('R26ER5000500001PA'))
+
+      expect(textsOf($, '[data-testid="sent"]')).toEqual([
+        'Ann Maintainer sent the changes to the registration service on 10 December 2026 at 10:30am. It did not say whether it applied them.'
+      ])
+      expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
+        '2027 2 008 003',
+        '2027 APP-2 5 A new one'
+      ])
+      expect($('[data-testid="check"]').closest('form').attr('action')).toBe(
+        `${registrationPath('R26ER5000500001PA')}/check`
+      )
+      expect($('[data-testid="apply"]')).toHaveLength(0)
+      expect(writes).toEqual([])
+    })
+
+    test('Should send an apply back to the registration’s page, applying nothing', async () => {
+      const writes = stubBackend({ corrections: [paperPending] })
+
+      const { statusCode, headers } = await apply(
+        'R26ER5000500001PA',
+        'a fingerprint'
+      )
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(registrationPath('R26ER5000500001PA'))
+      expect(appliesIn(writes)).toEqual([])
+    })
+
+    test('Should still show it while the matching is not ready', async () => {
+      stubBackend({
+        reEx: [...reExSites, volgaFibres],
+        corrections: [paperPending]
+      })
+
+      const { $ } = await getPage(registrationPath('R26ER5000500001PA'))
+
+      expect($('[data-testid="check"]')).toHaveLength(1)
+    })
+  })
+
+  describe('checking with the registration service', () => {
+    test('Should have epr-backend settle the registration, then go back to the list saying it is applied when every change is in place', async () => {
+      const writes = stubBackend({ corrections: [paperPending] })
+
+      const { statusCode, headers } = await check('R26ER5000500001PA')
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(`${listPath}?applied=R26ER5000500001PA`)
+      expect(completionsIn(writes)).toEqual([
+        {
+          path: '/organisations/500050/registrations/R26ER5000500001PA/ors-id-correction/completions',
+          body: { data: { type: 'orsIdCorrectionCompletions' } }
+        }
+      ])
+    })
+
+    test('Should go back to the list when the registration service holds none of the changes, so they can be applied again', async () => {
+      stubBackend({
+        corrections: [paperPending],
+        complete: () => completion('removed')
+      })
+
+      const { statusCode, headers } = await check('R26ER5000500001PA')
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(listPath)
+    })
+
+    test.for([
+      {
+        code: 'send-in-progress',
+        message:
+          'The changes may still be on their way to the registration service. Try again in a minute.'
+      },
+      {
+        code: 'outcome-unclear',
+        message:
+          'The registration service holds some of the changes but not all of them. Compare the registration service with the changes before checking again.'
+      }
+    ])(
+      'Should say why epr-backend cannot settle it yet when it answers $code',
+      async ({ code, message }) => {
+        stubBackend({
+          corrections: [paperPending],
+          complete: () => refusal(409, [{ code, title: 'Not yet' }])
+        })
+
+        const { $ } = await check('R26ER5000500001PA')
+
+        expect(textsOf($, '.govuk-error-summary__list li')).toEqual([message])
+        expect($('[data-testid="check"]')).toHaveLength(1)
+      }
+    )
+
+    test('Should say so when the registration service cannot be checked', async () => {
+      stubBackend({
+        corrections: [paperPending],
+        complete: () =>
+          refusal(502, [
+            {
+              code: 'registration-service-failed',
+              title: 'The registration service did not answer as it should'
+            }
+          ])
+      })
+
+      const { $ } = await check('R26ER5000500001PA')
+
+      expect(textsOf($, '.govuk-error-summary__list li')).toEqual([
+        'The registration service could not be checked. Please try again.'
+      ])
+    })
+
+    test('Should go back to the list when someone else settled it meanwhile', async () => {
+      stubBackend({
+        corrections: [paperPending],
+        complete: () =>
+          refusal(409, [
+            {
+              code: 'correction-complete',
+              title: "The registration's correction already has its outcome"
+            }
+          ])
+      })
+
+      const { statusCode, headers } = await check('R26ER5000500001PA')
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(listPath)
+    })
+
+    test('Should go back to the list for a registration whose outcome is known, checking nothing', async () => {
+      const writes = stubBackend({ corrections: [paperCorrection] })
+
+      const { statusCode, headers } = await check('R26ER5000500001PA')
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(listPath)
+      expect(completionsIn(writes)).toEqual([])
+    })
+
+    test('Should say so when the registrations cannot be read', async () => {
+      stubBackend({ corrections: [paperPending] })
+      const { cookie, crumb } = await getCsrfToken(server, listPath, auth)
+      stubBackend({ corrections: statusCodes.internalServerError })
+
+      const { result } = await server.inject({
+        method: 'POST',
+        url: `${registrationPath('R26ER5000500001PA')}/check`,
+        auth,
+        headers: { cookie },
+        payload: { crumb }
+      })
+
+      expect(
+        textsOf(cheerio.load(result), '.govuk-error-summary__list li')
+      ).toEqual(['The ORS ID changes could not be read. Please try again.'])
+    })
+  })
+
+  describe('a registration applied that still has changes', () => {
+    test('Should say how many remain', async () => {
+      stubBackend({ corrections: [paperCorrection] })
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
+        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Changes still to apply: 1'
+      )
+    })
+  })
+
+  describe('the list while the matching is not ready', () => {
+    test('Should still show the registrations with corrections, saying the rest show once the matching is ready', async () => {
+      stubBackend({
+        reEx: [...reExSites, volgaFibres],
+        corrections: [paperCorrection]
+      })
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr')).toEqual([
+        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am'
+      ])
+      expect(textsOf($, '[data-testid="not-ready"]')).toEqual([
+        'Registrations with changes still to apply show here once every site in the matching is decided.'
+      ])
+      expect($('[data-testid="not-ready"] a').attr('href')).toBe(
+        '/overseas-sites/matches?year=2026'
+      )
     })
   })
 })
