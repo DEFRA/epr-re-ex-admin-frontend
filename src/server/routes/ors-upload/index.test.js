@@ -115,7 +115,7 @@ describe('#ors-upload routes plugin', () => {
       },
       {
         method: 'POST',
-        path: orsUploadRoutes.checkRegistration,
+        path: orsUploadRoutes.sendRegistrationAgain,
         pageTitle: 'Apply the ORS ID changes',
         pre: 1
       }

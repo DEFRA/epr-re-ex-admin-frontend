@@ -21,25 +21,25 @@
         {% if pending %}
           <h2 class="govuk-heading-l">Whether these changes were applied is not known</h2>
           <p class="govuk-body" data-testid="sent">{{ pending.sentBy }} sent the changes to the registration service on {{ pending.sentAt }}. It did not say whether it applied them.</p>
-          <p class="govuk-body">Checking reads what the registration service holds now and changes nothing there. If it holds every change, the registration is recorded as applied. If it holds none, the changes can be previewed and applied again.</p>
+          <p class="govuk-body">Sending the same changes again finds out what the registration service did with them. If it applied them the first time, it says so and changes nothing more. If it did not, it applies them now.</p>
           {{ govukTable({
             attributes: { "data-testid": "changes" },
             head: [
               { text: "Application year" },
               { text: "Application reference" },
               { text: "Site ID" },
-              { text: "ORS ID before" },
+              { text: "ORS ID when sent" },
               { text: "New ORS ID" }
             ],
             rows: pending.changeRows
           }) }}
 
-          <form method="POST" action="{{ pending.checkUrl }}" novalidate>
+          <form method="POST" action="{{ pending.sendAgainUrl }}" novalidate>
             <input type="hidden" name="crumb" value="{{ crumb }}" />
             {{ govukButton({
-              text: "Check with the registration service",
+              text: "Send the changes again",
               preventDoubleClick: true,
-              attributes: { "data-testid": "check" }
+              attributes: { "data-testid": "send-again" }
             }) }}
           </form>
         {% else %}
@@ -74,13 +74,22 @@
             {{ govukTable({
               attributes: { "data-testid": "outcome" },
               head: [
-                { text: "Site ID" },
                 { text: "ORS ID now" },
                 { text: "ORS ID after" },
-                { text: "Outcome" }
+                { text: "Outcome" },
+                { text: "Years" }
               ],
               rows: preview.outcomeRows
             }) }}
+          {% endif %}
+          {% if preview.warnings.length %}
+            <h3 class="govuk-heading-m">Problems on other sites</h3>
+            <p class="govuk-body">The registration service found these problems on sites the changes do not touch. They do not stop the changes.</p>
+            <ul class="govuk-list govuk-list--bullet" data-testid="warnings">
+              {% for warning in preview.warnings %}
+                <li>{{ warning }}</li>
+              {% endfor %}
+            </ul>
           {% endif %}
 
           <form method="POST" novalidate>

@@ -19,32 +19,34 @@ import { chosenCopyOf } from './site-match-decisions.js'
  * }} RegistrationToCorrect
  */
 
-/**
- * What became of one site, as the registration service says.
- * @typedef {{
- *   siteId: number,
- *   previousOrsId: string | null,
- *   orsId: string,
- *   outcome: string
- * }} SiteOutcome
- */
-
 /** @typedef {{ id: string, email: string, name?: string }} Person */
 
 /**
- * A change as epr-backend recorded it, with the ORS ID its copy had before.
- * @typedef {CorrectionChange & { previousOrsId: string | null }} RecordedChange
+ * A change as epr-backend takes it, naming the copy as a decision does, with
+ * the ORS ID the copy has now and the one it is to have.
+ * @typedef {{
+ *   copy: ChosenCopy,
+ *   currentOrsId: string | null,
+ *   newOrsId: string | null
+ * }} CorrectionChange
+ */
+
+/**
+ * A change as epr-backend records it. It records a change only to a copy with
+ * an ORS ID.
+ * @typedef {Omit<CorrectionChange, 'currentOrsId'> & { currentOrsId: string }} RecordedChange
  */
 
 /**
  * A registration whose ORS ID changes were sent to the registration service,
- * as epr-backend records it. A pending correction's outcome is not known: the
- * registration service did not answer. A corrected one is as the registration
- * service answered, and a confirmed one as a person found it once they checked.
+ * as epr-backend records it. A pending correction's outcome is not known,
+ * because the registration service did not answer, and sending the same
+ * changes again finds it out. A corrected one is as the registration service
+ * answered.
  * @typedef {{
  *   organisationNumber: string,
  *   registrationNumber: string,
- *   status: 'pending' | 'corrected' | 'confirmed',
+ *   status: 'pending' | 'corrected',
  *   changes: RecordedChange[],
  *   correctedBy: Person,
  *   correctedAt: string
@@ -52,15 +54,26 @@ import { chosenCopyOf } from './site-match-decisions.js'
  */
 
 /**
- * What a completion did with a pending correction: confirmed it, or removed
- * it because the registration service holds none of its changes.
- * @typedef {'confirmed' | 'removed'} CompletionOutcome
+ * What the registration service says it would do with one ORS ID, and the
+ * years whose copies it would change. An outcome of `unchanged` changes
+ * nothing.
+ * @typedef {{
+ *   from: string,
+ *   to: string,
+ *   outcome: string,
+ *   years: number[]
+ * }} PairOutcome
+ */
+
+/**
+ * A problem the registration service finds on a site the changes do not
+ * touch, which does not stop them.
+ * @typedef {{ code: string, detail?: string, orsIds?: string[] }} Warning
  */
 
 /**
  * What the registration service says a registration's changes would do.
- * `changed` is false when every site already has the ORS ID asked for.
- * @typedef {{ changed: boolean, sites: SiteOutcome[] }} CorrectionPreview
+ * @typedef {{ pairs: PairOutcome[], warnings: Warning[] }} CorrectionPreview
  */
 
 const correctionsPath = '/ors-id-corrections'
@@ -68,11 +81,6 @@ const correctionsPath = '/ors-id-corrections'
 const previewsPath = '/ors-id-correction-previews'
 
 const jsonApiMediaType = 'application/vnd.api+json'
-
-/**
- * A change as epr-backend takes it, naming the copy as a decision does.
- * @typedef {{ copy: ChosenCopy, newOrsId: string | null }} CorrectionChange
- */
 
 /** @typedef {'orsIdCorrections' | 'orsIdCorrectionPreviews'} CorrectionType */
 
@@ -104,6 +112,7 @@ export const registrationsToCorrect = (changes) => {
  */
 const correctionChangeOf = (change) => ({
   copy: chosenCopyOf(change),
+  currentOrsId: change.currentOrsId,
   newOrsId: change.newOrsId
 })
 
@@ -119,8 +128,17 @@ export const fingerprintOf = ({ changes }) =>
     .digest('hex')
 
 /**
+ * A registration's changes as epr-backend takes them.
+ * @typedef {{
+ *   organisationNumber: string,
+ *   registrationNumber: string,
+ *   changes: CorrectionChange[]
+ * }} CorrectionToSend
+ */
+
+/**
  * @param {CorrectionType} type
- * @param {RegistrationToCorrect} registration
+ * @param {CorrectionToSend} correction
  */
 const writeOf = (
   type,
@@ -131,17 +149,28 @@ const writeOf = (
   body: JSON.stringify({
     data: {
       type,
-      attributes: {
-        organisationNumber,
-        registrationNumber,
-        changes: changes.map(correctionChangeOf)
-      }
+      attributes: { organisationNumber, registrationNumber, changes }
     }
   })
 })
 
 /**
- * Every registration whose changes the registration service has applied.
+ * @param {RegistrationToCorrect} registration
+ * @returns {CorrectionToSend}
+ */
+const correctionOfRegistration = ({
+  organisationNumber,
+  registrationNumber,
+  changes
+}) => ({
+  organisationNumber,
+  registrationNumber,
+  changes: changes.map(correctionChangeOf)
+})
+
+/**
+ * Every registration whose changes have been sent to the registration
+ * service.
  *
  * @param {HapiRequest} request
  * @returns {Promise<Correction[]>}
@@ -163,13 +192,14 @@ export const fetchCorrections = async (request) => {
  * @returns {Promise<CorrectionPreview>}
  */
 export const previewCorrection = async (request, registration) => {
-  /** @type {{ data: { attributes: CorrectionPreview } }} */
+  /** @type {{ data: { attributes: { result: CorrectionPreview } } }} */
   const { data } = await fetchJsonFromBackend(
     request,
     previewsPath,
-    writeOf('orsIdCorrectionPreviews', registration)
+    writeOf('orsIdCorrectionPreviews', correctionOfRegistration(registration))
   )
-  return { changed: data.attributes.changed, sites: data.attributes.sites }
+  const { pairs, warnings } = data.attributes.result
+  return { pairs, warnings }
 }
 
 /**
@@ -184,31 +214,22 @@ export const applyCorrection = async (request, registration) => {
   await fetchJsonFromBackend(
     request,
     correctionsPath,
-    writeOf('orsIdCorrections', registration)
+    writeOf('orsIdCorrections', correctionOfRegistration(registration))
   )
 }
 
 /**
- * Has epr-backend settle a pending correction by reading what the
- * registration service holds, which changes nothing there.
+ * Sends a pending correction's changes again, which finds out what the
+ * registration service did with them, or has it apply them now.
  *
  * @param {HapiRequest} request
- * @param {Pick<Correction, 'organisationNumber' | 'registrationNumber'>} correction
- * @returns {Promise<CompletionOutcome>}
+ * @param {Correction} correction
+ * @returns {Promise<void>}
  */
-export const completeCorrection = async (
-  request,
-  { organisationNumber, registrationNumber }
-) => {
-  /** @type {{ data: { attributes: { outcome: CompletionOutcome } } }} */
-  const { data } = await fetchJsonFromBackend(
+export const sendCorrectionAgain = async (request, correction) => {
+  await fetchJsonFromBackend(
     request,
-    `/organisations/${encodeURIComponent(organisationNumber)}/registrations/${encodeURIComponent(registrationNumber)}/ors-id-correction/completions`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': jsonApiMediaType, Accept: jsonApiMediaType },
-      body: JSON.stringify({ data: { type: 'orsIdCorrectionCompletions' } })
-    }
+    correctionsPath,
+    writeOf('orsIdCorrections', correction)
   )
-  return data.attributes.outcome
 }

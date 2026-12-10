@@ -13,7 +13,7 @@ import {
   orsApplyListGetController,
   orsApplyRegistrationGetController,
   orsApplyRegistrationPostController,
-  orsCheckRegistrationPostController
+  orsSendRegistrationAgainPostController
 } from './controller.apply.js'
 import { registrationServiceDownloadController } from './controller.registration-service-download.js'
 import { orsUploadRoutes } from './constants.js'
@@ -84,8 +84,8 @@ const applyRoutes = [
   },
   {
     method: 'POST',
-    path: orsUploadRoutes.checkRegistration,
-    ...orsCheckRegistrationPostController,
+    path: orsUploadRoutes.sendRegistrationAgain,
+    ...orsSendRegistrationAgainPostController,
     options: {
       pre: requireMatchDecisions,
       app: applyPage,

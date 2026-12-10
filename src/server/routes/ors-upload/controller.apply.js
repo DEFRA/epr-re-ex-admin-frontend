@@ -9,11 +9,11 @@ import { orsUploadRoutes } from './constants.js'
 import { orsIdChangeList } from './ors-id-changes.js'
 import {
   applyCorrection,
-  completeCorrection,
   fetchCorrections,
   fingerprintOf,
   previewCorrection,
-  registrationsToCorrect
+  registrationsToCorrect,
+  sendCorrectionAgain
 } from './ors-id-corrections.js'
 import { yearOfDecidedSites } from './site-match-decisions.js'
 import { fetchSitesToMatch } from './sites-to-match.js'
@@ -60,18 +60,10 @@ const changedSincePreviewMessage =
   'The changes have changed since you previewed them. Preview them again before applying them.'
 
 const unknownOutcomeMessage =
-  'Whether the ORS ID changes were applied is not known. Check with the registration service to find out.'
+  'Whether the ORS ID changes were applied is not known. Send them again to find out.'
 
-const checkFailureMessage =
-  'The registration service could not be checked. Please try again.'
-
-/** What a person reads for each refusal of a check, by the refusal's code. */
-const checkRefusalMessages = {
-  'send-in-progress':
-    'The changes may still be on their way to the registration service. Try again in a minute.',
-  'outcome-unclear':
-    'The registration service holds some of the changes but not all of them. Compare the registration service with the changes before checking again.'
-}
+const stillUnknownMessage =
+  'The registration service did not answer, so whether the changes were applied is still not known. Please try again.'
 
 /** @param {string} registrationNumber */
 const registrationAddressOf = (registrationNumber) =>
@@ -81,8 +73,12 @@ const registrationAddressOf = (registrationNumber) =>
   )
 
 /** @param {string} registrationNumber */
-const checkAddressOf = (registrationNumber) =>
-  orsUploadRoutes.checkRegistration.replace(
+const appliedAddressOf = (registrationNumber) =>
+  `${orsUploadRoutes.apply}?${new URLSearchParams({ applied: registrationNumber })}`
+
+/** @param {string} registrationNumber */
+const sendAgainAddressOf = (registrationNumber) =>
+  orsUploadRoutes.sendRegistrationAgain.replace(
     '{registrationNumber}',
     encodeURIComponent(registrationNumber)
   )
@@ -199,7 +195,7 @@ const registrationRows = (registrations) => {
         correction.status === 'pending'
           ? {
               html: actionLinkHtml(
-                'Check',
+                'Send again',
                 registrationAddressOf(correction.registrationNumber),
                 correction.registrationNumber
               )
@@ -251,16 +247,20 @@ const errorsIn = (document) =>
 const changePointer = /^\/data\/attributes\/changes\/(\d+)$/
 
 /**
+ * A copy of a site, by its year and site ID, in the order of the changes sent.
+ * @typedef {{ year: number, siteId: number }} ChangedCopy
+ */
+
+/**
  * The site and year of the change an error points at, where it points at one.
  *
  * @param {BackendError} error
- * @param {RegistrationToCorrect} registration
+ * @param {ChangedCopy[]} copies
  */
-const siteOf = ({ source }, registration) => {
+const siteOf = ({ source }, copies) => {
   const index = changePointer.exec(source?.pointer ?? '')?.[1]
-  const change =
-    index === undefined ? undefined : registration.changes[Number(index)]
-  return change ? `site ${change.siteId} in ${change.year}` : null
+  const copy = index === undefined ? undefined : copies[Number(index)]
+  return copy ? `site ${copy.siteId} in ${copy.year}` : null
 }
 
 /** @param {BackendError} error */
@@ -274,9 +274,9 @@ const refusalSentenceOf = ({ code, title, detail }) =>
  * sites each reason concerns.
  *
  * @param {Boom.Boom} error
- * @param {RegistrationToCorrect} registration
+ * @param {ChangedCopy[]} copies - the copies the changes sent were to
  */
-const refusalMessagesOf = (error, registration) => {
+const refusalMessagesOf = (error, copies) => {
   const errors = errorsIn(error.output.payload)
   if (errors.length === 0) {
     return ['The registration service refused the changes.']
@@ -286,7 +286,7 @@ const refusalMessagesOf = (error, registration) => {
   for (const backendError of errors) {
     const sentence = refusalSentenceOf(backendError)
     const sites = sitesBySentence.get(sentence) ?? []
-    const site = siteOf(backendError, registration)
+    const site = siteOf(backendError, copies)
     sitesBySentence.set(
       sentence,
       site && !sites.includes(site) ? [...sites, site] : sites
@@ -334,21 +334,24 @@ const registrationViewOf = (
   ]),
   preview: preview
     ? {
-        changed: preview.changed,
+        changed: preview.pairs.some(({ outcome }) => outcome !== 'unchanged'),
         previewed: fingerprintOf(registration),
-        outcomeRows: preview.sites.map((site) => [
-          { text: String(site.siteId) },
-          { text: site.previousOrsId ?? '' },
-          { text: site.orsId },
-          { text: site.outcome }
-        ])
+        outcomeRows: preview.pairs.map(({ from, to, outcome, years }) => [
+          { text: from },
+          { text: to },
+          { text: outcome },
+          { text: years.join(', ') }
+        ]),
+        warnings: preview.warnings.map(({ code, detail, orsIds }) =>
+          [detail ?? code, orsIds?.join(', ')].filter(Boolean).join(': ')
+        )
       }
     : null
 })
 
 /**
  * The page of a registration whose changes were sent with an outcome not
- * known, offering to check with the registration service.
+ * known, offering to send them again.
  *
  * @param {Correction} correction
  * @param {string[]} [errors]
@@ -360,20 +363,20 @@ const pendingViewOf = (correction, errors = []) => ({
   pending: {
     sentBy: senderOf(correction),
     sentAt: formatDateTime(correction.correctedAt),
-    checkUrl: checkAddressOf(correction.registrationNumber),
-    changeRows: correction.changes.map(({ copy, previousOrsId, newOrsId }) => [
+    sendAgainUrl: sendAgainAddressOf(correction.registrationNumber),
+    changeRows: correction.changes.map(({ copy, currentOrsId, newOrsId }) => [
       { text: String(copy.year) },
       { text: copy.applicationReference ?? '' },
       { text: String(copy.siteId) },
-      { text: previousOrsId ?? '' },
+      { text: currentOrsId },
       { text: newOrsId ?? 'A new one' }
     ])
   }
 })
 
 /** @param {string} registrationNumber */
-const checkAgainLink = (registrationNumber) => ({
-  text: 'Check whether they were applied',
+const sendAgainLink = (registrationNumber) => ({
+  text: 'Find out whether they were applied',
   href: registrationAddressOf(registrationNumber)
 })
 
@@ -522,7 +525,7 @@ export const orsApplyRegistrationGetController = {
         pageTitle,
         ...registrationViewOf(registration, {
           errors: hasStatus(error, statusCodes.unprocessableEntity)
-            ? refusalMessagesOf(error, registration)
+            ? refusalMessagesOf(error, registration.changes)
             : [previewFailureMessage]
         })
       })
@@ -567,25 +570,23 @@ export const orsApplyRegistrationPostController = {
           ...registrationViewOf(
             registration,
             hasStatus(error, statusCodes.unprocessableEntity)
-              ? { errors: refusalMessagesOf(error, registration) }
+              ? { errors: refusalMessagesOf(error, registration.changes) }
               : {
                   errors: [unknownOutcomeMessage],
-                  again: checkAgainLink(registrationNumber)
+                  again: sendAgainLink(registrationNumber)
                 }
           )
         })
       }
-      return h.redirect(
-        `${orsUploadRoutes.apply}?${new URLSearchParams({ applied: registrationNumber })}`
-      )
+      return h.redirect(appliedAddressOf(registrationNumber))
     }
   )
 }
 
-export const orsCheckRegistrationPostController = {
+export const orsSendRegistrationAgainPostController = {
   /**
-   * Has epr-backend settle a registration whose outcome is not known, from
-   * what the registration service holds.
+   * Sends the changes of a registration whose outcome is not known again,
+   * which finds out what the registration service did with them.
    *
    * @param {HapiRequest & { params: RegistrationParams }} request
    * @param {ResponseToolkit} h
@@ -607,29 +608,31 @@ export const orsCheckRegistrationPostController = {
     }
     const { registrationNumber } = correction
     try {
-      const outcome = await completeCorrection(request, correction)
-      return h.redirect(
-        outcome === 'confirmed'
-          ? `${orsUploadRoutes.apply}?${new URLSearchParams({ applied: registrationNumber })}`
-          : orsUploadRoutes.apply
-      )
+      await sendCorrectionAgain(request, correction)
     } catch (error) {
-      const code = codeOf(error)
-      if (code === 'correction-complete') {
-        return h.redirect(orsUploadRoutes.apply)
+      if (
+        hasStatus(error, statusCodes.conflict) &&
+        codeOf(error) === 'correction-exists'
+      ) {
+        return h.redirect(appliedAddressOf(registrationNumber))
       }
       logger.error({
         err: error,
-        message: `Failed to check the ORS ID changes of registration ${registrationNumber}`
+        message: `Failed to send the ORS ID changes of registration ${registrationNumber} again`
       })
       return h.view(registrationView, {
         pageTitle: request.route.settings.app?.pageTitle,
-        ...pendingViewOf(correction, [
-          code === 'send-in-progress' || code === 'outcome-unclear'
-            ? checkRefusalMessages[code]
-            : checkFailureMessage
-        ])
+        ...pendingViewOf(
+          correction,
+          hasStatus(error, statusCodes.unprocessableEntity)
+            ? refusalMessagesOf(
+                error,
+                correction.changes.map(({ copy }) => copy)
+              )
+            : [stillUnknownMessage]
+        )
       })
     }
+    return h.redirect(appliedAddressOf(registrationNumber))
   }
 }
