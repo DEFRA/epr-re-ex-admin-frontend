@@ -51,9 +51,14 @@
       <h2 class="govuk-heading-m">What has changed since it was submitted</h2>
       {% if changes.cannotCompare %}
         <p class="govuk-body">Can't list the changes: {{ changes.cannotCompare }}.</p>
-        {% if changes.latest %}
+        {% if changes.reportSource or changes.latest %}
           <ul class="govuk-list">
-            {{ summaryLogLine("Latest submitted summary log", changes.latest) }}
+            {% if changes.reportSource %}
+              {{ summaryLogLine("Report source", changes.reportSource) }}
+            {% endif %}
+            {% if changes.latest %}
+              {{ summaryLogLine("Latest submitted summary log", changes.latest) }}
+            {% endif %}
           </ul>
         {% endif %}
       {% else %}

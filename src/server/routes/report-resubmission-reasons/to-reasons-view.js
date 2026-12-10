@@ -14,7 +14,7 @@ import { REPORT_FIELD_LABELS } from './report-field-labels.js'
  *     operatorRequested?: { requestedAt: string, requestedBy: { name?: string, email?: string } }
  *   },
  *   changesSinceSubmission:
- *     | { cannotCompare: string, latest: SummaryLogRef | null }
+ *     | { cannotCompare: string, reportSource: SummaryLogRef | null, latest: SummaryLogRef | null }
  *     | {
  *         reportSource: SummaryLogRef,
  *         latest: SummaryLogRef,
@@ -127,6 +127,7 @@ const toChanges = (keys, changes) => {
   if ('cannotCompare' in changes) {
     return {
       cannotCompare: changes.cannotCompare,
+      reportSource: toSummaryLogLink(keys, changes.reportSource),
       latest: toSummaryLogLink(keys, changes.latest)
     }
   }

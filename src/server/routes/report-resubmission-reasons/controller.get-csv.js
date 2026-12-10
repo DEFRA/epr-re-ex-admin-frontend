@@ -7,6 +7,9 @@ import { toReasonsView } from './to-reasons-view.js'
  * @import { PeriodSubmissionRequest } from '#server/common/hapi-types.js'
  */
 
+// Excel reads a CSV as ANSI without this, garbling non-ASCII text.
+const UTF8_BOM = '\uFEFF'
+
 const HEADERS = ['Section', 'Row ID', 'Change', 'Field', 'Before', 'After']
 
 export const reportResubmissionReasonsCsvController = {
@@ -35,7 +38,7 @@ export const reportResubmissionReasonsCsvController = {
     const csv = await writeToString([HEADERS, ...lines], { headers: false })
 
     return h
-      .response(csv)
+      .response(`${UTF8_BOM}${csv}`)
       .type('text/csv; charset=utf-8')
       .header(
         'Content-Disposition',

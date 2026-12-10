@@ -389,11 +389,16 @@ describe('report-resubmission-reasons', () => {
     expect($('a:contains("Download CSV")')).toHaveLength(0)
   })
 
-  test('says why changes cannot be listed and keeps the reason and latest link', async () => {
+  test('says why changes cannot be listed and keeps the reason and the source and latest links', async () => {
     stubReasons({
       flaggedBecause: { closedPeriodRestated: upload },
       changesSinceSubmission: {
-        cannotCompare: 'its report records no source',
+        cannotCompare: 'its source submission has no row states',
+        reportSource: {
+          summaryLogId: 'sl-source',
+          fileId: 'f0',
+          submittedAt: null
+        },
         latest: { summaryLogId: 'sl-latest', fileId: 'f', submittedAt: null }
       }
     })
@@ -401,9 +406,12 @@ describe('report-resubmission-reasons', () => {
     const { $ } = await load()
 
     expect($.text()).toContain(
-      "Can't list the changes: its report records no source."
+      "Can't list the changes: its source submission has no row states."
     )
     expect($.text()).toContain('19 November 2026 at 12:26pm')
+    expect(
+      $(`a[href="${REGISTRATION_URL}/summary-logs/sl-source"]`)
+    ).toHaveLength(1)
     expect(
       $(`a[href="${REGISTRATION_URL}/summary-logs/sl-latest"]`)
     ).toHaveLength(1)
@@ -568,7 +576,7 @@ describe('report-resubmission-reasons', () => {
       )
       expect(result).toBe(
         [
-          'Section,Row ID,Change,Field,Before,After',
+          '\uFEFFSection,Row ID,Change,Field,Before,After',
           'Waste received,1018,Changed,Activities carried out by supplier,BAILING,BALING',
           'Waste received,1094,Added,Tonnage received for recycling,,10.91',
           'Waste received,1094,Added,NOT_IN_THE_HEADING_MAP,,x',
@@ -590,7 +598,7 @@ describe('report-resubmission-reasons', () => {
 
       const { result } = await load(csvUrl)
 
-      expect(result).toBe('Section,Row ID,Change,Field,Before,After')
+      expect(result).toBe('\uFEFFSection,Row ID,Change,Field,Before,After')
     })
   })
 })
