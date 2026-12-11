@@ -1286,8 +1286,8 @@ describe('overseas sites matches integration', () => {
         /^attachment; filename="ors-id-changes-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.csv"$/
       )
       expect(payload.replace(/^\uFEFF/, '').split('\n')).toEqual([
-        'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Operator name,Site name,Site country,Site address',
-        'R26ER5000490001ST,A27ER5000490001ST,steel,2027,APP-1,4,007,002,,Made Up Exports Ltd,Bengal Steelworks,India,'
+        'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,In period,Operator name,Site name,Site country,Site address',
+        'R26ER5000490001ST,A27ER5000490001ST,steel,2027,APP-1,4,007,002,,Yes,Made Up Exports Ltd,Bengal Steelworks,India,'
       ])
     })
 
@@ -1348,7 +1348,7 @@ describe('overseas sites matches integration', () => {
           .replace(/^\uFEFF/, '')
           .split('\n')
           .slice(1)
-          .map((row) => row.split(',').slice(9, 11))
+          .map((row) => row.split(',').slice(10, 12))
       ).toEqual([
         ['Made Up Exports Ltd', 'Bengal Steelworks'],
         ['Made Up Exports Ltd', 'Ganges Metals'],
@@ -1406,7 +1406,7 @@ describe('overseas sites matches integration', () => {
           .split('\n')
           .at(1)
       ).toBe(
-        'R26ER5000490001ST,,steel,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Made Up Exports Ltd,Bengal Steelworks,India,'
+        'R26ER5000490001ST,,steel,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Yes,Made Up Exports Ltd,Bengal Steelworks,India,'
       )
     })
 

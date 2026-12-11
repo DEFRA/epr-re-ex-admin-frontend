@@ -478,7 +478,7 @@ describe('apply the ORS ID changes integration', () => {
         }
       ])
       expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
-        '2027 APP-1 4 Bengal Steelworks 007 002'
+        '2027 APP-1 In period 4 Bengal Steelworks 007 002'
       ])
       expect(textsOf($, '[data-testid="outcome"] tbody tr')).toEqual([
         '007 002 corrected 2027'
@@ -531,7 +531,7 @@ describe('apply the ORS ID changes integration', () => {
         }
       })
       expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
-        '2027 2 Andes Paper 008 003'
+        '2027 In period 2 Andes Paper 008 003'
       ])
     })
 
@@ -575,12 +575,44 @@ describe('apply the ORS ID changes integration', () => {
         }
       })
       expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
-        '2027 APP-1 4 Bengal Steelworks 002',
-        '2027 APP-1 5 002 A new one'
+        '2027 APP-1 In period 4 Bengal Steelworks 002',
+        '2027 APP-1 In period 5 002 A new one'
       ])
       expect(textsOf($, '[data-testid="outcome"] tbody tr')).toEqual([
         '002 011 generated 2026, 2027'
       ])
+    })
+
+    test('Should show when each application was created, marking those created before the registration service fixed its site copy', async () => {
+      stubBackend({
+        reEx: [reExSites[0]],
+        registrationService: [
+          copy({
+            ...steel,
+            orsId: '007',
+            siteId: 4,
+            applicationCreatedAt: '2026-08-14T09:30:00.000Z'
+          }),
+          copy({
+            ...steel,
+            orsId: '002',
+            siteId: 5,
+            overseasReprocessorName: 'Volga Fibres',
+            addressLine1: '5 Quay Road',
+            applicationCreatedAt: '2026-09-02T14:05:00.000Z'
+          })
+        ]
+      })
+
+      const { $ } = await getPage(registrationPath('R26ER5000490001ST'))
+
+      expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
+        '2027 APP-1 14 August 2026 at 9:30am In period 4 Bengal Steelworks 007 002',
+        '2027 APP-1 2 September 2026 at 2:05pm 5 Volga Fibres 002 A new one'
+      ])
+      expect(textsOf($, '[data-testid="changes"] tbody tr .govuk-tag')).toEqual(
+        ['In period']
+      )
     })
 
     test('Should say so when the applied registrations cannot be read, previewing nothing', async () => {

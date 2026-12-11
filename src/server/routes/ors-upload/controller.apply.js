@@ -6,7 +6,7 @@ import { formatDateTime } from '#server/common/helpers/formatters.js'
 import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { reportUrlForYear } from '#server/common/helpers/report-year.js'
 import { orsUploadRoutes } from './constants.js'
-import { orsIdChangeList } from './ors-id-changes.js'
+import { isInPeriod, orsIdChangeList } from './ors-id-changes.js'
 import {
   applyCorrection,
   fetchCorrections,
@@ -22,6 +22,7 @@ import { fetchSitesToMatch } from './sites-to-match.js'
  * @import { ResponseObject, ResponseToolkit } from '@hapi/hapi'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { Correction, CorrectionPreview, RegistrationToCorrect } from './ors-id-corrections.js'
+ * @import { OrsIdChange } from './ors-id-changes.js'
  */
 
 /**
@@ -312,6 +313,24 @@ const codeOf = (error) => errorsIn(error.output.payload)[0]?.code
 const hasStatus = (error, status) =>
   Boom.isBoom(error) && error.output.statusCode === status
 
+const inPeriodTag =
+  '<strong class="govuk-tag govuk-tag--yellow">In period</strong>'
+
+/**
+ * When the change's application was created, marked where it is in period.
+ *
+ * @param {Pick<OrsIdChange, 'applicationCreatedAt'>} change
+ */
+const createdCellOf = (change) => {
+  const { applicationCreatedAt } = change
+  const created = applicationCreatedAt
+    ? escapeHtml(formatDateTime(applicationCreatedAt))
+    : ''
+  return isInPeriod(change)
+    ? { html: [created, inPeriodTag].filter(Boolean).join(' ') }
+    : { html: created }
+}
+
 /**
  * @param {RegistrationToCorrect} registration
  * @param {{ preview?: CorrectionPreview, errors?: string[], again?: Link }} [shown]
@@ -327,6 +346,7 @@ const registrationViewOf = (
   changeRows: registration.changes.map((change) => [
     { text: String(change.year) },
     { text: change.applicationReference ?? '' },
+    createdCellOf(change),
     { text: String(change.siteId) },
     { text: change.siteName ?? '' },
     { text: change.currentOrsId ?? '' },
