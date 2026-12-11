@@ -193,10 +193,10 @@ export const orsIdChangeList = ({
 }
 
 /**
- * The start of 1 September 2026 in UK time. The registration service's fix to
- * how it copies an application's sites reached production that day.
+ * When the registration service's fix to how it copies an application's sites
+ * reached production.
  */
-const SITE_COPY_FIXED = new Date('2026-09-01T00:00:00+01:00')
+const SITE_COPY_FIXED = new Date('2026-09-01T08:38:00Z')
 
 /**
  * Whether the change's application was created before the registration

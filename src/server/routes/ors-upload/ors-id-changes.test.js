@@ -716,15 +716,15 @@ describe('orsIdChangeList', () => {
 })
 
 describe('isInPeriod', () => {
-  test('Should hold an application created before the start of 1 September 2026, UK time, in period', () => {
+  test('Should hold an application created before the registration service fixed its site copy in production, at 08:38 UTC on 1 September 2026, in period', () => {
     expect(
-      isInPeriod({ applicationCreatedAt: '2026-08-31T22:59:59.999Z' })
+      isInPeriod({ applicationCreatedAt: '2026-09-01T08:37:59.999Z' })
     ).toBe(true)
   })
 
-  test('Should hold an application created from the start of 1 September 2026, UK time, out of period', () => {
+  test('Should hold an application created from 08:38 UTC on 1 September 2026, when the fix reached production, out of period', () => {
     expect(
-      isInPeriod({ applicationCreatedAt: '2026-08-31T23:00:00.000Z' })
+      isInPeriod({ applicationCreatedAt: '2026-09-01T08:38:00.000Z' })
     ).toBe(false)
   })
 
