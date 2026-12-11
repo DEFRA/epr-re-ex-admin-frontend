@@ -11,6 +11,8 @@ ENV TZ="Europe/London"
 ARG PORT
 ARG PORT_DEBUG
 ENV PORT=${PORT}
+# A published port reaches the container's own interface, not its loopback
+ENV INSPECTOR_HOST=0.0.0.0
 EXPOSE ${PORT} ${PORT_DEBUG}
 
 COPY --chown=node:node --chmod=755 package*.json ./
