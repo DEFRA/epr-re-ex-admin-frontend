@@ -192,6 +192,24 @@ export const orsIdChangeList = ({
   }
 }
 
+/**
+ * When the registration service's fix to how it copies an application's sites
+ * reached production.
+ */
+const SITE_COPY_FIXED = new Date('2026-09-01T08:38:00Z')
+
+/**
+ * Whether the change's application was created before the registration
+ * service fixed how it copies sites, so its ORS IDs may be the registration
+ * service's doing. An application with no creation time is in period, because
+ * only applications from before the fix lack one.
+ *
+ * @param {Pick<OrsIdChange, 'applicationCreatedAt'>} change
+ */
+export const isInPeriod = ({ applicationCreatedAt }) =>
+  applicationCreatedAt === null ||
+  new Date(applicationCreatedAt) < SITE_COPY_FIXED
+
 const orsIdChangeCsvHeaders = [
   'Registration number',
   'Accreditation number',
@@ -202,6 +220,7 @@ const orsIdChangeCsvHeaders = [
   'Current ORS ID',
   'New ORS ID',
   'Application created',
+  'In period',
   'Operator name',
   'Site name',
   'Site country',
@@ -222,6 +241,7 @@ export const orsIdChangesCsv = (changes) =>
       toCsvValue(change.currentOrsId),
       toCsvValue(change.newOrsId),
       toCsvValue(change.applicationCreatedAt),
+      isInPeriod(change) ? 'Yes' : 'No',
       toCsvValue(change.operatorName),
       toCsvValue(change.siteName),
       toCsvValue(change.siteCountry),

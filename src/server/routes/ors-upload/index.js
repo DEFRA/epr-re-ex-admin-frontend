@@ -9,6 +9,12 @@ import {
   orsDecideSitePostController
 } from './controller.decide.js'
 import { orsUploadStatusGetController } from './controller.status.get.js'
+import {
+  orsApplyListGetController,
+  orsApplyRegistrationGetController,
+  orsApplyRegistrationPostController,
+  orsSendRegistrationAgainPostController
+} from './controller.apply.js'
 import { registrationServiceDownloadController } from './controller.registration-service-download.js'
 import { orsUploadRoutes } from './constants.js'
 import { requireScope } from '#server/common/helpers/auth/require-scope.js'
@@ -31,6 +37,65 @@ const decideSiteParams = Joi.object({
   registrationNumber: Joi.string().required(),
   orsId: Joi.string().required()
 })
+
+const applyPage = { pageTitle: 'Apply the ORS ID changes' }
+
+const applyRegistrationParams = Joi.object({
+  registrationNumber: Joi.string().required()
+})
+
+/** The pages where a person has the registration service apply the ORS ID changes, one registration at a time. */
+const applyRoutes = [
+  {
+    method: 'GET',
+    path: orsUploadRoutes.apply,
+    ...orsApplyListGetController,
+    options: {
+      pre: requireMatchDecisions,
+      app: applyPage,
+      validate: { query: Joi.object({ applied: Joi.string() }) }
+    }
+  },
+  {
+    method: 'GET',
+    path: orsUploadRoutes.applyRegistration,
+    ...orsApplyRegistrationGetController,
+    options: {
+      pre: requireMatchDecisions,
+      app: applyPage,
+      validate: { params: applyRegistrationParams }
+    }
+  },
+  {
+    method: 'POST',
+    path: orsUploadRoutes.applyRegistration,
+    ...orsApplyRegistrationPostController,
+    options: {
+      pre: requireMatchDecisions,
+      app: applyPage,
+      validate: {
+        params: applyRegistrationParams,
+        payload: Joi.object({
+          crumb: Joi.string(),
+          previewed: Joi.string().required()
+        })
+      }
+    }
+  },
+  {
+    method: 'POST',
+    path: orsUploadRoutes.sendRegistrationAgain,
+    ...orsSendRegistrationAgainPostController,
+    options: {
+      pre: requireMatchDecisions,
+      app: applyPage,
+      validate: {
+        params: applyRegistrationParams,
+        payload: Joi.object({ crumb: Joi.string() })
+      }
+    }
+  }
+]
 
 /** The pages where a person decides which registration service site each 2026 site is. */
 const decideRoutes = [
@@ -126,7 +191,8 @@ export const orsUpload = {
           ...orsIdChangesGetController,
           options: { pre: requireMatchDecisions, app: matchesPage }
         },
-        ...decideRoutes
+        ...decideRoutes,
+        ...applyRoutes
       ])
     }
   }

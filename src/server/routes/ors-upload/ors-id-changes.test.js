@@ -3,7 +3,11 @@ import {
   madeUpRegistrationServiceCopy as copy,
   madeUpReExSite as reExSite
 } from '#server/common/test-helpers/site-match-decisions.js'
-import { orsIdChangeList, orsIdChangesCsv } from './ors-id-changes.js'
+import {
+  isInPeriod,
+  orsIdChangeList,
+  orsIdChangesCsv
+} from './ors-id-changes.js'
 
 /** @import { SitesToMatch } from './sites-to-match.js' */
 
@@ -711,6 +715,24 @@ describe('orsIdChangeList', () => {
   })
 })
 
+describe('isInPeriod', () => {
+  test('Should hold an application created before the registration service fixed its site copy in production, at 08:38 UTC on 1 September 2026, in period', () => {
+    expect(
+      isInPeriod({ applicationCreatedAt: '2026-09-01T08:37:59.999Z' })
+    ).toBe(true)
+  })
+
+  test('Should hold an application created from 08:38 UTC on 1 September 2026, when the fix reached production, out of period', () => {
+    expect(
+      isInPeriod({ applicationCreatedAt: '2026-09-01T08:38:00.000Z' })
+    ).toBe(false)
+  })
+
+  test('Should hold an application with no creation time in period', () => {
+    expect(isInPeriod({ applicationCreatedAt: null })).toBe(true)
+  })
+})
+
 describe('orsIdChangesCsv', () => {
   test('Should give a header and a row for each change, leaving the new ORS ID, a missing accreditation number, an unknown creation time and unknown site details blank', async () => {
     const csv = await orsIdChangesCsv([
@@ -745,13 +767,30 @@ describe('orsIdChangesCsv', () => {
         siteName: null,
         siteCountry: null,
         siteAddress: null
+      },
+      {
+        registrationNumber: 'R26ER5000490001ST',
+        registrationMaterial: 'glass_re_melt',
+        year: 2027,
+        applicationReference: 'APP-2',
+        accreditationNumber: null,
+        siteId: 6,
+        currentOrsId: '003',
+        newOrsId: '004',
+        applicationCreatedAt: '2026-09-02T14:05:00.000Z',
+        organisationNumber: '500049',
+        operatorName: 'Made Up Exports Ltd',
+        siteName: null,
+        siteCountry: null,
+        siteAddress: null
       }
     ])
 
     expect(csv.replace(/^\uFEFF/, '').split('\n')).toEqual([
-      'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Operator name,Site name,Site country,Site address',
-      'R26ER5000490001ST,A27ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Made Up Exports Ltd,Bengal Steelworks,India,"12 Mill Road, Kolkata, India"',
-      'R26ER5000490001ST,,,2027,,5,002,,,Made Up Exports Ltd,,,'
+      'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,In period,Operator name,Site name,Site country,Site address',
+      'R26ER5000490001ST,A27ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Yes,Made Up Exports Ltd,Bengal Steelworks,India,"12 Mill Road, Kolkata, India"',
+      'R26ER5000490001ST,,,2027,,5,002,,,Yes,Made Up Exports Ltd,,,',
+      'R26ER5000490001ST,,glass_re_melt,2027,APP-2,6,003,004,2026-09-02T14:05:00.000Z,No,Made Up Exports Ltd,,,'
     ])
   })
 })

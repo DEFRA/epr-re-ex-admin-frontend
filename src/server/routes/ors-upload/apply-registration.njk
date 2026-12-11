@@ -1,0 +1,111 @@
+{% extends 'layout.njk' %}
+{% from "govuk/components/button/macro.njk" import govukButton %}
+{% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
+{% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
+{% from "govuk/components/table/macro.njk" import govukTable %}
+
+{% block content %}
+  <div class="govuk-grid-row">
+    <div class="govuk-grid-column-full">
+      <div class="govuk-body" data-testid="app-page-body">
+        {% if errorList.length %}
+          {{ govukErrorSummary({
+            titleText: "There is a problem",
+            errorList: errorList
+          }) }}
+        {% endif %}
+
+        <span class="govuk-caption-xl">{{ pageTitle }}</span>
+        <h1 class="govuk-heading-xl">Registration {{ registrationNumber }}</h1>
+
+        {% if pending %}
+          <h2 class="govuk-heading-l">Whether these changes were applied is not known</h2>
+          <p class="govuk-body" data-testid="sent">{{ pending.sentBy }} sent the changes to the registration service on {{ pending.sentAt }}. It did not say whether it applied them.</p>
+          <p class="govuk-body">Sending the same changes again finds out what the registration service did with them. If it applied them the first time, it says so and changes nothing more. If it did not, it applies them now.</p>
+          {{ govukTable({
+            attributes: { "data-testid": "changes" },
+            head: [
+              { text: "Application year" },
+              { text: "Application reference" },
+              { text: "Site ID" },
+              { text: "ORS ID when sent" },
+              { text: "New ORS ID" }
+            ],
+            rows: pending.changeRows
+          }) }}
+
+          <form method="POST" action="{{ pending.sendAgainUrl }}" novalidate>
+            <input type="hidden" name="crumb" value="{{ crumb }}" />
+            {{ govukButton({
+              text: "Send the changes again",
+              preventDoubleClick: true,
+              attributes: { "data-testid": "send-again" }
+            }) }}
+          </form>
+        {% else %}
+          <h2 class="govuk-heading-l">The changes</h2>
+          {{ govukTable({
+            attributes: { "data-testid": "changes" },
+            head: [
+              { text: "Application year" },
+              { text: "Application reference" },
+              { text: "Created" },
+              { text: "Site ID" },
+              { text: "Site name" },
+              { text: "Current ORS ID" },
+              { text: "New ORS ID" }
+            ],
+            rows: changeRows
+          }) }}
+        {% endif %}
+
+        {% if again %}
+          <p class="govuk-body"><a href="{{ again.href }}" class="govuk-link" data-testid="again">{{ again.text }}</a></p>
+        {% endif %}
+
+        {% if preview %}
+          <h2 class="govuk-heading-l">What the registration service would do</h2>
+          {% if not preview.changed %}
+            {{ govukInsetText({
+              text: "The registration service says every site already has the ORS ID asked for. Applying the changes records that.",
+              attributes: { "data-testid": "unchanged" }
+            }) }}
+          {% endif %}
+          {% if preview.outcomeRows.length %}
+            {{ govukTable({
+              attributes: { "data-testid": "outcome" },
+              head: [
+                { text: "ORS ID now" },
+                { text: "ORS ID after" },
+                { text: "Outcome" },
+                { text: "Years" }
+              ],
+              rows: preview.outcomeRows
+            }) }}
+          {% endif %}
+          {% if preview.warnings.length %}
+            <h3 class="govuk-heading-m">Problems on other sites</h3>
+            <p class="govuk-body">The registration service found these problems on sites the changes do not touch. They do not stop the changes.</p>
+            <ul class="govuk-list govuk-list--bullet" data-testid="warnings">
+              {% for warning in preview.warnings %}
+                <li>{{ warning }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+
+          <form method="POST" novalidate>
+            <input type="hidden" name="crumb" value="{{ crumb }}" />
+            <input type="hidden" name="previewed" value="{{ preview.previewed }}" />
+            {{ govukButton({
+              text: "Apply these changes",
+              preventDoubleClick: true,
+              attributes: { "data-testid": "apply" }
+            }) }}
+          </form>
+        {% endif %}
+
+        <p class="govuk-body"><a href="{{ listUrl }}" class="govuk-link">Back to the registrations</a></p>
+      </div>
+    </div>
+  </div>
+{% endblock %}

@@ -1,0 +1,658 @@
+import escapeHtml from 'lodash/escape.js'
+import Boom from '@hapi/boom'
+
+import { statusCodes } from '#server/common/constants/status-codes.js'
+import { formatDateTime } from '#server/common/helpers/formatters.js'
+import { createLogger } from '#server/common/helpers/logging/logger.js'
+import { reportUrlForYear } from '#server/common/helpers/report-year.js'
+import { orsUploadRoutes } from './constants.js'
+import { isInPeriod, orsIdChangeList } from './ors-id-changes.js'
+import {
+  applyCorrection,
+  fetchCorrections,
+  fingerprintOf,
+  previewCorrection,
+  registrationsToCorrect,
+  sendCorrectionAgain
+} from './ors-id-corrections.js'
+import { yearOfDecidedSites } from './site-match-decisions.js'
+import { fetchSitesToMatch } from './sites-to-match.js'
+
+/**
+ * @import { ResponseObject, ResponseToolkit } from '@hapi/hapi'
+ * @import { HapiRequest } from '#server/common/hapi-types.js'
+ * @import { Correction, CorrectionPreview, RegistrationToCorrect } from './ors-id-corrections.js'
+ * @import { OrsIdChange } from './ors-id-changes.js'
+ */
+
+/**
+ * Each registration epr-backend has a correction for, and, once the list of
+ * changes is ready, each registration with changes to apply.
+ * @typedef {{
+ *   ready: boolean,
+ *   toCorrect: RegistrationToCorrect[],
+ *   corrections: Correction[]
+ * }} Registrations
+ */
+
+/** @typedef {{ registrationNumber: string }} RegistrationParams */
+
+/**
+ * The form that applies a registration's changes, naming the changes the
+ * person previewed by their fingerprint.
+ * @typedef {{ previewed: string }} ApplyPayload
+ */
+
+/** @typedef {{ text: string, href: string }} Link */
+
+const logger = createLogger()
+
+const listView = 'routes/ors-upload/apply'
+
+const registrationView = 'routes/ors-upload/apply-registration'
+
+const readFailureMessage =
+  'The ORS ID changes could not be read. Please try again.'
+
+const previewFailureMessage =
+  'The registration service could not say what the changes would do. Please try again.'
+
+const changedSincePreviewMessage =
+  'The changes have changed since you previewed them. Preview them again before applying them.'
+
+const unknownOutcomeMessage =
+  'Whether the ORS ID changes were applied is not known. Send them again to find out.'
+
+const stillUnknownMessage =
+  'The registration service did not answer, so whether the changes were applied is still not known. Please try again.'
+
+/** @param {string} registrationNumber */
+const registrationAddressOf = (registrationNumber) =>
+  orsUploadRoutes.applyRegistration.replace(
+    '{registrationNumber}',
+    encodeURIComponent(registrationNumber)
+  )
+
+/** @param {string} registrationNumber */
+const appliedAddressOf = (registrationNumber) =>
+  `${orsUploadRoutes.apply}?${new URLSearchParams({ applied: registrationNumber })}`
+
+/** @param {string} registrationNumber */
+const sendAgainAddressOf = (registrationNumber) =>
+  orsUploadRoutes.sendRegistrationAgain.replace(
+    '{registrationNumber}',
+    encodeURIComponent(registrationNumber)
+  )
+
+/**
+ * @param {HapiRequest} request
+ * @returns {Promise<Registrations>}
+ */
+const readRegistrations = async (request) => {
+  const list = orsIdChangeList(
+    await fetchSitesToMatch(request, yearOfDecidedSites)
+  )
+  return {
+    ready: list.ready,
+    toCorrect: list.ready ? registrationsToCorrect(list.changes) : [],
+    corrections: await fetchCorrections(request)
+  }
+}
+
+const matchingUrl = reportUrlForYear(
+  orsUploadRoutes.matches,
+  yearOfDecidedSites
+)
+
+/** @param {ResponseToolkit} h */
+const toMatching = (h) => h.redirect(matchingUrl)
+
+/**
+ * @param {Registrations} registrations
+ * @param {string} registrationNumber
+ */
+const correctionOf = ({ corrections }, registrationNumber) =>
+  corrections.find(
+    (correction) => correction.registrationNumber === registrationNumber
+  ) ?? null
+
+/**
+ * @param {Registrations} registrations
+ * @param {string} registrationNumber
+ */
+const changesOf = ({ toCorrect }, registrationNumber) =>
+  toCorrect.find(
+    (registration) => registration.registrationNumber === registrationNumber
+  ) ?? null
+
+/** @param {Correction} correction */
+const senderOf = ({ correctedBy }) => correctedBy.name ?? correctedBy.email
+
+/**
+ * @param {Correction} correction
+ * @param {RegistrationToCorrect | null} remaining - its changes still to apply
+ */
+const correctionStatusText = (correction, remaining) => {
+  const sent = `${senderOf(correction)} on ${formatDateTime(correction.correctedAt)}`
+  if (correction.status === 'pending') {
+    return `Outcome not known: sent by ${sent}`
+  }
+  const applied = `Applied by ${sent}`
+  return remaining
+    ? `${applied}. Changes still to apply: ${remaining.changes.length}`
+    : applied
+}
+
+/**
+ * @param {string} text
+ * @param {string} href
+ * @param {string} registrationNumber
+ */
+const actionLinkHtml = (text, href, registrationNumber) =>
+  `<a href="${escapeHtml(href)}" class="govuk-link">${text}<span class="govuk-visually-hidden"> registration ${escapeHtml(registrationNumber)}</span></a>`
+
+/**
+ * The table's rows, by registration number. A registration with a correction
+ * shows its correction, whether or not it still has changes.
+ *
+ * @param {Registrations} registrations
+ */
+const registrationRows = (registrations) => {
+  const { toCorrect, corrections } = registrations
+  const notCorrected = toCorrect.filter(
+    ({ registrationNumber }) => !correctionOf(registrations, registrationNumber)
+  )
+  return [
+    ...notCorrected.map(
+      ({ organisationNumber, registrationNumber, changes }) => ({
+        registrationNumber,
+        cells: [
+          { text: registrationNumber },
+          { text: organisationNumber },
+          { text: String(changes.length) },
+          { text: 'Not applied' },
+          {
+            html: actionLinkHtml(
+              'Preview',
+              registrationAddressOf(registrationNumber),
+              registrationNumber
+            )
+          }
+        ]
+      })
+    ),
+    ...corrections.map((correction) => ({
+      registrationNumber: correction.registrationNumber,
+      cells: [
+        { text: correction.registrationNumber },
+        { text: correction.organisationNumber },
+        { text: String(correction.changes.length) },
+        {
+          text: correctionStatusText(
+            correction,
+            changesOf(registrations, correction.registrationNumber)
+          )
+        },
+        correction.status === 'pending'
+          ? {
+              html: actionLinkHtml(
+                'Send again',
+                registrationAddressOf(correction.registrationNumber),
+                correction.registrationNumber
+              )
+            }
+          : { text: '' }
+      ]
+    }))
+  ]
+    .sort((a, b) => a.registrationNumber.localeCompare(b.registrationNumber))
+    .map(({ cells }) => cells)
+}
+
+/**
+ * An error in an error document from epr-backend. A refusal gives the
+ * registration service's reason in its detail, and points at the change it
+ * concerns where it concerns one.
+ * @typedef {{
+ *   code?: string,
+ *   title: string,
+ *   detail?: string,
+ *   source?: { pointer?: string }
+ * }} BackendError
+ */
+
+/**
+ * @param {unknown} error
+ * @returns {error is BackendError}
+ */
+const isBackendError = (error) =>
+  typeof error === 'object' &&
+  error !== null &&
+  'title' in error &&
+  typeof error.title === 'string'
+
+/**
+ * The errors in an error document, or none where it holds none.
+ *
+ * @param {unknown} document
+ * @returns {BackendError[]}
+ */
+const errorsIn = (document) =>
+  typeof document === 'object' &&
+  document !== null &&
+  'errors' in document &&
+  Array.isArray(document.errors)
+    ? document.errors.filter(isBackendError)
+    : []
+
+const changePointer = /^\/data\/attributes\/changes\/(\d+)$/
+
+/**
+ * A copy of a site, by its year and site ID, in the order of the changes sent.
+ * @typedef {{ year: number, siteId: number }} ChangedCopy
+ */
+
+/**
+ * The site and year of the change an error points at, where it points at one.
+ *
+ * @param {BackendError} error
+ * @param {ChangedCopy[]} copies
+ */
+const siteOf = ({ source }, copies) => {
+  const index = changePointer.exec(source?.pointer ?? '')?.[1]
+  const copy = index === undefined ? undefined : copies[Number(index)]
+  return copy ? `site ${copy.siteId} in ${copy.year}` : null
+}
+
+/** @param {BackendError} error */
+const refusalSentenceOf = ({ code, title, detail }) =>
+  code === 'registration-service-refused'
+    ? `The registration service refused the changes: ${detail ?? title}`
+    : `The changes cannot be applied: ${title}`
+
+/**
+ * The messages in epr-backend's refusal, one for each reason, naming the
+ * sites each reason concerns.
+ *
+ * @param {Boom.Boom} error
+ * @param {ChangedCopy[]} copies - the copies the changes sent were to
+ */
+const refusalMessagesOf = (error, copies) => {
+  const errors = errorsIn(error.output.payload)
+  if (errors.length === 0) {
+    return ['The registration service refused the changes.']
+  }
+  /** @type {Map<string, string[]>} */
+  const sitesBySentence = new Map()
+  for (const backendError of errors) {
+    const sentence = refusalSentenceOf(backendError)
+    const sites = sitesBySentence.get(sentence) ?? []
+    const site = siteOf(backendError, copies)
+    sitesBySentence.set(
+      sentence,
+      site && !sites.includes(site) ? [...sites, site] : sites
+    )
+  }
+  return [...sitesBySentence].map(([sentence, sites]) =>
+    sites.length ? `${sentence} (${sites.join(', ')})` : sentence
+  )
+}
+
+/**
+ * The code of the first error in epr-backend's refusal, if it gives one.
+ *
+ * @param {Boom.Boom} error
+ */
+const codeOf = (error) => errorsIn(error.output.payload)[0]?.code
+
+/**
+ * @param {unknown} error
+ * @param {number} status
+ * @returns {error is Boom.Boom}
+ */
+const hasStatus = (error, status) =>
+  Boom.isBoom(error) && error.output.statusCode === status
+
+const inPeriodTag =
+  '<strong class="govuk-tag govuk-tag--yellow">In period</strong>'
+
+/**
+ * When the change's application was created, marked where it is in period.
+ *
+ * @param {Pick<OrsIdChange, 'applicationCreatedAt'>} change
+ */
+const createdCellOf = (change) => {
+  const { applicationCreatedAt } = change
+  const created = applicationCreatedAt
+    ? escapeHtml(formatDateTime(applicationCreatedAt))
+    : ''
+  return isInPeriod(change)
+    ? { html: [created, inPeriodTag].filter(Boolean).join(' ') }
+    : { html: created }
+}
+
+/**
+ * @param {RegistrationToCorrect} registration
+ * @param {{ preview?: CorrectionPreview, errors?: string[], again?: Link }} [shown]
+ */
+const registrationViewOf = (
+  registration,
+  { preview, errors = [], again } = {}
+) => ({
+  registrationNumber: registration.registrationNumber,
+  listUrl: orsUploadRoutes.apply,
+  errorList: errors.map((text) => ({ text })),
+  again: again ?? null,
+  changeRows: registration.changes.map((change) => [
+    { text: String(change.year) },
+    { text: change.applicationReference ?? '' },
+    createdCellOf(change),
+    { text: String(change.siteId) },
+    { text: change.siteName ?? '' },
+    { text: change.currentOrsId ?? '' },
+    { text: change.newOrsId ?? 'A new one' }
+  ]),
+  preview: preview
+    ? {
+        changed: preview.pairs.some(({ outcome }) => outcome !== 'unchanged'),
+        previewed: fingerprintOf(registration),
+        outcomeRows: preview.pairs.map(({ from, to, outcome, years }) => [
+          { text: from },
+          { text: to },
+          { text: outcome },
+          { text: years.join(', ') }
+        ]),
+        warnings: preview.warnings.map(({ code, detail, orsIds }) =>
+          [detail ?? code, orsIds?.join(', ')].filter(Boolean).join(': ')
+        )
+      }
+    : null
+})
+
+/**
+ * The page of a registration whose changes were sent with an outcome not
+ * known, offering to send them again.
+ *
+ * @param {Correction} correction
+ * @param {string[]} [errors]
+ */
+const pendingViewOf = (correction, errors = []) => ({
+  registrationNumber: correction.registrationNumber,
+  listUrl: orsUploadRoutes.apply,
+  errorList: errors.map((text) => ({ text })),
+  pending: {
+    sentBy: senderOf(correction),
+    sentAt: formatDateTime(correction.correctedAt),
+    sendAgainUrl: sendAgainAddressOf(correction.registrationNumber),
+    changeRows: correction.changes.map(({ copy, currentOrsId, newOrsId }) => [
+      { text: String(copy.year) },
+      { text: copy.applicationReference ?? '' },
+      { text: String(copy.siteId) },
+      { text: currentOrsId },
+      { text: newOrsId ?? 'A new one' }
+    ])
+  }
+})
+
+/** @param {string} registrationNumber */
+const sendAgainLink = (registrationNumber) => ({
+  text: 'Find out whether they were applied',
+  href: registrationAddressOf(registrationNumber)
+})
+
+/** @param {string} registrationNumber */
+const previewAgainLink = (registrationNumber) => ({
+  text: 'Preview the changes again',
+  href: registrationAddressOf(registrationNumber)
+})
+
+/**
+ * @param {ResponseToolkit} h
+ * @param {HapiRequest} request
+ * @param {Error} error
+ */
+const readFailure = (h, request, error) => {
+  logger.error({ err: error, message: 'Failed to read the ORS ID changes' })
+  return h.view(listView, {
+    pageTitle: request.route.settings.app?.pageTitle,
+    matchingUrl,
+    error: readFailureMessage
+  })
+}
+
+export const orsApplyListGetController = {
+  /**
+   * @param {HapiRequest & { query: { applied?: string } }} request
+   * @param {ResponseToolkit} h
+   */
+  async handler(request, h) {
+    try {
+      const registrations = await readRegistrations(request)
+      if (!registrations.ready && registrations.corrections.length === 0) {
+        return toMatching(h)
+      }
+      const { applied } = request.query
+      const appliedCorrection = applied
+        ? correctionOf(registrations, applied)
+        : null
+      return h.view(listView, {
+        pageTitle: request.route.settings.app?.pageTitle,
+        matchingUrl,
+        ready: registrations.ready,
+        applied:
+          appliedCorrection && appliedCorrection.status !== 'pending'
+            ? applied
+            : null,
+        rows: registrationRows(registrations)
+      })
+    } catch (error) {
+      return readFailure(h, request, error)
+    }
+  }
+}
+
+/**
+ * What one registration's page shows: a correction with its outcome not
+ * known, or changes to apply.
+ * @typedef {{ correction: Correction } | { registration: RegistrationToCorrect }} RegistrationPage
+ */
+
+/**
+ * Wraps a handler for one registration's page. A registration whose changes
+ * were sent with an outcome not known has one, and so does a registration
+ * with changes to apply. Any other sends the person back to the list, or to
+ * the matching while the list of changes is not ready.
+ *
+ * @template {HapiRequest & { params: RegistrationParams }} R
+ * @param {(request: R, h: ResponseToolkit, page: RegistrationPage) => Promise<ResponseObject>} handle
+ */
+const forRegistrationPage =
+  (handle) =>
+  /**
+   * @param {R} request
+   * @param {ResponseToolkit} h
+   */
+  async (request, h) => {
+    /** @type {Registrations} */
+    let registrations
+    try {
+      registrations = await readRegistrations(request)
+    } catch (error) {
+      return readFailure(h, request, error)
+    }
+    const { registrationNumber } = request.params
+    const correction = correctionOf(registrations, registrationNumber)
+    if (correction?.status === 'pending') {
+      return handle(request, h, { correction })
+    }
+    const registration = correction
+      ? null
+      : changesOf(registrations, registrationNumber)
+    if (registration) {
+      return handle(request, h, { registration })
+    }
+    return registrations.ready
+      ? h.redirect(orsUploadRoutes.apply)
+      : toMatching(h)
+  }
+
+/**
+ * Wraps a handler for a registration with changes to apply. A registration
+ * whose changes were sent with an outcome not known goes to its page.
+ *
+ * @template {HapiRequest & { params: RegistrationParams }} R
+ * @param {(request: R, h: ResponseToolkit, registration: RegistrationToCorrect) => Promise<ResponseObject>} handle
+ */
+const forRegistrationToCorrect = (handle) =>
+  forRegistrationPage(
+    /**
+     * @param {R} request
+     * @param {ResponseToolkit} h
+     * @param {RegistrationPage} page
+     */
+    async (request, h, page) =>
+      'registration' in page
+        ? handle(request, h, page.registration)
+        : h.redirect(registrationAddressOf(page.correction.registrationNumber))
+  )
+
+export const orsApplyRegistrationGetController = {
+  /**
+   * Asks the registration service what the registration's changes would do,
+   * or offers to check a registration whose outcome is not known.
+   */
+  handler: forRegistrationPage(async (request, h, page) => {
+    const pageTitle = request.route.settings.app?.pageTitle
+    if ('correction' in page) {
+      return h.view(registrationView, {
+        pageTitle,
+        ...pendingViewOf(page.correction)
+      })
+    }
+    const { registration } = page
+    try {
+      const preview = await previewCorrection(request, registration)
+      return h.view(registrationView, {
+        pageTitle,
+        ...registrationViewOf(registration, { preview })
+      })
+    } catch (error) {
+      logger.error({
+        err: error,
+        message: `Failed to preview the ORS ID changes of registration ${registration.registrationNumber}`
+      })
+      return h.view(registrationView, {
+        pageTitle,
+        ...registrationViewOf(registration, {
+          errors: hasStatus(error, statusCodes.unprocessableEntity)
+            ? refusalMessagesOf(error, registration.changes)
+            : [previewFailureMessage]
+        })
+      })
+    }
+  })
+}
+
+export const orsApplyRegistrationPostController = {
+  /**
+   * Has the registration service apply the registration's changes, provided
+   * they are the changes the person previewed.
+   */
+  handler: forRegistrationToCorrect(
+    /** @param {HapiRequest & { params: RegistrationParams, payload: ApplyPayload }} request */
+    async (request, h, registration) => {
+      const pageTitle = request.route.settings.app?.pageTitle
+      const { registrationNumber } = registration
+      if (request.payload.previewed !== fingerprintOf(registration)) {
+        return h.view(registrationView, {
+          pageTitle,
+          ...registrationViewOf(registration, {
+            errors: [changedSincePreviewMessage],
+            again: previewAgainLink(registrationNumber)
+          })
+        })
+      }
+      try {
+        await applyCorrection(request, registration)
+      } catch (error) {
+        if (
+          hasStatus(error, statusCodes.conflict) &&
+          codeOf(error) === 'correction-exists'
+        ) {
+          return h.redirect(orsUploadRoutes.apply)
+        }
+        logger.error({
+          err: error,
+          message: `Failed to apply the ORS ID changes of registration ${registrationNumber}`
+        })
+        return h.view(registrationView, {
+          pageTitle,
+          ...registrationViewOf(
+            registration,
+            hasStatus(error, statusCodes.unprocessableEntity)
+              ? { errors: refusalMessagesOf(error, registration.changes) }
+              : {
+                  errors: [unknownOutcomeMessage],
+                  again: sendAgainLink(registrationNumber)
+                }
+          )
+        })
+      }
+      return h.redirect(appliedAddressOf(registrationNumber))
+    }
+  )
+}
+
+export const orsSendRegistrationAgainPostController = {
+  /**
+   * Sends the changes of a registration whose outcome is not known again,
+   * which finds out what the registration service did with them.
+   *
+   * @param {HapiRequest & { params: RegistrationParams }} request
+   * @param {ResponseToolkit} h
+   */
+  async handler(request, h) {
+    /** @type {Registrations} */
+    let registrations
+    try {
+      registrations = await readRegistrations(request)
+    } catch (error) {
+      return readFailure(h, request, error)
+    }
+    const correction = correctionOf(
+      registrations,
+      request.params.registrationNumber
+    )
+    if (correction?.status !== 'pending') {
+      return h.redirect(orsUploadRoutes.apply)
+    }
+    const { registrationNumber } = correction
+    try {
+      await sendCorrectionAgain(request, correction)
+    } catch (error) {
+      if (
+        hasStatus(error, statusCodes.conflict) &&
+        codeOf(error) === 'correction-exists'
+      ) {
+        return h.redirect(appliedAddressOf(registrationNumber))
+      }
+      logger.error({
+        err: error,
+        message: `Failed to send the ORS ID changes of registration ${registrationNumber} again`
+      })
+      return h.view(registrationView, {
+        pageTitle: request.route.settings.app?.pageTitle,
+        ...pendingViewOf(
+          correction,
+          hasStatus(error, statusCodes.unprocessableEntity)
+            ? refusalMessagesOf(
+                error,
+                correction.changes.map(({ copy }) => copy)
+              )
+            : [stillUnknownMessage]
+        )
+      })
+    }
+    return h.redirect(appliedAddressOf(registrationNumber))
+  }
+}
