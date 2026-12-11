@@ -289,8 +289,10 @@ docker build --target development --no-cache --tag epr-re-ex-admin-frontend:deve
 Run:
 
 ```bash
-docker run -e PORT=3002 -p 3002:3002 epr-re-ex-admin-frontend:development
+docker run -e PORT=3002 -p 3002:3002 -p 127.0.0.1:9229:9229 epr-re-ex-admin-frontend:development
 ```
+
+Port 9229 is the Node inspector, which has no authentication, so only ever publish it on `127.0.0.1`.
 
 ### Production image
 
