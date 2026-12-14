@@ -1283,7 +1283,7 @@ describe('overseas sites matches integration', () => {
         /^attachment; filename="ors-id-changes-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z\.csv"$/
       )
       expect(payload.replace(/^\uFEFF/, '').split('\n')).toEqual([
-        'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,In period,Operator name,Site name,Site country,Site address',
+        'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Before fix,Operator name,Site name,Site country,Site address',
         'R26ER5000490001ST,A27ER5000490001ST,steel,2027,APP-1,4,007,002,,Yes,Made Up Exports Ltd,Bengal Steelworks,India,'
       ])
     })

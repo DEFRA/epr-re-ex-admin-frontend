@@ -4,7 +4,7 @@ import {
   madeUpReExSite as reExSite
 } from '#server/common/test-helpers/site-match-decisions.js'
 import {
-  isInPeriod,
+  isBeforeFix,
   orsIdChangeList,
   orsIdChangesCsv
 } from './ors-id-changes.js'
@@ -715,21 +715,21 @@ describe('orsIdChangeList', () => {
   })
 })
 
-describe('isInPeriod', () => {
-  test('Should hold an application created before 08:38 UTC on 1 September 2026 in period', () => {
+describe('isBeforeFix', () => {
+  test('Should hold an application created before the fix shipped, at 08:38 UTC on 1 September 2026, as before the fix', () => {
     expect(
-      isInPeriod({ applicationCreatedAt: '2026-09-01T08:37:59.999Z' })
+      isBeforeFix({ applicationCreatedAt: '2026-09-01T08:37:59.999Z' })
     ).toBe(true)
   })
 
-  test('Should hold an application created from 08:38 UTC on 1 September 2026 out of period', () => {
+  test('Should hold an application created from 08:38 UTC on 1 September 2026, when the fix shipped, as not before the fix', () => {
     expect(
-      isInPeriod({ applicationCreatedAt: '2026-09-01T08:38:00.000Z' })
+      isBeforeFix({ applicationCreatedAt: '2026-09-01T08:38:00.000Z' })
     ).toBe(false)
   })
 
-  test('Should hold an application with no creation time in period', () => {
-    expect(isInPeriod({ applicationCreatedAt: null })).toBe(true)
+  test('Should hold an application with no creation time as before the fix', () => {
+    expect(isBeforeFix({ applicationCreatedAt: null })).toBe(true)
   })
 })
 
@@ -787,7 +787,7 @@ describe('orsIdChangesCsv', () => {
     ])
 
     expect(csv.replace(/^\uFEFF/, '').split('\n')).toEqual([
-      'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,In period,Operator name,Site name,Site country,Site address',
+      'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Before fix,Operator name,Site name,Site country,Site address',
       'R26ER5000490001ST,A27ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Yes,Made Up Exports Ltd,Bengal Steelworks,India,"12 Mill Road, Kolkata, India"',
       'R26ER5000490001ST,,,2027,,5,002,,,Yes,Made Up Exports Ltd,,,',
       'R26ER5000490001ST,,glass_re_melt,2027,APP-2,6,003,004,2026-09-02T14:05:00.000Z,No,Made Up Exports Ltd,,,'
