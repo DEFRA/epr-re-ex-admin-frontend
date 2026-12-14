@@ -38,18 +38,43 @@ import { chosenCopyOf } from './site-match-decisions.js'
  */
 
 /**
- * A registration whose ORS ID changes were sent to the registration service,
- * as epr-backend records it. A pending correction's outcome is not known,
- * because the registration service did not answer, and sending the same
- * changes again finds it out. A corrected one is as the registration service
- * answered.
+ * What applying its registration's changes did to one 2026 site, as
+ * epr-backend records it on the site: the request that sent them, the moves
+ * of the site's copies, and who sent them and when. A pending application's
+ * outcome is not known, because the registration service did not answer. A
+ * refused one changed nothing.
+ * @typedef {{
+ *   status: 'pending' | 'applied' | 'refused',
+ *   requestId: string,
+ *   moves: { copy: ChosenCopy, from: string, to: string | null }[],
+ *   appliedBy: Person,
+ *   appliedAt: string
+ * }} Application
+ */
+
+/**
+ * A 2026 site whose registration's changes were sent, as the overseas site
+ * match decisions list gives it.
  * @typedef {{
  *   organisationNumber: string,
  *   registrationNumber: string,
- *   status: 'pending' | 'corrected',
+ *   orsId: string,
+ *   application: Application
+ * }} AppliedSite
+ */
+
+/**
+ * A registration whose ORS ID changes were sent to the registration service
+ * in its latest request that was not refused. A pending correction's outcome
+ * is not known, and sending the same changes again finds it out. An applied
+ * one is as the registration service answered.
+ * @typedef {{
+ *   organisationNumber: string,
+ *   registrationNumber: string,
+ *   status: 'pending' | 'applied',
  *   changes: RecordedChange[],
- *   correctedBy: Person,
- *   correctedAt: string
+ *   appliedBy: Person,
+ *   appliedAt: string
  * }} Correction
  */
 
@@ -74,6 +99,21 @@ import { chosenCopyOf } from './site-match-decisions.js'
 /**
  * What the registration service says a registration's changes would do.
  * @typedef {{ pairs: PairOutcome[], warnings: Warning[] }} CorrectionPreview
+ */
+
+/**
+ * An application whose sites the registration service changed.
+ * @typedef {{
+ *   year: number,
+ *   applicationReference?: string,
+ *   accreditationNumber?: string
+ * }} ChangedApplication
+ */
+
+/**
+ * What the registration service says it did beyond each site's record, which
+ * epr-backend does not keep.
+ * @typedef {{ warnings: Warning[], applications: ChangedApplication[] }} AppliedAnswer
  */
 
 const correctionsPath = '/ors-id-corrections'
@@ -169,18 +209,68 @@ const correctionOfRegistration = ({
 })
 
 /**
- * Every registration whose changes have been sent to the registration
- * service.
+ * The registration's latest request that was not refused, and its sites.
  *
- * @param {HapiRequest} request
- * @returns {Promise<Correction[]>}
+ * @param {AppliedSite[]} sites - one registration's sites
  */
-export const fetchCorrections = async (request) => {
-  /** @type {{ data: { attributes: Correction }[] }} */
-  const { data } = await fetchJsonFromBackend(request, correctionsPath, {
-    headers: { Accept: jsonApiMediaType }
-  })
-  return data.map(({ attributes }) => attributes)
+const latestRequestOf = (sites) => {
+  const sent = sites.filter(
+    ({ application }) => application.status !== 'refused'
+  )
+  const [latest] = sent
+    .map(({ application }) => application)
+    .sort((a, b) => b.appliedAt.localeCompare(a.appliedAt))
+  return latest
+    ? sent.filter(
+        ({ application }) => application.requestId === latest.requestId
+      )
+    : []
+}
+
+/**
+ * @param {AppliedSite[]} sites - the sites one request moved
+ * @returns {Correction}
+ */
+const correctionOfSites = (sites) => {
+  const [{ organisationNumber, registrationNumber, application }] = sites
+  return {
+    organisationNumber,
+    registrationNumber,
+    status: sites.some((site) => site.application.status === 'pending')
+      ? 'pending'
+      : 'applied',
+    changes: sites.flatMap((site) =>
+      site.application.moves.map(({ copy, from, to }) => ({
+        copy,
+        currentOrsId: from,
+        newOrsId: to
+      }))
+    ),
+    appliedBy: application.appliedBy,
+    appliedAt: application.appliedAt
+  }
+}
+
+/**
+ * Each registration whose changes have been sent to the registration service,
+ * from what epr-backend records on its sites.
+ *
+ * @param {AppliedSite[]} sites
+ * @returns {Correction[]}
+ */
+export const correctionsOf = (sites) => {
+  /** @type {Map<string, AppliedSite[]>} */
+  const byRegistration = new Map()
+  for (const site of sites) {
+    byRegistration.set(site.registrationNumber, [
+      ...(byRegistration.get(site.registrationNumber) ?? []),
+      site
+    ])
+  }
+  return [...byRegistration.values()]
+    .map(latestRequestOf)
+    .filter((latest) => latest.length > 0)
+    .map(correctionOfSites)
 }
 
 /**
@@ -203,20 +293,31 @@ export const previewCorrection = async (request, registration) => {
 }
 
 /**
- * Has the registration service apply a registration's changes, which
- * epr-backend records.
+ * Sends the changes to epr-backend, which has the registration service apply
+ * them and records on each site what that did.
+ *
+ * @param {HapiRequest} request
+ * @param {CorrectionToSend} correction
+ * @returns {Promise<AppliedAnswer>}
+ */
+const sendCorrection = async (request, correction) => {
+  /** @type {{ meta: AppliedAnswer }} */
+  const { meta } = await fetchJsonFromBackend(
+    request,
+    correctionsPath,
+    writeOf('orsIdCorrections', correction)
+  )
+  return { warnings: meta.warnings, applications: meta.applications }
+}
+
+/**
+ * Has the registration service apply a registration's changes.
  *
  * @param {HapiRequest} request
  * @param {RegistrationToCorrect} registration
- * @returns {Promise<void>}
  */
-export const applyCorrection = async (request, registration) => {
-  await fetchJsonFromBackend(
-    request,
-    correctionsPath,
-    writeOf('orsIdCorrections', correctionOfRegistration(registration))
-  )
-}
+export const applyCorrection = (request, registration) =>
+  sendCorrection(request, correctionOfRegistration(registration))
 
 /**
  * Sends a pending correction's changes again, which finds out what the
@@ -224,12 +325,6 @@ export const applyCorrection = async (request, registration) => {
  *
  * @param {HapiRequest} request
  * @param {Correction} correction
- * @returns {Promise<void>}
  */
-export const sendCorrectionAgain = async (request, correction) => {
-  await fetchJsonFromBackend(
-    request,
-    correctionsPath,
-    writeOf('orsIdCorrections', correction)
-  )
-}
+export const sendCorrectionAgain = (request, correction) =>
+  sendCorrection(request, correction)

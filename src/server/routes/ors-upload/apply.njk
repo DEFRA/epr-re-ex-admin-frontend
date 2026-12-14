@@ -25,6 +25,26 @@
 
         <h1 class="govuk-heading-xl">{{ pageTitle }}</h1>
 
+        {% if outcome and outcome.warnings.length %}
+          <h2 class="govuk-heading-m">Problems on other sites</h2>
+          <p class="govuk-body">The registration service found these problems on sites the changes did not touch. They did not stop the changes.</p>
+          <ul class="govuk-list govuk-list--bullet" data-testid="applied-warnings">
+            {% for warning in outcome.warnings %}
+              <li>{{ warning }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+
+        {% if outcome and outcome.applications.length %}
+          <h2 class="govuk-heading-m">Applications changed</h2>
+          <p class="govuk-body">The registration service changed the sites of these applications, by year, application reference and accreditation number.</p>
+          <ul class="govuk-list govuk-list--bullet" data-testid="applied-applications">
+            {% for application in outcome.applications %}
+              <li>{{ application }}</li>
+            {% endfor %}
+          </ul>
+        {% endif %}
+
         {% if rows and not ready %}
           {{ govukInsetText({
             html: 'Registrations with changes still to apply show here once every site in the <a href="' + matchingUrl + '" class="govuk-link">matching</a> is decided.',

@@ -18,21 +18,43 @@ import {
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  * @import { InvestigationFlag, RecordedDecision } from './site-match-decisions.js'
+ * @import { AppliedSite } from './ors-id-corrections.js'
  */
 
 /**
- * Every person's decision, as the backend serves it in JSON:API.
- * @typedef {{ data: { attributes: RecordedDecision }[] }} SiteMatchDecisionsDocument
+ * What the backend records on a 2026 site: a person's decision, what applying
+ * its registration's ORS ID changes did to it, or both.
+ * @typedef {(RecordedDecision & { application?: AppliedSite['application'] })
+ *   | AppliedSite} SiteRecord
  */
 
 /**
- * The sites both services hold for a year, and the decisions and
- * investigation flags that apply to them.
+ * Every site's record, as the backend serves it in JSON:API.
+ * @typedef {{ data: { attributes: SiteRecord }[] }} SiteMatchDecisionsDocument
+ */
+
+/**
+ * @param {SiteRecord} record
+ * @returns {record is RecordedDecision}
+ */
+const isDecided = (record) => 'decidedBy' in record
+
+/**
+ * @param {SiteRecord} record
+ * @returns {record is AppliedSite}
+ */
+const isApplied = (record) => record.application !== undefined
+
+/**
+ * The sites both services hold for a year, the decisions and investigation
+ * flags that apply to them, and the sites whose registration's ORS ID changes
+ * were sent.
  * @typedef {{
  *   reExRows: OverseasSiteRow[],
  *   registrationServiceRows: RegistrationServiceSiteRow[],
  *   decisions: SiteMatchDecision[],
- *   flags: InvestigationFlag[]
+ *   flags: InvestigationFlag[],
+ *   appliedSites: AppliedSite[]
  * }} SitesToMatch
  */
 
@@ -88,7 +110,8 @@ const fetchRegistrationServiceSites = (request) =>
 
 /**
  * Reads the sites both services hold for a year. A person's decisions and
- * flags apply only to the year of the sites they decide on.
+ * flags, and what applying did to the sites, belong only to the year of the
+ * sites they decide on.
  *
  * @param {HapiRequest} request
  * @param {string} year
@@ -101,13 +124,14 @@ export const fetchSitesToMatch = async (request, year) => {
     fetchRegistrationServiceSites(request),
     fetchJsonFromBackend(request, siteMatchDecisionsPath)
   ])
+  const records =
+    year === yearOfDecidedSites
+      ? recorded.data.map(({ attributes }) => attributes)
+      : []
   return {
     reExRows: reEx.rows,
     registrationServiceRows: registrationService.rows,
-    ...decisionsAndFlagsOf(
-      year === yearOfDecidedSites
-        ? recorded.data.map(({ attributes }) => attributes)
-        : []
-    )
+    ...decisionsAndFlagsOf(records.filter(isDecided)),
+    appliedSites: records.filter(isApplied)
   }
 }

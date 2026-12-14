@@ -9,7 +9,7 @@ import { orsUploadRoutes } from './constants.js'
 import { isInPeriod, orsIdChangeList } from './ors-id-changes.js'
 import {
   applyCorrection,
-  fetchCorrections,
+  correctionsOf,
   fingerprintOf,
   previewCorrection,
   registrationsToCorrect,
@@ -21,7 +21,7 @@ import { fetchSitesToMatch } from './sites-to-match.js'
 /**
  * @import { ResponseObject, ResponseToolkit } from '@hapi/hapi'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
- * @import { Correction, CorrectionPreview, RegistrationToCorrect } from './ors-id-corrections.js'
+ * @import { AppliedAnswer, Correction, CorrectionPreview, RegistrationToCorrect, Warning } from './ors-id-corrections.js'
  * @import { OrsIdChange } from './ors-id-changes.js'
  */
 
@@ -44,6 +44,14 @@ import { fetchSitesToMatch } from './sites-to-match.js'
  */
 
 /** @typedef {{ text: string, href: string }} Link */
+
+/**
+ * What the registration service said when it applied a registration's
+ * changes, kept in the session until the list shows it.
+ * @typedef {AppliedAnswer & { registrationNumber: string }} AppliedOutcome
+ */
+
+const appliedOutcomeKey = 'orsIdChangesApplied'
 
 const logger = createLogger()
 
@@ -89,13 +97,12 @@ const sendAgainAddressOf = (registrationNumber) =>
  * @returns {Promise<Registrations>}
  */
 const readRegistrations = async (request) => {
-  const list = orsIdChangeList(
-    await fetchSitesToMatch(request, yearOfDecidedSites)
-  )
+  const sites = await fetchSitesToMatch(request, yearOfDecidedSites)
+  const list = orsIdChangeList(sites)
   return {
     ready: list.ready,
     toCorrect: list.ready ? registrationsToCorrect(list.changes) : [],
-    corrections: await fetchCorrections(request)
+    corrections: correctionsOf(sites.appliedSites)
   }
 }
 
@@ -126,14 +133,14 @@ const changesOf = ({ toCorrect }, registrationNumber) =>
   ) ?? null
 
 /** @param {Correction} correction */
-const senderOf = ({ correctedBy }) => correctedBy.name ?? correctedBy.email
+const senderOf = ({ appliedBy }) => appliedBy.name ?? appliedBy.email
 
 /**
  * @param {Correction} correction
  * @param {RegistrationToCorrect | null} remaining - its changes still to apply
  */
 const correctionStatusText = (correction, remaining) => {
-  const sent = `${senderOf(correction)} on ${formatDateTime(correction.correctedAt)}`
+  const sent = `${senderOf(correction)} on ${formatDateTime(correction.appliedAt)}`
   if (correction.status === 'pending') {
     return `Outcome not known: sent by ${sent}`
   }
@@ -299,13 +306,6 @@ const refusalMessagesOf = (error, copies) => {
 }
 
 /**
- * The code of the first error in epr-backend's refusal, if it gives one.
- *
- * @param {Boom.Boom} error
- */
-const codeOf = (error) => errorsIn(error.output.payload)[0]?.code
-
-/**
  * @param {unknown} error
  * @param {number} status
  * @returns {error is Boom.Boom}
@@ -362,9 +362,7 @@ const registrationViewOf = (
           { text: outcome },
           { text: years.join(', ') }
         ]),
-        warnings: preview.warnings.map(({ code, detail, orsIds }) =>
-          [detail ?? code, orsIds?.join(', ')].filter(Boolean).join(': ')
-        )
+        warnings: preview.warnings.map(warningText)
       }
     : null
 })
@@ -382,7 +380,7 @@ const pendingViewOf = (correction, errors = []) => ({
   errorList: errors.map((text) => ({ text })),
   pending: {
     sentBy: senderOf(correction),
-    sentAt: formatDateTime(correction.correctedAt),
+    sentAt: formatDateTime(correction.appliedAt),
     sendAgainUrl: sendAgainAddressOf(correction.registrationNumber),
     changeRows: correction.changes.map(({ copy, currentOrsId, newOrsId }) => [
       { text: String(copy.year) },
@@ -393,6 +391,42 @@ const pendingViewOf = (correction, errors = []) => ({
     ])
   }
 })
+
+/** @param {Warning} warning */
+const warningText = ({ code, detail, orsIds }) =>
+  [detail ?? code, orsIds?.join(', ')].filter(Boolean).join(': ')
+
+/**
+ * What the list shows of what the registration service said when it applied
+ * a registration's changes.
+ *
+ * @param {AppliedOutcome} outcome
+ */
+const outcomeViewOf = ({ warnings, applications }) => ({
+  warnings: warnings.map(warningText),
+  applications: applications.map(
+    ({ year, applicationReference, accreditationNumber }) =>
+      [year, applicationReference, accreditationNumber]
+        .filter(Boolean)
+        .join(', ')
+  )
+})
+
+/**
+ * Keeps what the registration service said until the list shows it, and goes
+ * to the list.
+ *
+ * @param {HapiRequest} request
+ * @param {ResponseToolkit} h
+ * @param {string} registrationNumber
+ * @param {AppliedAnswer} answer
+ */
+const toAppliedList = (request, h, registrationNumber, answer) => {
+  /** @type {AppliedOutcome} */
+  const outcome = { registrationNumber, ...answer }
+  request.yar.set(appliedOutcomeKey, outcome)
+  return h.redirect(appliedAddressOf(registrationNumber))
+}
 
 /** @param {string} registrationNumber */
 const sendAgainLink = (registrationNumber) => ({
@@ -435,13 +469,18 @@ export const orsApplyListGetController = {
       const appliedCorrection = applied
         ? correctionOf(registrations, applied)
         : null
+      /** @type {AppliedOutcome | null} */
+      const outcome = request.yar.get(appliedOutcomeKey, true)
+      const isApplied =
+        appliedCorrection !== null && appliedCorrection.status !== 'pending'
       return h.view(listView, {
         pageTitle: request.route.settings.app?.pageTitle,
         matchingUrl,
         ready: registrations.ready,
-        applied:
-          appliedCorrection && appliedCorrection.status !== 'pending'
-            ? applied
+        applied: isApplied ? applied : null,
+        outcome:
+          isApplied && outcome && outcome.registrationNumber === applied
+            ? outcomeViewOf(outcome)
             : null,
         rows: registrationRows(registrations)
       })
@@ -572,15 +611,11 @@ export const orsApplyRegistrationPostController = {
           })
         })
       }
+      /** @type {AppliedAnswer} */
+      let answer
       try {
-        await applyCorrection(request, registration)
+        answer = await applyCorrection(request, registration)
       } catch (error) {
-        if (
-          hasStatus(error, statusCodes.conflict) &&
-          codeOf(error) === 'correction-exists'
-        ) {
-          return h.redirect(orsUploadRoutes.apply)
-        }
         logger.error({
           err: error,
           message: `Failed to apply the ORS ID changes of registration ${registrationNumber}`
@@ -598,7 +633,7 @@ export const orsApplyRegistrationPostController = {
           )
         })
       }
-      return h.redirect(appliedAddressOf(registrationNumber))
+      return toAppliedList(request, h, registrationNumber, answer)
     }
   )
 }
@@ -627,15 +662,11 @@ export const orsSendRegistrationAgainPostController = {
       return h.redirect(orsUploadRoutes.apply)
     }
     const { registrationNumber } = correction
+    /** @type {AppliedAnswer} */
+    let answer
     try {
-      await sendCorrectionAgain(request, correction)
+      answer = await sendCorrectionAgain(request, correction)
     } catch (error) {
-      if (
-        hasStatus(error, statusCodes.conflict) &&
-        codeOf(error) === 'correction-exists'
-      ) {
-        return h.redirect(appliedAddressOf(registrationNumber))
-      }
       logger.error({
         err: error,
         message: `Failed to send the ORS ID changes of registration ${registrationNumber} again`
@@ -653,6 +684,6 @@ export const orsSendRegistrationAgainPostController = {
         )
       })
     }
-    return h.redirect(appliedAddressOf(registrationNumber))
+    return toAppliedList(request, h, registrationNumber, answer)
   }
 }

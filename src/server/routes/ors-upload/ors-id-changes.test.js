@@ -9,8 +9,6 @@ import {
   orsIdChangesCsv
 } from './ors-id-changes.js'
 
-/** @import { SitesToMatch } from './sites-to-match.js' */
-
 const gangesMetals = {
   overseasReprocessorName: 'Ganges Metals',
   addressLine1: '3 River Street'
@@ -29,7 +27,7 @@ const indusRecycling = {
 const secondRegistration = 'R26ER5000490002ST'
 
 /**
- * @param {SitesToMatch} sites
+ * @param {Parameters<typeof orsIdChangeList>[0]} sites
  */
 const changesOf = (sites) => {
   const list = orsIdChangeList(sites)

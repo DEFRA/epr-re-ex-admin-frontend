@@ -85,17 +85,71 @@ const steelPreview = {
 const paperCorrection = {
   organisationNumber: '500050',
   registrationNumber: 'R26ER5000500001PA',
-  status: 'corrected',
+  status: 'applied',
   changes: [
     { copy: { year: 2027, siteId: 2 }, currentOrsId: '008', newOrsId: '003' }
   ],
-  correctedBy: {
+  appliedBy: {
     id: 'user-2',
     email: 'maintainer@example.com',
     name: 'Ann Maintainer'
   },
-  correctedAt: '2026-12-10T10:30:00.000Z'
+  appliedAt: '2026-12-10T10:30:00.000Z'
 }
+
+/**
+ * The records epr-backend keeps of a correction, one on each site its changes
+ * take an ORS ID to or move a copy off.
+ *
+ * @param {Correction} correction
+ */
+const recordsOf = ({
+  organisationNumber,
+  registrationNumber,
+  status,
+  changes,
+  appliedBy,
+  appliedAt
+}) => {
+  /** @type {Map<string, { copy: object, from: string, to: string | null }[]>} */
+  const movesBySite = new Map()
+  for (const { copy, currentOrsId, newOrsId } of changes) {
+    const orsId = newOrsId ?? currentOrsId
+    movesBySite.set(orsId, [
+      ...(movesBySite.get(orsId) ?? []),
+      { copy, from: currentOrsId, to: newOrsId }
+    ])
+  }
+  return [...movesBySite].map(([orsId, moves]) => ({
+    attributes: {
+      organisationNumber,
+      registrationNumber,
+      orsId,
+      application: {
+        status,
+        requestId: `request-of-${registrationNumber}`,
+        moves,
+        appliedBy,
+        appliedAt
+      }
+    }
+  }))
+}
+
+/** What the registration service says it did beyond each site's record. */
+const appliedAnswer = {
+  requestId: 'request-1',
+  released: [],
+  warnings: [],
+  applications: []
+}
+
+/** @param {object} [meta] */
+const appliedOf = (meta = appliedAnswer) =>
+  HttpResponse.json(
+    { data: [], meta },
+    { headers: { 'content-type': jsonApi } }
+  )
 
 /**
  * epr-backend's preview, with what the registration service says it would do.
@@ -192,11 +246,7 @@ describe('apply the ORS ID changes integration', () => {
     registrationService = registrationServiceSites,
     corrections = [],
     preview = () => previewOf(steelPreview),
-    apply = () =>
-      HttpResponse.json(
-        { data: { type: 'orsIdCorrections', id: 'x', attributes: {} } },
-        { status: statusCodes.created, headers: { 'content-type': jsonApi } }
-      )
+    apply = () => appliedOf()
   } = {}) => {
     /** @type {Write[]} */
     const writes = []
@@ -216,15 +266,9 @@ describe('apply the ORS ID changes integration', () => {
         () => HttpResponse.json({ rows: registrationService })
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
-        HttpResponse.json(
-          { data: [] },
-          { headers: { 'content-type': jsonApi } }
-        )
-      ),
-      http.get(`${backendUrl}/ors-id-corrections`, () =>
         Array.isArray(corrections)
           ? HttpResponse.json(
-              { data: corrections.map((attributes) => ({ attributes })) },
+              { data: corrections.flatMap(recordsOf) },
               { headers: { 'content-type': jsonApi } }
             )
           : new HttpResponse(null, { status: corrections })
@@ -275,7 +319,27 @@ describe('apply the ORS ID changes integration', () => {
       headers: { cookie },
       payload: { crumb, previewed: fingerprint }
     })
-    return { $: cheerio.load(result), statusCode, headers }
+    return { $: cheerio.load(result), statusCode, headers, cookie }
+  }
+
+  /**
+   * The cookies a browser holds after a response that may set some, each
+   * one set replacing the one of its name.
+   *
+   * @param {string} cookie - the cookies it sent
+   * @param {Record<string, unknown>} headers - the response's headers
+   */
+  const cookiesAfter = (cookie, headers) => {
+    const set = [headers['set-cookie'] ?? []]
+      .flat()
+      .map((setCookie) => String(setCookie).split(';')[0])
+    /** @param {string} pair */
+    const nameOf = (pair) => pair.split('=')[0].trim()
+    const replaced = new Set(set.map(nameOf))
+    return [
+      ...cookie.split(';').filter((pair) => !replaced.has(nameOf(pair))),
+      ...set
+    ].join('; ')
   }
 
   /** @param {string} registrationNumber */
@@ -380,7 +444,7 @@ describe('apply the ORS ID changes integration', () => {
         corrections: [
           {
             ...paperCorrection,
-            correctedBy: { id: 'user-3', email: 'nameless@example.com' }
+            appliedBy: { id: 'user-3', email: 'nameless@example.com' }
           }
         ]
       })
@@ -752,21 +816,64 @@ describe('apply the ORS ID changes integration', () => {
       ])
     })
 
-    test('Should go back to the list when someone has already applied them', async () => {
+    test('Should show on the list what the registration service said beyond the changes, once', async () => {
       stubBackend({
         apply: () =>
-          refusal(409, [
-            {
-              code: 'correction-exists',
-              title: "The registration's ORS IDs have already been corrected"
-            }
-          ])
+          appliedOf({
+            ...appliedAnswer,
+            warnings: [
+              {
+                code: 'duplicate_ors_id',
+                detail: 'Two sites hold 005',
+                orsIds: ['005']
+              },
+              { code: 'missing_address' }
+            ],
+            applications: [
+              {
+                year: 2027,
+                applicationReference: 'APP-1',
+                accreditationNumber: 'A27ER5000490001ST'
+              },
+              { year: 2028 }
+            ]
+          })
       })
+      const { headers, cookie } = await apply('R26ER5000490001ST')
+      stubBackend({
+        corrections: [
+          {
+            ...paperCorrection,
+            organisationNumber: '500049',
+            registrationNumber: 'R26ER5000490001ST'
+          }
+        ]
+      })
+      /** @param {string} cookies */
+      const listWith = async (cookies) => {
+        const response = await server.inject({
+          method: 'GET',
+          url: `${listPath}?applied=R26ER5000490001ST`,
+          auth,
+          headers: { cookie: cookies }
+        })
+        return {
+          $: cheerio.load(response.result),
+          cookies: cookiesAfter(cookies, response.headers)
+        }
+      }
 
-      const { statusCode, headers } = await apply('R26ER5000490001ST')
+      const first = await listWith(cookiesAfter(cookie, headers))
+      const second = await listWith(first.cookies)
 
-      expect(statusCode).toBe(statusCodes.found)
-      expect(headers.location).toBe(listPath)
+      expect(textsOf(first.$, '[data-testid="applied-warnings"] li')).toEqual([
+        'Two sites hold 005: 005',
+        'missing_address'
+      ])
+      expect(
+        textsOf(first.$, '[data-testid="applied-applications"] li')
+      ).toEqual(['2027, APP-1, A27ER5000490001ST', '2028'])
+      expect(second.$('[data-testid="applied-warnings"]')).toHaveLength(0)
     })
 
     test('Should give each reason epr-backend refuses the changes for once, naming the sites it concerns', async () => {
@@ -1056,24 +1163,6 @@ describe('apply the ORS ID changes integration', () => {
           }
         }
       ])
-    })
-
-    test('Should go back to the list saying they are applied when someone else found out meanwhile', async () => {
-      stubBackend({
-        corrections: [paperPending],
-        apply: () =>
-          refusal(409, [
-            {
-              code: 'correction-exists',
-              title: "The registration's ORS IDs have already been corrected"
-            }
-          ])
-      })
-
-      const { statusCode, headers } = await sendAgain('R26ER5000500001PA')
-
-      expect(statusCode).toBe(statusCodes.found)
-      expect(headers.location).toBe(`${listPath}?applied=R26ER5000500001PA`)
     })
 
     test('Should give the registration service’s refusal, naming the site, and offer to send them again', async () => {

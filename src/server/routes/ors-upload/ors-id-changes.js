@@ -162,7 +162,7 @@ const orsIdChangesOf = (reExRows, matches, accreditationNumberOf) => {
  * a decision chose still exists. Only a missing copy that a person can decide
  * again holds the list back.
  *
- * @param {SitesToMatch} sites - the 2026 sites, and every decision on them
+ * @param {Omit<SitesToMatch, 'appliedSites'>} sites - the 2026 sites, and every decision on them
  * @returns {OrsIdChangeList}
  */
 export const orsIdChangeList = ({
