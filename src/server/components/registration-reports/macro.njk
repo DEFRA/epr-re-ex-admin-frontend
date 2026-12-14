@@ -14,6 +14,9 @@
             {% if row.unsubmitUrl %}
               <br><a class="govuk-link govuk-link--no-visited-state" href="{{ row.unsubmitUrl }}">Unsubmit</a>
             {% endif %}
+            {% if row.reasonsUrl %}
+              <br><a class="govuk-link govuk-link--no-visited-state" href="{{ row.reasonsUrl }}">View reasons</a>
+            {% endif %}
           {% endset %}
           {% set tableRows = tableRows.concat([[
             { text: row.formattedPeriod },

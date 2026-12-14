@@ -122,3 +122,9 @@ export const summaryLogUrl = (keys) =>
  */
 export const reportUnsubmitUrl = (params) =>
   `${reportSubmissionUrl(params)}/unsubmit`
+
+/**
+ * @param {PeriodSubmissionParams} params
+ */
+export const reportResubmissionReasonsUrl = (params) =>
+  `${reportSubmissionUrl(params)}/resubmission-reasons`

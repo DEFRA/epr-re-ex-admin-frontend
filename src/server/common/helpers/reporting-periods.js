@@ -20,7 +20,8 @@ const periodKey = (period) =>
  * @returns {Array<Record<string, any> & {
  *   formattedPeriod: string,
  *   isFlaggedForResubmission: boolean,
- *   isSuperseded: boolean
+ *   isSuperseded: boolean,
+ *   latestSubmittedSubmissionNumber: number | undefined
  * }>}
  */
 export const toReportingPeriods = (reportingPeriods) => {
@@ -50,6 +51,9 @@ export const toReportingPeriods = (reportingPeriods) => {
       period.submissionNumber <
         latestSubmittedSubmission.get(periodKey(period)),
     isFlaggedForResubmission: periodsRequiringResubmission.has(
+      periodKey(period)
+    ),
+    latestSubmittedSubmissionNumber: latestSubmittedSubmission.get(
       periodKey(period)
     )
   }))
