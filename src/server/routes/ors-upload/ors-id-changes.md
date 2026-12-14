@@ -1,6 +1,6 @@
 # About the ORS ID changes list
 
-The list shows every overseas reprocessing site (ORS) whose ORS ID will change in the registration service. Most changes give a site back the ORS ID it has in 2026, which is the one operators use in their summary logs. The rest move a copy of a site off an ORS ID that a different site holds in 2026. Please read each row and mark any change that should not be made.
+The list shows every overseas reprocessing site (ORS) whose ORS ID will change in the registration service. Each change either gives a copy of a site the ORS ID the site has in 2026, which is the one operators use in their summary logs, or moves a copy off an ORS ID that a different site holds in 2026. Please read each row and mark any change that should not be made.
 
 ## What a row is
 
@@ -15,7 +15,7 @@ The registration service keeps a separate copy of a site on every application th
 - **Application reference.** The reference of that application. It is blank where the registration service holds no reference for it.
 - **Site ID.** The registration service's identifier for this copy of the site. It tells two copies apart when the other columns match.
 - **Current ORS ID.** The ORS ID this copy has in the registration service today. It is blank where this copy has no ORS ID.
-- **New ORS ID.** The ORS ID this copy will have, which is the site's 2026 ORS ID. A blank means that a different site in the same registration holds this ORS ID in 2026, so this copy gives it up. The registration service then gives this copy a new ORS ID of its own.
+- **New ORS ID.** The ORS ID this copy will have, which is the site's 2026 ORS ID. A blank means that a different site in the same registration holds this copy's current ORS ID in 2026, so this copy gives it up. The registration service then gives this copy a new ORS ID of its own.
 - **Application created.** The date and time the application was created. It is blank for applications created before the registration service started recording that.
 - **In period.** Yes where the application was created before 08:38 UTC on 1 September 2026, or has no creation date. No otherwise.
 - **Operator name.** The operator that holds the registration.
