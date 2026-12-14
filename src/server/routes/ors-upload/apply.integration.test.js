@@ -542,7 +542,7 @@ describe('apply the ORS ID changes integration', () => {
         }
       ])
       expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
-        '2027 APP-1 In period 4 Bengal Steelworks 007 002'
+        '2027 APP-1 Before fix 4 Bengal Steelworks 007 002'
       ])
       expect(textsOf($, '[data-testid="outcome"] tbody tr')).toEqual([
         '007 002 corrected 2027'
@@ -595,7 +595,7 @@ describe('apply the ORS ID changes integration', () => {
         }
       })
       expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
-        '2027 In period 2 Andes Paper 008 003'
+        '2027 Before fix 2 Andes Paper 008 003'
       ])
     })
 
@@ -639,8 +639,8 @@ describe('apply the ORS ID changes integration', () => {
         }
       })
       expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
-        '2027 APP-1 In period 4 Bengal Steelworks 002',
-        '2027 APP-1 In period 5 002 A new one'
+        '2027 APP-1 Before fix 4 Bengal Steelworks 002',
+        '2027 APP-1 Before fix 5 002 A new one'
       ])
       expect(textsOf($, '[data-testid="outcome"] tbody tr')).toEqual([
         '002 011 generated 2026, 2027'
@@ -671,11 +671,11 @@ describe('apply the ORS ID changes integration', () => {
       const { $ } = await getPage(registrationPath('R26ER5000490001ST'))
 
       expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
-        '2027 APP-1 14 August 2026 at 9:30am In period 4 Bengal Steelworks 007 002',
+        '2027 APP-1 14 August 2026 at 9:30am Before fix 4 Bengal Steelworks 007 002',
         '2027 APP-1 2 September 2026 at 2:05pm 5 Volga Fibres 002 A new one'
       ])
       expect(textsOf($, '[data-testid="changes"] tbody tr .govuk-tag')).toEqual(
-        ['In period']
+        ['Before fix']
       )
     })
 

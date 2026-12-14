@@ -6,7 +6,7 @@ import { formatDateTime } from '#server/common/helpers/formatters.js'
 import { createLogger } from '#server/common/helpers/logging/logger.js'
 import { reportUrlForYear } from '#server/common/helpers/report-year.js'
 import { orsUploadRoutes } from './constants.js'
-import { isInPeriod, orsIdChangeList } from './ors-id-changes.js'
+import { isBeforeFix, orsIdChangeList } from './ors-id-changes.js'
 import {
   applyCorrection,
   correctionsOf,
@@ -313,11 +313,12 @@ const refusalMessagesOf = (error, copies) => {
 const hasStatus = (error, status) =>
   Boom.isBoom(error) && error.output.statusCode === status
 
-const inPeriodTag =
-  '<strong class="govuk-tag govuk-tag--yellow">In period</strong>'
+const beforeFixTag =
+  '<strong class="govuk-tag govuk-tag--yellow">Before fix</strong>'
 
 /**
- * When the change's application was created, marked where it is in period.
+ * When the change's application was created, marked where that was before the
+ * fix.
  *
  * @param {Pick<OrsIdChange, 'applicationCreatedAt'>} change
  */
@@ -326,8 +327,8 @@ const createdCellOf = (change) => {
   const created = applicationCreatedAt
     ? escapeHtml(formatDateTime(applicationCreatedAt))
     : ''
-  return isInPeriod(change)
-    ? { html: [created, inPeriodTag].filter(Boolean).join(' ') }
+  return isBeforeFix(change)
+    ? { html: [created, beforeFixTag].filter(Boolean).join(' ') }
     : { html: created }
 }
 
