@@ -27,6 +27,6 @@ A row with a blank New ORS ID goes with any row in the same registration whose N
 
 ## What "In period" means
 
-Only the ORS IDs that the registration service got wrong should be corrected. The registration service made those mistakes when it copied an application's sites, until a fix reached production at 08:38 UTC on 1 September 2026. A copy on an application created before then is the most likely to carry a wrong ORS ID, so the list marks it Yes. A row marked No that has a New ORS ID most likely shows a change the operator made themselves, so it is likely one to mark as not to be made. A row with a blank New ORS ID follows the rows it goes with, whatever its In period marking.
+Only the ORS IDs that the registration service got wrong should be corrected. The registration service made those mistakes when it copied an application's sites, until a fix reached production at 08:38 UTC on 1 September 2026. A copy on an application created before then is the most likely to carry a wrong ORS ID, so the list marks it Yes. A change marked No is unsure. A row with a blank New ORS ID follows the rows it goes with, whatever its In period marking.
 
 The column only marks rows. It does not leave any change out of the list.
