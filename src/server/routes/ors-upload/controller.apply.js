@@ -454,6 +454,18 @@ const readFailure = (h, request, error) => {
   })
 }
 
+/**
+ * The outcome to show beside the registration the list shows applied, when it
+ * is that registration's.
+ *
+ * @param {AppliedOutcome | null} outcome
+ * @param {string} registrationNumber
+ */
+const outcomeShownFor = (outcome, registrationNumber) =>
+  outcome?.registrationNumber === registrationNumber
+    ? outcomeViewOf(outcome)
+    : null
+
 export const orsApplyListGetController = {
   /**
    * @param {HapiRequest & { query: { applied?: string } }} request
@@ -478,10 +490,9 @@ export const orsApplyListGetController = {
         matchingUrl,
         ready: registrations.ready,
         applied: isApplied ? applied : null,
-        outcome:
-          isApplied && outcome && outcome.registrationNumber === applied
-            ? outcomeViewOf(outcome)
-            : null,
+        outcome: isApplied
+          ? outcomeShownFor(outcome, appliedCorrection.registrationNumber)
+          : null,
         rows: registrationRows(registrations)
       })
     } catch (error) {
