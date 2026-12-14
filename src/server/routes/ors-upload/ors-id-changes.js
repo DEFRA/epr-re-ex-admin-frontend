@@ -206,9 +206,9 @@ const IN_PERIOD_ENDS = new Date('2026-09-01T08:38:00Z')
  *
  * @param {Pick<OrsIdChange, 'applicationCreatedAt'>} change
  */
-export const isInPeriod = ({ applicationCreatedAt }) =>
-  applicationCreatedAt === null ||
-  new Date(applicationCreatedAt) < IN_PERIOD_ENDS
+export const isInPeriod = (change) =>
+  change.applicationCreatedAt === null ||
+  new Date(change.applicationCreatedAt) < IN_PERIOD_ENDS
 
 const orsIdChangeCsvHeaders = [
   'Registration number',
