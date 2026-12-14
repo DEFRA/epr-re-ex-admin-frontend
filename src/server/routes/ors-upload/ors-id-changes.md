@@ -1,6 +1,6 @@
 # About the ORS ID changes list
 
-The list shows every overseas reprocessing site (ORS) whose ORS ID will change in the registration service. Each change gives a site back the ORS ID it has in 2026, which is the one operators use in their summary logs. Please read each row and mark any change that should not be made.
+The list shows every overseas reprocessing site (ORS) whose ORS ID will change in the registration service. Most changes give a site back the ORS ID it has in 2026, which is the one operators use in their summary logs. The rest move a copy of a site off an ORS ID that a different site holds in 2026. Please read each row and mark any change that should not be made.
 
 ## What a row is
 
@@ -9,7 +9,7 @@ The registration service keeps a separate copy of a site on every application th
 ## The columns
 
 - **Registration number.** The registration the site is listed under.
-- **Accreditation number.** The accreditation that registration holds in the application's year. It is blank where the registration had no accreditation granted that year.
+- **Accreditation number.** The accreditation that registration holds in the application's year. It is blank where the registration service records no granted accreditation number for that registration in that year.
 - **Registration material.** The packaging material of the registration. It is blank where the registration service holds none.
 - **Application year.** The year of the application this copy of the site is on.
 - **Application reference.** The reference of that application. It is blank where the registration service holds no reference for it.
