@@ -12,6 +12,7 @@
  *   noteToRegulator: string
  *   operatorRequestedResubmissionDate: string
  *   organisationName: string
+ *   organisationNumber: string
  *   registrationNumber: string
  *   regulator: string
  *   reportType: string
