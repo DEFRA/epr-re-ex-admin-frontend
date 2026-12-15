@@ -85,7 +85,7 @@
   "devDependencies": {
     "@babel/preset-env": "8.1.5",
     "@testing-library/dom": "10.4.2",
-    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/jest-dom": "8.0.0",
     "@vitest/coverage-istanbul": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "ajv-cli": "5.0.0",
