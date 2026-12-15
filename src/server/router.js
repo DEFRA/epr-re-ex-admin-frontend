@@ -22,6 +22,7 @@ import { summaryLogUploadsReport } from './routes/summary-log/index.js'
 import { summaryLogDocument } from './routes/summary-log-document/index.js'
 import { summaryLogFile } from './routes/summary-log-file/index.js'
 import { orsUpload } from './routes/ors-upload/index.js'
+import { overseasSiteMatchDecisions } from './routes/overseas-site-match-decisions/index.js'
 import { reportSubmissions } from './routes/report-submissions/index.js'
 import { wasteRecordsExport } from './routes/waste-records-export/index.js'
 import { queueManagement } from './routes/queue-management/index.js'
@@ -72,6 +73,7 @@ export const router = {
         summaryLogDocument,
         summaryLogFile,
         orsUpload,
+        overseasSiteMatchDecisions,
         reportSubmissions,
         wasteRecordsExport,
         queueManagement,

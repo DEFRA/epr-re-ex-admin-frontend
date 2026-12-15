@@ -27,7 +27,7 @@ describe('#ors-upload routes plugin', () => {
 
     const registeredRoutes = mockServer.route.mock.calls[0][0]
 
-    expect(registeredRoutes).toHaveLength(14)
+    expect(registeredRoutes).toHaveLength(4)
     expect(registeredRoutes[0]).toMatchObject({
       method: 'GET',
       path: orsUploadRoutes.list,
@@ -56,70 +56,6 @@ describe('#ors-upload routes plugin', () => {
         app: { pageTitle: 'ORS upload status' }
       }
     })
-
-    expect(registeredRoutes[4]).toMatchObject({
-      method: 'POST',
-      path: orsUploadRoutes.registrationServiceDownload
-    })
-    expect(registeredRoutes[4]).not.toHaveProperty('options.pre')
-
-    expect(registeredRoutes[5]).toMatchObject({
-      method: 'GET',
-      path: orsUploadRoutes.matches,
-      options: {
-        app: {
-          pageTitle:
-            'Overseas reprocessing sites matched with the registration service'
-        }
-      }
-    })
-    expect(registeredRoutes[5].options.pre).toHaveLength(1)
-
-    expect(registeredRoutes[6]).toMatchObject({
-      method: 'GET',
-      path: orsUploadRoutes.orsIdChanges,
-      options: {
-        app: {
-          pageTitle:
-            'Overseas reprocessing sites matched with the registration service'
-        }
-      }
-    })
-    expect(registeredRoutes[6].options.pre).toHaveLength(1)
-
-    expect(
-      registeredRoutes.slice(10).map(({ method, path, options }) => ({
-        method,
-        path,
-        pageTitle: options.app.pageTitle,
-        pre: options.pre.length
-      }))
-    ).toEqual([
-      {
-        method: 'GET',
-        path: orsUploadRoutes.apply,
-        pageTitle: 'Apply the ORS ID changes',
-        pre: 1
-      },
-      {
-        method: 'GET',
-        path: orsUploadRoutes.applyRegistration,
-        pageTitle: 'Apply the ORS ID changes',
-        pre: 1
-      },
-      {
-        method: 'POST',
-        path: orsUploadRoutes.applyRegistration,
-        pageTitle: 'Apply the ORS ID changes',
-        pre: 1
-      },
-      {
-        method: 'POST',
-        path: orsUploadRoutes.sendRegistrationAgain,
-        pageTitle: 'Apply the ORS ID changes',
-        pre: 1
-      }
-    ])
   })
 
   test('Should validate importId as a uuid on status route', async () => {

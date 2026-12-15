@@ -13,8 +13,11 @@ const { mockServeStaticFiles } = vi.hoisted(() => ({
   mockServeStaticFiles: { plugin: { name: 'serve-static-files' } }
 }))
 
-const { mockOrsUpload } = vi.hoisted(() => ({
-  mockOrsUpload: { plugin: { name: 'ors-upload' } }
+const { mockOrsUpload, mockOverseasSiteMatchDecisions } = vi.hoisted(() => ({
+  mockOrsUpload: { plugin: { name: 'ors-upload' } },
+  mockOverseasSiteMatchDecisions: {
+    plugin: { name: 'overseas-site-match-decisions' }
+  }
 }))
 
 vi.mock('@hapi/inert', () => ({
@@ -68,6 +71,9 @@ vi.mock('./routes/summary-log/index.js', () => ({
 vi.mock('./routes/ors-upload/index.js', () => ({
   orsUpload: mockOrsUpload
 }))
+vi.mock('./routes/overseas-site-match-decisions/index.js', () => ({
+  overseasSiteMatchDecisions: mockOverseasSiteMatchDecisions
+}))
 vi.mock('./common/helpers/serve-static-files.js', () => ({
   serveStaticFiles: mockServeStaticFiles
 }))
@@ -83,12 +89,12 @@ describe('router plugin', () => {
     }
   })
 
-  test('registers all route plugins including ORS upload', async () => {
+  test('registers all route plugins including ORS upload and overseas site match decisions', async () => {
     await router.plugin.register(server)
 
     expect(server.register).toHaveBeenCalledTimes(4)
     expect(server.register).toHaveBeenCalledWith(
-      expect.arrayContaining([mockOrsUpload])
+      expect.arrayContaining([mockOrsUpload, mockOverseasSiteMatchDecisions])
     )
   })
 })
