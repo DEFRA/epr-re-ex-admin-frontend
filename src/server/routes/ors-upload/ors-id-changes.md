@@ -35,7 +35,9 @@ A registration's changes are applied together. The registration service refuses 
 
 ## What "Before fix" means
 
-A change is marked Yes where its application was created before a fix to the registration service shipped, at 08:38 UTC on 1 September 2026, or where it has no creation date. A change marked No is unsure.
+Yes means the ORS ID needs correcting because of a bug in the registration service, which was fixed at 08:38 UTC on 1 September 2026. The application was created before then. An application with no creation date is also marked Yes, because it was created before the registration service started recording that.
+
+No means it is not known why the ORS ID needs correcting. The application was created once the fix was in place, but the registration service and the re-ex service still differ on the ORS ID, so the change is on the list.
 
 The column only marks rows. It does not leave any change out of the list.
 
