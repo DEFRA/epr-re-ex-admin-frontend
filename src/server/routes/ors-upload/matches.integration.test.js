@@ -1236,13 +1236,16 @@ describe('overseas sites matches integration', () => {
       ]
     }
 
-    test('Should offer the list once no 2026 site needs a person', async () => {
+    test('Should offer the list, and applying it, once no 2026 site needs a person', async () => {
       stubBackend(renumberedSites)
 
       const { $ } = await getPage()
 
       expect($('[data-testid="ors-id-changes-download"]').attr('href')).toBe(
         downloadPath
+      )
+      expect($('[data-testid="ors-id-changes-apply"]').attr('href')).toBe(
+        `${downloadPath}/apply`
       )
       expect(
         $('[data-testid="ors-id-changes-sites-needing-a-person"]')
@@ -1421,6 +1424,7 @@ describe('overseas sites matches integration', () => {
       const { $ } = await getPage()
 
       expect($('[data-testid="ors-id-changes-download"]')).toHaveLength(0)
+      expect($('[data-testid="ors-id-changes-apply"]')).toHaveLength(0)
       expect(
         $('[data-testid="ors-id-changes-sites-needing-a-person"]').text()
       ).toBe(

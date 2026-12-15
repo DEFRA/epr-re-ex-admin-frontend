@@ -47,6 +47,7 @@
                   href: orsIdChanges.downloadUrl,
                   attributes: { "data-testid": "ors-id-changes-download" }
                 }) }}
+                <p class="govuk-body"><a href="{{ orsIdChanges.applyUrl }}" class="govuk-link" data-testid="ors-id-changes-apply">Apply the ORS ID changes through the registration service</a></p>
               {% else %}
                 {% if orsIdChanges.sitesNeedingAPerson %}
                   <p class="govuk-body" data-testid="ors-id-changes-sites-needing-a-person">The list of ORS ID changes can be downloaded once no 2026 site needs a person. {{ orsIdChanges.sitesNeedingAPerson }} {{ "site needs" if orsIdChanges.sitesNeedingAPerson == 1 else "sites need" }} one.</p>

@@ -95,7 +95,7 @@ const heldValue = (value) => (isNil(value) || value === '' ? null : value)
 /**
  * The name a decision gives a registration service copy it chose.
  *
- * @param {RegistrationServiceSiteRow} row
+ * @param {Pick<RegistrationServiceSiteRow, 'year' | 'applicationReference' | 'siteId'>} row
  * @returns {ChosenCopy}
  */
 export const chosenCopyOf = (row) => {

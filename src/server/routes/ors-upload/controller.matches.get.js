@@ -441,9 +441,9 @@ const missingCopyText = ({ decision, copy }) =>
 
 /**
  * What the matching page says of the list of ORS ID changes: where to
- * download it, or why it cannot be downloaded yet, with a link to decide each
+ * download it and to apply it, or why it cannot be yet, with a link to decide each
  * site again whose decision chose a copy that no longer exists.
- * @typedef {{ ready: true, downloadUrl: string }
+ * @typedef {{ ready: true, downloadUrl: string, applyUrl: string }
  *   | {
  *       ready: false,
  *       sitesNeedingAPerson: number,
@@ -458,7 +458,11 @@ const missingCopyText = ({ decision, copy }) =>
  */
 const orsIdChangesView = (list) =>
   list.ready
-    ? { ready: true, downloadUrl: orsUploadRoutes.orsIdChanges }
+    ? {
+        ready: true,
+        downloadUrl: orsUploadRoutes.orsIdChanges,
+        applyUrl: orsUploadRoutes.apply
+      }
     : {
         ready: false,
         sitesNeedingAPerson: list.sitesNeedingAPerson,

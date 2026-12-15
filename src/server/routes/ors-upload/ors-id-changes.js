@@ -12,9 +12,10 @@ import { missingCopiesOf, registrationOf } from './site-match-decisions.js'
  */
 
 /**
- * A change to the ORS ID of one registration service copy of a site, which a
- * migration in the registration service applies. A new ORS ID of null moves
- * the copy off a 2026 site's ORS ID and leaves its new one to the migration.
+ * A change to the ORS ID of one registration service copy of a site, which the
+ * admin UI applies through the registration service's endpoint. A new ORS ID of
+ * null moves the copy off a 2026 site's ORS ID, and the registration service
+ * then gives it a new one.
  * The site's name, country and address are those of the copy that changes.
  * The accreditation number is that of the accreditation the registration
  * holds in the copy's year, whichever application the copy is on.
@@ -162,7 +163,7 @@ const orsIdChangesOf = (reExRows, matches, accreditationNumberOf) => {
  * a decision chose still exists. Only a missing copy that a person can decide
  * again holds the list back.
  *
- * @param {SitesToMatch} sites - the 2026 sites, and every decision on them
+ * @param {Omit<SitesToMatch, 'appliedSites'>} sites - the 2026 sites, and every decision on them
  * @returns {OrsIdChangeList}
  */
 export const orsIdChangeList = ({
