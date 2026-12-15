@@ -4,7 +4,7 @@ The list aligns the overseas reprocessing site (ORS) IDs in the registration ser
 
 ## What a row is
 
-The registration service records a site separately on each application that names it, so one site can appear on several rows. Each row is a site on an application whose ORS ID changes.
+Each row is a site on an application whose ORS ID changes. The registration service records a site separately on each application, so a site that an operator lists under two registrations can have a row for each.
 
 ## The columns
 
@@ -25,8 +25,6 @@ The registration service records a site separately on each application that name
 | Site country          | The site's country as this application records it.                                                                                                                        | This application records no country for the site.                                                                                                                                         |
 | Site address          | The site's address as this application records it.                                                                                                                        | This application records no address for the site.                                                                                                                                         |
 
-One site's name, country and address can differ from one application to another.
-
 ## Rows that depend on each other
 
 A row with a blank New ORS ID gives up its Current ORS ID to a different site in the same registration. Where that site does not have the ORS ID on its application yet, another row gives it that ORS ID as its New ORS ID. The two rows depend on each other.
@@ -35,7 +33,9 @@ A registration's changes are applied together. The registration service refuses 
 
 ## What "Before fix" means
 
-A change is marked Yes where its application was created before a fix to the registration service shipped, at 08:38 UTC on 1 September 2026, or where it has no creation date. A change marked No is unsure.
+Yes means the ORS ID needs correcting because of a bug in the registration service, which was fixed at 08:38 UTC on 1 September 2026. The application was created before then. An application with no creation date is also marked Yes. It was created before the registration service started recording that, which was before the fix.
+
+No means it is not known why the ORS ID needs correcting. The application was created once the fix was in place, but the registration service and the re-ex service still differ on the ORS ID, so the change is on the list.
 
 The column only marks rows. It does not leave any change out of the list.
 
@@ -45,11 +45,11 @@ Every value in these examples is made up to illustrate a type of change. None co
 
 ### A site given the ORS ID operators used in 2026
 
-Operators used ORS ID 004 for Harbour Plastics in 2026. On the 2027 application it has 009, so the change gives it 004.
+Operators used ORS ID 004 for Harbour Plastics in 2026. On the 2027 application it has 009, so the change gives it 004. The application was created after 08:38 UTC on 1 September 2026, so the row is marked No.
 
 | Registration number | Application year | Site ID | Current ORS ID | New ORS ID | Application created      | Before fix | Site name        |
 | ------------------- | ---------------- | ------- | -------------- | ---------- | ------------------------ | ---------- | ---------------- |
-| R26EX0000010001PL   | 2027             | 101     | 009            | 004        | 2026-03-10T11:20:00.000Z | Yes        | Harbour Plastics |
+| R26EX0000010001PL   | 2027             | 101     | 009            | 004        | 2026-10-06T11:20:00.000Z | No         | Harbour Plastics |
 
 ### A site that gives up an ORS ID, beside the row that takes it
 
@@ -57,8 +57,8 @@ Operators used ORS ID 001 for North Quay Recycling in 2026, but on the 2027 appl
 
 | Registration number | Application year | Site ID | Current ORS ID | New ORS ID | Application created      | Before fix | Site name            |
 | ------------------- | ---------------- | ------- | -------------- | ---------- | ------------------------ | ---------- | -------------------- |
-| R26EX0000020001FB   | 2027             | 201     | 001            |            | 2026-06-22T15:10:00.000Z | Yes        | Lakeside Fibre       |
-| R26EX0000020001FB   | 2027             | 202     | 003            | 001        | 2026-06-22T15:10:00.000Z | Yes        | North Quay Recycling |
+| R26EX0000020001FB   | 2027             | 201     | 001            |            | 2026-08-24T15:10:00.000Z | Yes        | Lakeside Fibre       |
+| R26EX0000020001FB   | 2027             | 202     | 003            | 001        | 2026-08-24T15:10:00.000Z | Yes        | North Quay Recycling |
 
 ### Two sites in one registration that swap ORS IDs
 
@@ -66,16 +66,5 @@ Operators used ORS ID 002 for Eastgate Metals and 001 for Westgate Metals in 202
 
 | Registration number | Application year | Site ID | Current ORS ID | New ORS ID | Application created      | Before fix | Site name       |
 | ------------------- | ---------------- | ------- | -------------- | ---------- | ------------------------ | ---------- | --------------- |
-| R26EX0000030001AL   | 2027             | 301     | 001            | 002        | 2026-05-04T08:00:00.000Z | Yes        | Eastgate Metals |
-| R26EX0000030001AL   | 2027             | 302     | 002            | 001        | 2026-05-04T08:00:00.000Z | Yes        | Westgate Metals |
-
-### One site on two applications in the same year
-
-Operators used ORS ID 005 for Riverside Glass in 2026. The registration has an approved 2027 application and a newer 2027 application, and the site has 007 on both, so each application gives a row. The newer application was created after 08:38 UTC on 1 September 2026, so its row is marked No.
-
-| Registration number | Application year | Application reference | Site ID | Current ORS ID | New ORS ID | Application created      | Before fix | Site name       |
-| ------------------- | ---------------- | --------------------- | ------- | -------------- | ---------- | ------------------------ | ---------- | --------------- |
-| R26EX0000040001GL   | 2027             | APP-0401              | 401     | 007            | 005        | 2026-02-03T09:45:00.000Z | Yes        | Riverside Glass |
-| R26EX0000040001GL   | 2027             | APP-0402              | 402     | 007            | 005        | 2026-10-20T14:30:00.000Z | No         | Riverside Glass |
-
-A site that already has the ORS ID operators used in 2026 on an application has no row for that application.
+| R26EX0000030001AL   | 2027             | 301     | 001            | 002        | 2026-08-27T08:00:00.000Z | Yes        | Eastgate Metals |
+| R26EX0000030001AL   | 2027             | 302     | 002            | 001        | 2026-08-27T08:00:00.000Z | Yes        | Westgate Metals |
