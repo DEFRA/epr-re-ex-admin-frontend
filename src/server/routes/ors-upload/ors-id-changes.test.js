@@ -402,7 +402,7 @@ describe('orsIdChangeList', () => {
     ])
   })
 
-  test("Should move a registration service site that is not paired off a 2026 site's ORS ID, leaving its new ORS ID to the migration", () => {
+  test("Should move a registration service site that is not paired off a 2026 site's ORS ID, leaving its new ORS ID to the registration service", () => {
     const changes = changesOf({
       reExRows: [reExSite({ orsId: '001' })],
       registrationServiceRows: [
