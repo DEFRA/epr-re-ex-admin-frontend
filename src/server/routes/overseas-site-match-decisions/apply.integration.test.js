@@ -436,6 +436,17 @@ describe('apply the ORS ID changes integration', () => {
       )
     })
 
+    test('Should say to preview a registration’s changes, apply them, and send them again where the outcome is not known', async () => {
+      stubBackend()
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="how-to-apply"]')).toEqual([
+        "Preview a registration's changes, then apply them. Where the registration service did not say whether it applied a registration's changes, send them again to find out."
+      ])
+      expect($('main').text()).not.toContain('check with')
+    })
+
     test('Should show a registration number as text, never as markup', async () => {
       const marked = { registrationNumber: 'R26<b>X</b>' }
       stubBackend({
