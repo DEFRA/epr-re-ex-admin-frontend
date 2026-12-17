@@ -663,7 +663,7 @@ describe('apply the ORS ID changes integration', () => {
             siteId: 5,
             overseasReprocessorName: 'Volga Fibres',
             addressLine1: '5 Quay Road',
-            applicationCreatedAt: '2026-09-02T14:05:00.000Z'
+            applicationCreatedAt: '2026-10-09T14:05:00.000Z'
           })
         ]
       })
@@ -672,7 +672,7 @@ describe('apply the ORS ID changes integration', () => {
 
       expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
         '2027 APP-1 14 August 2026 at 9:30am Before fix 4 Bengal Steelworks 007 002',
-        '2027 APP-1 2 September 2026 at 2:05pm 5 Volga Fibres 002 A new one'
+        '2027 APP-1 9 October 2026 at 2:05pm 5 Volga Fibres 002 A new one'
       ])
       expect(textsOf($, '[data-testid="changes"] tbody tr .govuk-tag')).toEqual(
         ['Before fix']

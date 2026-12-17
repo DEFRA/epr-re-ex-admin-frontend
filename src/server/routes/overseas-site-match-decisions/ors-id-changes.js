@@ -197,22 +197,23 @@ export const orsIdChangeList = ({
 }
 
 /**
- * When the registration service's fix to how it copies an application's sites
- * reached production.
+ * When RA-580's fix reached production in the registration service: release
+ * 0.154.0, the first production release after the fix merged, deployed at
+ * 16:16:02 BST on 8 October 2026.
  */
-const SITE_COPY_FIXED = new Date('2026-09-01T08:38:00Z')
+const RA580_IN_PRODUCTION = new Date('2026-10-08T15:16:02Z')
 
 /**
- * Whether the change's application was created before the registration
- * service fixed how it copies sites, so its ORS IDs may be the registration
- * service's doing. An application with no creation time counts as before the
- * fix, because only applications from before the fix lack one.
+ * Whether the change's application was created before RA-580's fix reached
+ * production, so its ORS IDs may be the registration service's doing. An
+ * application with no creation time counts as before the fix, because only
+ * applications from before the fix lack one.
  *
  * @param {Pick<OrsIdChange, 'applicationCreatedAt'>} change
  */
 export const isBeforeFix = (change) =>
   change.applicationCreatedAt === null ||
-  new Date(change.applicationCreatedAt) < SITE_COPY_FIXED
+  new Date(change.applicationCreatedAt) < RA580_IN_PRODUCTION
 
 const orsIdChangeCsvHeaders = [
   'Registration number',
