@@ -110,6 +110,22 @@ const readRegistrations = async (request) => {
   }
 }
 
+/**
+ * Reads the registration's sites again from the registration service before
+ * reading the changes, so its page shows the registration as the registration
+ * service holds it now, and reloading the page reads it again.
+ *
+ * @param {HapiRequest & { params: RegistrationParams }} request
+ * @returns {Promise<Registrations>}
+ */
+const readRegistrationsAfresh = async (request) => {
+  await refreshRegistrationServiceSitesOf(
+    request,
+    request.params.registrationNumber
+  )
+  return readRegistrations(request)
+}
+
 const matchingUrl = reportUrlForYear(
   overseasSiteMatchRoutes.matches,
   yearOfDecidedSites
@@ -540,9 +556,10 @@ export const orsApplyListGetController = {
  *
  * @template {HapiRequest & { params: RegistrationParams }} R
  * @param {(request: R, h: ResponseToolkit, page: RegistrationPage) => Promise<ResponseObject>} handle
+ * @param {(request: R) => Promise<Registrations>} [read] - how the changes are read
  */
 const forRegistrationPage =
-  (handle) =>
+  (handle, read = readRegistrations) =>
   /**
    * @param {R} request
    * @param {ResponseToolkit} h
@@ -551,7 +568,7 @@ const forRegistrationPage =
     /** @type {Registrations} */
     let registrations
     try {
-      registrations = await readRegistrations(request)
+      registrations = await read(request)
     } catch (error) {
       return readFailure(h, request, error)
     }
@@ -625,7 +642,7 @@ export const orsApplyRegistrationGetController = {
         })
       })
     }
-  })
+  }, readRegistrationsAfresh)
 }
 
 export const orsApplyRegistrationPostController = {
