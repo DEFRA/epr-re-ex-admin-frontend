@@ -200,7 +200,7 @@ export const orsIdChangeList = ({
  * When the registration service's fix to how it copies an application's sites
  * reached production.
  */
-const SITE_COPY_FIXED = new Date('2026-09-01T08:38:00Z')
+const SITE_COPY_FIXED = new Date('2026-10-08T15:16:02Z')
 
 /**
  * Whether the change's application was created before the registration

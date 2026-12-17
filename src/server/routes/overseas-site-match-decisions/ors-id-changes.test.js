@@ -714,15 +714,27 @@ describe('orsIdChangeList', () => {
 })
 
 describe('isBeforeFix', () => {
-  test('Should hold an application created before the fix shipped, at 08:38 UTC on 1 September 2026, as before the fix', () => {
+  test('Should hold an application created on 5 October 2026, before RA-580 reached production, as before the fix', () => {
     expect(
-      isBeforeFix({ applicationCreatedAt: '2026-09-01T08:37:59.999Z' })
+      isBeforeFix({ applicationCreatedAt: '2026-10-05T09:00:00.000Z' })
     ).toBe(true)
   })
 
-  test('Should hold an application created from 08:38 UTC on 1 September 2026, when the fix shipped, as not before the fix', () => {
+  test('Should hold an application created just before the production release at 15:16:02 UTC on 8 October 2026 as before the fix', () => {
     expect(
-      isBeforeFix({ applicationCreatedAt: '2026-09-01T08:38:00.000Z' })
+      isBeforeFix({ applicationCreatedAt: '2026-10-08T15:16:01.999Z' })
+    ).toBe(true)
+  })
+
+  test('Should hold an application created from the production release at 15:16:02 UTC on 8 October 2026 as not before the fix', () => {
+    expect(
+      isBeforeFix({ applicationCreatedAt: '2026-10-08T15:16:02.000Z' })
+    ).toBe(false)
+  })
+
+  test('Should hold an application created after the production release as not before the fix', () => {
+    expect(
+      isBeforeFix({ applicationCreatedAt: '2026-10-09T10:00:00.000Z' })
     ).toBe(false)
   })
 
@@ -775,7 +787,7 @@ describe('orsIdChangesCsv', () => {
         siteId: 6,
         currentOrsId: '003',
         newOrsId: '004',
-        applicationCreatedAt: '2026-09-02T14:05:00.000Z',
+        applicationCreatedAt: '2026-10-09T14:05:00.000Z',
         organisationNumber: '500049',
         operatorName: 'Made Up Exports Ltd',
         siteName: null,
@@ -788,7 +800,7 @@ describe('orsIdChangesCsv', () => {
       'Registration number,Accreditation number,Registration material,Application year,Application reference,Site ID,Current ORS ID,New ORS ID,Application created,Before fix,Operator name,Site name,Site country,Site address',
       'R26ER5000490001ST,A27ER5000490001ST,glass_re_melt,2027,APP-1,4,007,002,2026-08-14T09:30:00.000Z,Yes,Made Up Exports Ltd,Bengal Steelworks,India,"12 Mill Road, Kolkata, India"',
       'R26ER5000490001ST,,,2027,,5,002,,,Yes,Made Up Exports Ltd,,,',
-      'R26ER5000490001ST,,glass_re_melt,2027,APP-2,6,003,004,2026-09-02T14:05:00.000Z,No,Made Up Exports Ltd,,,'
+      'R26ER5000490001ST,,glass_re_melt,2027,APP-2,6,003,004,2026-10-09T14:05:00.000Z,No,Made Up Exports Ltd,,,'
     ])
   })
 })
