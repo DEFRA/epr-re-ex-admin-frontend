@@ -110,8 +110,8 @@ const fetchRegistrationServiceSites = (request) =>
 
 /**
  * Reads again the sites the registration service holds for one registration,
- * and holds them in place of the ones the cache held for it, so a page read
- * straight after an apply shows what the apply did.
+ * and holds them in place of the ones the cache held for it, so the pages
+ * show that registration as the registration service holds it now.
  *
  * @param {HapiRequest} request
  * @param {string} registrationNumber
