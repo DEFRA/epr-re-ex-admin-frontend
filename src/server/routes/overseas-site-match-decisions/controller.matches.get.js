@@ -1,6 +1,7 @@
 import escapeHtml from 'lodash/escape.js'
 
 import { createLogger } from '#server/common/helpers/logging/logger.js'
+import { formatDateTime } from '#server/common/helpers/formatters.js'
 import { toDisplayValue } from '#server/common/helpers/overseas-site-display.js'
 import {
   defaultReportYear,
@@ -25,7 +26,11 @@ import {
   siteText
 } from './site-match-text.js'
 import { yearOfDecidedSites } from './site-match-decisions.js'
-import { fetchSitesToMatch, readFailureMessage } from './sites-to-match.js'
+import {
+  fetchSitesToMatch,
+  isSentSinceRead,
+  readFailureMessage
+} from './sites-to-match.js'
 
 /**
  * @import { ResponseToolkit } from '@hapi/hapi'
@@ -483,6 +488,24 @@ const orsIdChangesView = (list) =>
 const orsIdChangesOfYear = (year, sites) =>
   year === yearOfDecidedSites ? orsIdChangesView(orsIdChangeList(sites)) : null
 
+/**
+ * When the registration service's sites were read, when ORS ID changes were
+ * last sent, and when the sites are read again. Null where no changes were
+ * sent since the read.
+ *
+ * @param {SitesToMatch} sites
+ */
+const readBeforeLatestSendOf = ({ registrationServiceRead, latestSentAt }) =>
+  latestSentAt && isSentSinceRead(latestSentAt, registrationServiceRead)
+    ? {
+        readAt: formatDateTime(registrationServiceRead.startedAt.toISOString()),
+        sentAt: formatDateTime(latestSentAt),
+        refreshesAt: formatDateTime(
+          registrationServiceRead.refreshesAt.toISOString()
+        )
+      }
+    : null
+
 export const orsMatchesGetController = {
   /**
    * @param {HapiRequest} request
@@ -513,6 +536,7 @@ export const orsMatchesGetController = {
       return h.view('routes/overseas-site-match-decisions/matches', {
         pageTitle,
         year,
+        readBeforeLatestSend: readBeforeLatestSendOf(sites),
         orsIdChanges: orsIdChangesOfYear(year, sites),
         groups: toGroups(
           matches,

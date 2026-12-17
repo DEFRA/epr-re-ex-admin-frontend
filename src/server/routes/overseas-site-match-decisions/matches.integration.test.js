@@ -30,6 +30,7 @@ const registration = {
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  * @import { SiteMatchDecision } from './site-match-decisions.js'
  * @import { InvestigationFlag } from './site-match-decisions.js'
+ * @import { AppliedSite } from './ors-id-corrections.js'
  */
 
 /**
@@ -115,6 +116,7 @@ describe('overseas sites matches integration', () => {
   let server
   /** @type {string[]} the organisation numbers of the operators read */
   let operatorReads = []
+  let registrationServiceReads = 0
 
   beforeAll(async () => {
     createMockOidcServer()
@@ -132,8 +134,10 @@ describe('overseas sites matches integration', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.useRealTimers()
     registrationServiceSitesCache.clear()
     operatorReads = []
+    registrationServiceReads = 0
   })
 
   /**
@@ -142,21 +146,24 @@ describe('overseas sites matches integration', () => {
    *   registrationService?: RegistrationServiceSiteRow[] | number,
    *   decisions?: SiteMatchDecision[] | number,
    *   flags?: InvestigationFlag[],
+   *   applied?: AppliedSite[],
    *   operatorNames?: Record<string, string>
-   * }} answers - a number answers that request with that status, flags
-   *   are listed among the decisions, and an operator not named is not found
+   * }} answers - a number answers that request with that status, flags and
+   *   applied sites are listed among the decisions, and an operator not named
+   *   is not found
    */
   const stubBackend = ({
     reEx = [],
     registrationService = [],
     decisions = [],
     flags = [],
+    applied = [],
     operatorNames = { [registration.orgId]: 'Made Up Exports Ltd' }
   }) => {
     /** @type {string[]} */
     const reExQueries = []
     const recorded = Array.isArray(decisions)
-      ? [...decisions, ...flags]
+      ? [...decisions, ...flags, ...applied]
       : decisions
     mswServer.use(
       http.get(`${backendUrl}/v1/admin/overseas-sites`, ({ request }) => {
@@ -167,10 +174,12 @@ describe('overseas sites matches integration', () => {
       }),
       http.get(
         `${backendUrl}/v1/admin/registration-service/overseas-sites`,
-        () =>
-          Array.isArray(registrationService)
+        () => {
+          registrationServiceReads += 1
+          return Array.isArray(registrationService)
             ? HttpResponse.json({ rows: registrationService })
             : new HttpResponse(null, { status: registrationService })
+        }
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
         Array.isArray(recorded)
@@ -1212,6 +1221,112 @@ describe('overseas sites matches integration', () => {
       'There was a problem matching the overseas reprocessing sites. Please try again.'
     )
     expect($('table, .govuk-inset-text')).toHaveLength(0)
+  })
+
+  describe('ORS ID changes applied after the registration service was read', () => {
+    /**
+     * A 2026 site whose registration's ORS ID changes were sent.
+     *
+     * @param {AppliedSite['application']['status']} status
+     * @param {string} appliedAt
+     * @returns {AppliedSite}
+     */
+    const appliedSite = (status, appliedAt) => ({
+      organisationNumber: String(registration.orgId),
+      registrationNumber: registration.registrationNumber,
+      orsId: '002',
+      application: {
+        status,
+        requestId: `request-at-${appliedAt}`,
+        moves: [{ copy: { year: 2027, siteId: 1 }, from: '007', to: '002' }],
+        appliedBy: { id: 'user-2', email: 'maintainer@example.com' },
+        appliedAt
+      }
+    })
+
+    const staleNotice =
+      'Important The registration service sites on this page were read on 10 December 2026 at 10:28am, before ORS ID changes were last applied on 10 December 2026 at 10:30am, so they may not show what those changes did. They are read again when the page is loaded after 10 December 2026 at 10:33am.'
+
+    /** @param {cheerio.CheerioAPI} $ */
+    const noticeOf = ($) =>
+      $('[data-testid="registration-service-read-before-apply"]')
+        .text()
+        .replaceAll(/\s+/g, ' ')
+        .trim()
+
+    /**
+     * Loads the page at 10:28, which reads the registration service, and
+     * then has ORS ID changes recorded as sent at 10:30. Gives the page as
+     * it was loaded at 10:28.
+     *
+     * @param {AppliedSite[]} applied
+     */
+    const readThenApply = async (applied) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-10T10:28:00.000Z'))
+      stubBackend(sitesInEveryGroup)
+      const before = await getPage()
+      stubBackend({ ...sitesInEveryGroup, applied })
+      vi.setSystemTime(new Date('2026-12-10T10:31:00.000Z'))
+      return before
+    }
+
+    test('Should say the sites were read before the latest apply, and when they are read again, without reading the registration service again', async () => {
+      const before = await readThenApply([
+        appliedSite('applied', '2026-12-10T10:30:00.000Z')
+      ])
+
+      const { $ } = await getPage()
+
+      expect(noticeOf($)).toBe(staleNotice)
+      expect(tableRows($, 'different-number')).toEqual(
+        tableRows(before.$, 'different-number')
+      )
+      expect(registrationServiceReads).toBe(1)
+    })
+
+    test('Should say so on the page of every year, since one read serves them all', async () => {
+      await readThenApply([appliedSite('applied', '2026-12-10T10:30:00.000Z')])
+
+      const { $ } = await getPage('2027')
+
+      expect(noticeOf($)).toBe(staleNotice)
+      expect(registrationServiceReads).toBe(1)
+    })
+
+    test('Should say so after changes whose outcome is not known', async () => {
+      await readThenApply([appliedSite('pending', '2026-12-10T10:30:00.000Z')])
+
+      const { $ } = await getPage()
+
+      expect(noticeOf($)).toBe(staleNotice)
+    })
+
+    test('Should not count changes the registration service refused', async () => {
+      await readThenApply([appliedSite('refused', '2026-12-10T10:30:00.000Z')])
+
+      const { $ } = await getPage()
+
+      expect(noticeOf($)).toBe('')
+    })
+
+    test('Should say nothing once the registration service is read again', async () => {
+      await readThenApply([appliedSite('applied', '2026-12-10T10:30:00.000Z')])
+      vi.setSystemTime(new Date('2026-12-10T10:33:00.000Z'))
+
+      const { $ } = await getPage()
+
+      expect(noticeOf($)).toBe('')
+      expect(registrationServiceReads).toBe(2)
+    })
+
+    test('Should say nothing of changes applied before the read', async () => {
+      await readThenApply([appliedSite('applied', '2026-12-10T10:27:00.000Z')])
+
+      const { $ } = await getPage()
+
+      expect(noticeOf($)).toBe('')
+    })
   })
 
   describe('the list of ORS ID changes', () => {
