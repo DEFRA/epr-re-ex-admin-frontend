@@ -53,7 +53,7 @@
         {% endif %}
 
         {% if rows %}
-          <p class="govuk-body">The registration service applies each registration's ORS ID changes in one go. Preview a registration's changes to see what the registration service would do, then apply them. Once a registration's changes are applied, they are not applied again. Where the registration service did not say whether it applied them, check with it to find out.</p>
+          <p class="govuk-body" data-testid="how-to-apply">Preview a registration's changes, then apply them. Where the registration service did not say whether it applied a registration's changes, send them again to find out.</p>
 
           {{ govukTable({
             attributes: { "data-testid": "registrations" },

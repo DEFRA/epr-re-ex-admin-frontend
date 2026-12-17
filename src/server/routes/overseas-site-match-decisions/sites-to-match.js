@@ -109,6 +109,34 @@ const fetchRegistrationServiceSites = (request) =>
   )
 
 /**
+ * Reads again the sites the registration service holds for one registration,
+ * and holds them in place of the ones the cache held for it, so the pages
+ * show that registration as the registration service holds it now.
+ *
+ * @param {HapiRequest} request
+ * @param {string} registrationNumber
+ */
+export const refreshRegistrationServiceSitesOf = async (
+  request,
+  registrationNumber
+) => {
+  /** @type {{ rows: RegistrationServiceSiteRow[] }} */
+  const { rows } = await fetchJsonFromBackend(
+    request,
+    `${registrationServiceSitesPath}?${new URLSearchParams({ 'filter[registrationNumber]': registrationNumber })}`
+  )
+  /** @param {RegistrationServiceSiteRow} row */
+  const isOfRegistration = (row) =>
+    row.registrationNumber === registrationNumber
+  registrationServiceSitesCache.change((held) => ({
+    rows: [
+      ...held.rows.filter((row) => !isOfRegistration(row)),
+      ...rows.filter(isOfRegistration)
+    ]
+  }))
+}
+
+/**
  * Reads the sites both services hold for a year. A person's decisions and
  * flags, and what applying did to the sites, belong only to the year of the
  * sites they decide on.
