@@ -2,6 +2,7 @@
  * @template T
  * @typedef {{
  *   read: (fill: () => Promise<T>) => Promise<T>,
+ *   change: (change: (value: T) => T) => void,
  *   clear: () => void
  * }} ExpiringCache
  */
@@ -17,7 +18,8 @@
 /**
  * Holds one value in this process's memory for `lifetimeMs` from when its fill
  * finished. Reads that arrive while a fill is under way share it, and a fill
- * that fails is not kept, so the next read fills again.
+ * that fails is not kept, so the next read fills again. A change to the value
+ * keeps its age, and waits for a fill under way.
  *
  * @template T
  * @param {number} lifetimeMs
@@ -56,6 +58,14 @@ export const createExpiringCache = (lifetimeMs) => {
       }
       entry = filling
       return filling.value
+    },
+    change(change) {
+      if (entry) {
+        const changed = entry.value.then(change)
+        // A failed fill is reported to its reads, not by the change.
+        changed.catch(() => {})
+        entry.value = changed
+      }
     },
     clear() {
       entry = null

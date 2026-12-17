@@ -16,22 +16,28 @@ import {
   sendCorrectionAgain
 } from './ors-id-corrections.js'
 import { yearOfDecidedSites } from './site-match-decisions.js'
-import { fetchSitesToMatch } from './sites-to-match.js'
+import {
+  fetchSitesToMatch,
+  refreshRegistrationServiceSitesOf
+} from './sites-to-match.js'
 
 /**
  * @import { ResponseObject, ResponseToolkit } from '@hapi/hapi'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { AppliedAnswer, Correction, CorrectionPreview, RegistrationToCorrect, Warning } from './ors-id-corrections.js'
  * @import { OrsIdChange } from './ors-id-changes.js'
+ * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
  */
 
 /**
  * Each registration epr-backend has a correction for, and, once the list of
- * changes is ready, each registration with changes to apply.
+ * changes is ready, each registration with changes to apply, with the sites
+ * the registration service holds.
  * @typedef {{
  *   ready: boolean,
  *   toCorrect: RegistrationToCorrect[],
- *   corrections: Correction[]
+ *   corrections: Correction[],
+ *   registrationServiceRows: RegistrationServiceSiteRow[]
  * }} Registrations
  */
 
@@ -103,8 +109,25 @@ const readRegistrations = async (request) => {
   return {
     ready: list.ready,
     toCorrect: list.ready ? registrationsToCorrect(list.changes) : [],
-    corrections: correctionsOf(sites.appliedSites)
+    corrections: correctionsOf(sites.appliedSites),
+    registrationServiceRows: sites.registrationServiceRows
   }
+}
+
+/**
+ * Reads the registration's sites again from the registration service before
+ * reading the changes, so its page shows the registration as the registration
+ * service holds it now, and reloading the page reads it again.
+ *
+ * @param {HapiRequest & { params: RegistrationParams }} request
+ * @returns {Promise<Registrations>}
+ */
+const readRegistrationsAfresh = async (request) => {
+  await refreshRegistrationServiceSitesOf(
+    request,
+    request.params.registrationNumber
+  )
+  return readRegistrations(request)
 }
 
 const matchingUrl = reportUrlForYear(
@@ -209,7 +232,13 @@ const registrationRows = (registrations) => {
                 correction.registrationNumber
               )
             }
-          : { text: '' }
+          : {
+              html: actionLinkHtml(
+                'View',
+                registrationAddressOf(correction.registrationNumber),
+                correction.registrationNumber
+              )
+            }
       ]
     }))
   ]
@@ -394,6 +423,30 @@ const pendingViewOf = (correction, errors = []) => ({
   }
 })
 
+/**
+ * The page of a registration whose changes were applied, listing the sites the
+ * registration service holds for it, in the order it gives them.
+ *
+ * @param {Correction} correction
+ * @param {RegistrationServiceSiteRow[]} sites
+ */
+const appliedViewOf = (correction, sites) => ({
+  registrationNumber: correction.registrationNumber,
+  listUrl: overseasSiteMatchRoutes.apply,
+  errorList: [],
+  applied: {
+    appliedBy: senderOf(correction),
+    appliedAt: formatDateTime(correction.appliedAt),
+    siteRows: sites.map((site) => [
+      { text: String(site.year) },
+      { text: site.applicationReference ?? '' },
+      { text: String(site.siteId) },
+      { text: site.overseasReprocessorName ?? '' },
+      { text: site.orsId ?? '' }
+    ])
+  }
+})
+
 /** @param {Warning} warning */
 const warningText = ({ code, detail, orsIds }) =>
   [detail ?? code, orsIds?.join(', ')].filter(Boolean).join(': ')
@@ -415,6 +468,25 @@ const outcomeViewOf = ({ warnings, applications }) => ({
 })
 
 /**
+ * Reads the registration's sites again from the registration service, so the
+ * pages show what applying did. Where they cannot be read, the pages show the
+ * read they have until it expires.
+ *
+ * @param {HapiRequest} request
+ * @param {string} registrationNumber
+ */
+const refreshSitesOf = async (request, registrationNumber) => {
+  try {
+    await refreshRegistrationServiceSitesOf(request, registrationNumber)
+  } catch (error) {
+    logger.warn({
+      err: error,
+      message: `Failed to read the registration service sites of registration ${registrationNumber} again after applying its ORS ID changes`
+    })
+  }
+}
+
+/**
  * Keeps what the registration service said until the list shows it, and goes
  * to the list.
  *
@@ -423,7 +495,8 @@ const outcomeViewOf = ({ warnings, applications }) => ({
  * @param {string} registrationNumber
  * @param {AppliedAnswer} answer
  */
-const toAppliedList = (request, h, registrationNumber, answer) => {
+const toAppliedList = async (request, h, registrationNumber, answer) => {
+  await refreshSitesOf(request, registrationNumber)
   /** @type {AppliedOutcome} */
   const outcome = { registrationNumber, ...answer }
   request.yar.set(appliedOutcomeKey, outcome)
@@ -505,21 +578,25 @@ export const orsApplyListGetController = {
 
 /**
  * What one registration's page shows: a correction with its outcome not
- * known, or changes to apply.
- * @typedef {{ correction: Correction } | { registration: RegistrationToCorrect }} RegistrationPage
+ * known, an applied correction with the sites the registration service holds
+ * for the registration, or changes to apply.
+ * @typedef {{ correction: Correction }
+ *   | { applied: Correction, sites: RegistrationServiceSiteRow[] }
+ *   | { registration: RegistrationToCorrect }} RegistrationPage
  */
 
 /**
  * Wraps a handler for one registration's page. A registration whose changes
- * were sent with an outcome not known has one, and so does a registration
- * with changes to apply. Any other sends the person back to the list, or to
- * the matching while the list of changes is not ready.
+ * were sent has one, whether or not their outcome is known, and so does a
+ * registration with changes to apply. Any other sends the person back to the
+ * list, or to the matching while the list of changes is not ready.
  *
  * @template {HapiRequest & { params: RegistrationParams }} R
  * @param {(request: R, h: ResponseToolkit, page: RegistrationPage) => Promise<ResponseObject>} handle
+ * @param {(request: R) => Promise<Registrations>} [read] - how the changes are read
  */
 const forRegistrationPage =
-  (handle) =>
+  (handle, read = readRegistrations) =>
   /**
    * @param {R} request
    * @param {ResponseToolkit} h
@@ -528,7 +605,7 @@ const forRegistrationPage =
     /** @type {Registrations} */
     let registrations
     try {
-      registrations = await readRegistrations(request)
+      registrations = await read(request)
     } catch (error) {
       return readFailure(h, request, error)
     }
@@ -537,9 +614,15 @@ const forRegistrationPage =
     if (correction?.status === 'pending') {
       return handle(request, h, { correction })
     }
-    const registration = correction
-      ? null
-      : changesOf(registrations, registrationNumber)
+    if (correction) {
+      return handle(request, h, {
+        applied: correction,
+        sites: registrations.registrationServiceRows.filter(
+          (row) => row.registrationNumber === registrationNumber
+        )
+      })
+    }
+    const registration = changesOf(registrations, registrationNumber)
     if (registration) {
       return handle(request, h, { registration })
     }
@@ -550,7 +633,7 @@ const forRegistrationPage =
 
 /**
  * Wraps a handler for a registration with changes to apply. A registration
- * whose changes were sent with an outcome not known goes to its page.
+ * whose changes were sent goes to its page.
  *
  * @template {HapiRequest & { params: RegistrationParams }} R
  * @param {(request: R, h: ResponseToolkit, registration: RegistrationToCorrect) => Promise<ResponseObject>} handle
@@ -565,7 +648,7 @@ const forRegistrationToCorrect = (handle) =>
     async (request, h, page) =>
       'registration' in page
         ? handle(request, h, page.registration)
-        : h.redirect(registrationAddressOf(page.correction.registrationNumber))
+        : h.redirect(registrationAddressOf(request.params.registrationNumber))
   )
 
 export const orsApplyRegistrationGetController = {
@@ -579,6 +662,12 @@ export const orsApplyRegistrationGetController = {
       return h.view(registrationView, {
         pageTitle,
         ...pendingViewOf(page.correction)
+      })
+    }
+    if ('applied' in page) {
+      return h.view(registrationView, {
+        pageTitle,
+        ...appliedViewOf(page.applied, page.sites)
       })
     }
     const { registration } = page
@@ -602,7 +691,7 @@ export const orsApplyRegistrationGetController = {
         })
       })
     }
-  })
+  }, readRegistrationsAfresh)
 }
 
 export const orsApplyRegistrationPostController = {
