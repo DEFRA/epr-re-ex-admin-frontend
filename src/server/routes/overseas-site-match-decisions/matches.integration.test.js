@@ -1245,7 +1245,7 @@ describe('overseas sites matches integration', () => {
     })
 
     const staleNotice =
-      'Important The registration service sites on this page were read on 10 December 2026 at 10:28am, before ORS ID changes were last applied on 10 December 2026 at 10:30am, so they may not show what those changes did. They are read again when the page is loaded after 10 December 2026 at 10:33am.'
+      'Important The registration service sites on this page were read on 10 December 2026 at 10:28am, before ORS ID changes were last sent to it on 10 December 2026 at 10:30am, so they may not show what those changes did. They are read again when the page is loaded after 10 December 2026 at 10:33am.'
 
     /** @param {cheerio.CheerioAPI} $ */
     const noticeOf = ($) =>
@@ -1318,6 +1318,16 @@ describe('overseas sites matches integration', () => {
 
       expect(noticeOf($)).toBe('')
       expect(registrationServiceReads).toBe(2)
+    })
+
+    test('Should say so of changes sent as the read began', async () => {
+      await readThenApply([appliedSite('applied', '2026-12-10T10:28:00.000Z')])
+
+      const { $ } = await getPage()
+
+      expect(noticeOf($)).toContain(
+        'were read on 10 December 2026 at 10:28am, before ORS ID changes were last sent to it on 10 December 2026 at 10:28am'
+      )
     })
 
     test('Should say nothing of changes applied before the read', async () => {

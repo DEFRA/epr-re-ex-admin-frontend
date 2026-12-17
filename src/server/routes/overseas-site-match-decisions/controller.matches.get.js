@@ -489,11 +489,16 @@ const orsIdChangesOfYear = (year, sites) =>
   year === yearOfDecidedSites ? orsIdChangesView(orsIdChangeList(sites)) : null
 
 /**
- * When the registration service's sites were read, when ORS ID changes were
- * last sent, and when the sites are read again. Null where no changes were
- * sent since the read.
- *
+ * What the matching page says when its registration service sites were read
+ * before ORS ID changes were last sent: when the sites were read, when the
+ * changes were sent, and when the sites are read again.
+ * @typedef {{ readAt: string, sentAt: string, refreshesAt: string }} ReadBeforeLatestSendView
+ */
+
+/**
  * @param {SitesToMatch} sites
+ * @returns {ReadBeforeLatestSendView | null} null where no changes were sent
+ *   since the read
  */
 const readBeforeLatestSendOf = ({ registrationServiceRead, latestSentAt }) =>
   latestSentAt && isSentSinceRead(latestSentAt, registrationServiceRead)

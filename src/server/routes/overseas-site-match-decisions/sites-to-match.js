@@ -30,6 +30,11 @@ import {
  */
 
 /**
+ * The registration service's sites, as the backend serves them.
+ * @typedef {{ rows: RegistrationServiceSiteRow[] }} RegistrationServiceSitesDocument
+ */
+
+/**
  * Every site's record, as the backend serves it in JSON:API.
  * @typedef {{ data: { attributes: SiteRecord }[] }} SiteMatchDecisionsDocument
  */
@@ -95,14 +100,14 @@ export const readFailureMessage = (error) =>
  * change seldom. A failed read is not kept. A read runs with the session of the
  * person whose page started it, and every page that shares it waits on it.
  *
- * @type {ExpiringCache<{ rows: RegistrationServiceSiteRow[] }>}
+ * @type {ExpiringCache<RegistrationServiceSitesDocument>}
  */
 export const registrationServiceSitesCache =
   createExpiringCache(FIVE_MINUTES_MS)
 
 /**
  * @param {HapiRequest} request
- * @returns {Promise<Reading<{ rows: RegistrationServiceSiteRow[] }>>}
+ * @returns {Promise<Reading<RegistrationServiceSitesDocument>>}
  */
 const fetchRegistrationServiceSites = (request) =>
   registrationServiceSitesCache.read(() =>
@@ -150,7 +155,7 @@ export const isSentSinceRead = (sentAt, { startedAt }) =>
  * @returns {Promise<SitesToMatch>}
  */
 export const fetchSitesToMatch = async (request, year) => {
-  /** @type {[{ rows: OverseasSiteRow[] }, Reading<{ rows: RegistrationServiceSiteRow[] }>, SiteMatchDecisionsDocument]} */
+  /** @type {[{ rows: OverseasSiteRow[] }, Reading<RegistrationServiceSitesDocument>, SiteMatchDecisionsDocument]} */
   const [reEx, registrationService, recorded] = await Promise.all([
     fetchJsonFromBackend(request, buildBackendPath({ year, all: true })),
     fetchRegistrationServiceSites(request),
