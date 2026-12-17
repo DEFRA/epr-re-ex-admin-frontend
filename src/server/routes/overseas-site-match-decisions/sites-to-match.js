@@ -5,6 +5,7 @@ import {
   registrationServiceSitesPath
 } from './controller.registration-service-download.js'
 import { buildBackendPath } from '#server/routes/ors-upload/helpers.js'
+import { correctionsOf } from './ors-id-corrections.js'
 import {
   decisionsAndFlagsOf,
   yearOfDecidedSites
@@ -12,7 +13,7 @@ import {
 
 /**
  * @import { Boom } from '@hapi/boom'
- * @import { ExpiringCache } from './expiring-cache.js'
+ * @import { ExpiringCache, Reading } from './expiring-cache.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  * @import { OverseasSiteRow } from '#server/routes/ors-upload/overseas-sites-csv.js'
  * @import { RegistrationServiceSiteRow } from './controller.registration-service-download.js'
@@ -46,12 +47,21 @@ const isDecided = (record) => 'decidedBy' in record
 const isApplied = (record) => record.application !== undefined
 
 /**
+ * When the read of the registration service's sites that this instance serves
+ * started, and when this instance reads them again.
+ * @typedef {{ startedAt: Date, refreshesAt: Date }} RegistrationServiceRead
+ */
+
+/**
  * The sites both services hold for a year, the decisions and investigation
- * flags that apply to them, and the sites whose registration's ORS ID changes
- * were sent.
+ * flags that apply to them, the sites whose registration's ORS ID changes
+ * were sent, when the registration service's sites were read, and when ORS ID
+ * changes were last sent in any year.
  * @typedef {{
  *   reExRows: OverseasSiteRow[],
  *   registrationServiceRows: RegistrationServiceSiteRow[],
+ *   registrationServiceRead: RegistrationServiceRead,
+ *   latestSentAt: string | null,
  *   decisions: SiteMatchDecision[],
  *   flags: InvestigationFlag[],
  *   appliedSites: AppliedSite[]
@@ -92,7 +102,7 @@ export const registrationServiceSitesCache =
 
 /**
  * @param {HapiRequest} request
- * @returns {Promise<{ rows: RegistrationServiceSiteRow[] }>}
+ * @returns {Promise<Reading<{ rows: RegistrationServiceSiteRow[] }>>}
  */
 const fetchRegistrationServiceSites = (request) =>
   registrationServiceSitesCache.read(() =>
@@ -109,6 +119,28 @@ const fetchRegistrationServiceSites = (request) =>
   )
 
 /**
+ * When ORS ID changes were last sent to the registration service and not
+ * refused, whatever their outcome.
+ *
+ * @param {AppliedSite[]} sites
+ */
+const latestSentAtOf = (sites) =>
+  correctionsOf(sites)
+    .map(({ appliedAt }) => appliedAt)
+    .sort()
+    .at(-1) ?? null
+
+/**
+ * Whether ORS ID changes sent at `sentAt` may have changed the registration
+ * service's sites after the read began, so the read may not show them.
+ *
+ * @param {string} sentAt
+ * @param {RegistrationServiceRead} read
+ */
+export const isSentSinceRead = (sentAt, { startedAt }) =>
+  Date.parse(sentAt) >= startedAt.getTime()
+
+/**
  * Reads the sites both services hold for a year. A person's decisions and
  * flags, and what applying did to the sites, belong only to the year of the
  * sites they decide on.
@@ -118,19 +150,22 @@ const fetchRegistrationServiceSites = (request) =>
  * @returns {Promise<SitesToMatch>}
  */
 export const fetchSitesToMatch = async (request, year) => {
-  /** @type {[{ rows: OverseasSiteRow[] }, { rows: RegistrationServiceSiteRow[] }, SiteMatchDecisionsDocument]} */
+  /** @type {[{ rows: OverseasSiteRow[] }, Reading<{ rows: RegistrationServiceSiteRow[] }>, SiteMatchDecisionsDocument]} */
   const [reEx, registrationService, recorded] = await Promise.all([
     fetchJsonFromBackend(request, buildBackendPath({ year, all: true })),
     fetchRegistrationServiceSites(request),
     fetchJsonFromBackend(request, siteMatchDecisionsPath)
   ])
-  const records =
-    year === yearOfDecidedSites
-      ? recorded.data.map(({ attributes }) => attributes)
-      : []
+  const allRecords = recorded.data.map(({ attributes }) => attributes)
+  const records = year === yearOfDecidedSites ? allRecords : []
   return {
     reExRows: reEx.rows,
-    registrationServiceRows: registrationService.rows,
+    registrationServiceRows: registrationService.value.rows,
+    registrationServiceRead: {
+      startedAt: registrationService.startedAt,
+      refreshesAt: registrationService.expiresAt
+    },
+    latestSentAt: latestSentAtOf(allRecords.filter(isApplied)),
     ...decisionsAndFlagsOf(records.filter(isDecided)),
     appliedSites: records.filter(isApplied)
   }

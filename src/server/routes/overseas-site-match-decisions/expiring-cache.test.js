@@ -2,7 +2,17 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { createExpiringCache } from './expiring-cache.js'
 
+/** @import { ExpiringCache } from './expiring-cache.js' */
+
 const lifetimeMs = 5 * 60 * 1000
+
+/**
+ * The value a read serves.
+ *
+ * @param {ExpiringCache<string>} cache
+ * @param {() => Promise<string>} fill
+ */
+const valueOf = async (cache, fill) => (await cache.read(fill)).value
 
 /** A fill whose result the test settles by hand. */
 const settleableFill = () => {
@@ -24,10 +34,10 @@ describe('#createExpiringCache', () => {
     const cache = createExpiringCache(lifetimeMs)
     const fill = vi.fn().mockResolvedValueOnce('first')
 
-    await expect(cache.read(fill)).resolves.toBe('first')
+    await expect(valueOf(cache, fill)).resolves.toBe('first')
     vi.advanceTimersByTime(lifetimeMs - 1)
 
-    await expect(cache.read(fill)).resolves.toBe('first')
+    await expect(valueOf(cache, fill)).resolves.toBe('first')
     expect(fill).toHaveBeenCalledTimes(1)
   })
 
@@ -41,7 +51,7 @@ describe('#createExpiringCache', () => {
     await cache.read(fill)
     vi.advanceTimersByTime(lifetimeMs)
 
-    await expect(cache.read(fill)).resolves.toBe('second')
+    await expect(valueOf(cache, fill)).resolves.toBe('second')
     expect(fill).toHaveBeenCalledTimes(2)
   })
 
@@ -55,8 +65,36 @@ describe('#createExpiringCache', () => {
     await reading
     vi.advanceTimersByTime(lifetimeMs - 1)
 
-    await expect(cache.read(fill)).resolves.toBe('slow')
+    await expect(valueOf(cache, fill)).resolves.toBe('slow')
     expect(fill).toHaveBeenCalledTimes(1)
+  })
+
+  test('Should say when the fill it serves started and when it expires', async () => {
+    vi.setSystemTime(new Date('2026-12-17T10:00:00.000Z'))
+    const cache = createExpiringCache(lifetimeMs)
+    const { fill, resolve } = settleableFill()
+
+    const reading = cache.read(fill)
+    vi.advanceTimersByTime(1000)
+    resolve('slow')
+
+    await expect(reading).resolves.toEqual({
+      value: 'slow',
+      startedAt: new Date('2026-12-17T10:00:00.000Z'),
+      expiresAt: new Date('2026-12-17T10:05:01.000Z')
+    })
+  })
+
+  test('Should give a later read the times of the fill it shares', async () => {
+    vi.setSystemTime(new Date('2026-12-17T10:00:00.000Z'))
+    const cache = createExpiringCache(lifetimeMs)
+    await cache.read(vi.fn().mockResolvedValue('first'))
+    vi.advanceTimersByTime(lifetimeMs - 1)
+
+    const { startedAt, expiresAt } = await cache.read(vi.fn())
+
+    expect(startedAt).toEqual(new Date('2026-12-17T10:00:00.000Z'))
+    expect(expiresAt).toEqual(new Date('2026-12-17T10:05:00.000Z'))
   })
 
   test('Should share one fill between reads that arrive while it is under way', async () => {
@@ -67,10 +105,8 @@ describe('#createExpiringCache', () => {
     const second = cache.read(fill)
     resolve('shared')
 
-    await expect(Promise.all([first, second])).resolves.toEqual([
-      'shared',
-      'shared'
-    ])
+    const readings = await Promise.all([first, second])
+    expect(readings.map(({ value }) => value)).toEqual(['shared', 'shared'])
     expect(fill).toHaveBeenCalledTimes(1)
   })
 
@@ -84,7 +120,7 @@ describe('#createExpiringCache', () => {
 
     await expect(cache.read(fill)).rejects.toBe(failure)
 
-    await expect(cache.read(fill)).resolves.toBe('recovered')
+    await expect(valueOf(cache, fill)).resolves.toBe('recovered')
     expect(fill).toHaveBeenCalledTimes(2)
   })
 
@@ -100,7 +136,7 @@ describe('#createExpiringCache', () => {
 
     await expect(cache.read(fill)).rejects.toBe(failure)
 
-    await expect(cache.read(fill)).resolves.toBe('recovered')
+    await expect(valueOf(cache, fill)).resolves.toBe('recovered')
   })
 
   test('Should fail every read that shared a failed fill', async () => {
@@ -127,7 +163,7 @@ describe('#createExpiringCache', () => {
     stale.reject(new Error('late failure'))
     await expect(failing).rejects.toThrow('late failure')
 
-    await expect(cache.read(fresh)).resolves.toBe('fresh')
+    await expect(valueOf(cache, fresh)).resolves.toBe('fresh')
     expect(fresh).toHaveBeenCalledTimes(1)
   })
 
@@ -141,6 +177,6 @@ describe('#createExpiringCache', () => {
     await cache.read(fill)
     cache.clear()
 
-    await expect(cache.read(fill)).resolves.toBe('second')
+    await expect(valueOf(cache, fill)).resolves.toBe('second')
   })
 })

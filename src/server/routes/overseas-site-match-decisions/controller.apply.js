@@ -16,7 +16,7 @@ import {
   sendCorrectionAgain
 } from './ors-id-corrections.js'
 import { yearOfDecidedSites } from './site-match-decisions.js'
-import { fetchSitesToMatch } from './sites-to-match.js'
+import { fetchSitesToMatch, isSentSinceRead } from './sites-to-match.js'
 
 /**
  * @import { ResponseObject, ResponseToolkit } from '@hapi/hapi'
@@ -27,7 +27,9 @@ import { fetchSitesToMatch } from './sites-to-match.js'
 
 /**
  * Each registration epr-backend has a correction for, and, once the list of
- * changes is ready, each registration with changes to apply.
+ * changes is ready, each registration with changes to apply. A registration
+ * whose changes were sent since the registration service's sites were read
+ * has none to apply, because the read may not show what sending them did.
  * @typedef {{
  *   ready: boolean,
  *   toCorrect: RegistrationToCorrect[],
@@ -100,10 +102,22 @@ const sendAgainAddressOf = (registrationNumber) =>
 const readRegistrations = async (request) => {
   const sites = await fetchSitesToMatch(request, yearOfDecidedSites)
   const list = orsIdChangeList(sites)
+  const corrections = correctionsOf(sites.appliedSites)
+  const sentSinceRead = new Set(
+    corrections
+      .filter(({ appliedAt }) =>
+        isSentSinceRead(appliedAt, sites.registrationServiceRead)
+      )
+      .map(({ registrationNumber }) => registrationNumber)
+  )
   return {
     ready: list.ready,
-    toCorrect: list.ready ? registrationsToCorrect(list.changes) : [],
-    corrections: correctionsOf(sites.appliedSites)
+    toCorrect: list.ready
+      ? registrationsToCorrect(list.changes).filter(
+          ({ registrationNumber }) => !sentSinceRead.has(registrationNumber)
+        )
+      : [],
+    corrections
   }
 }
 

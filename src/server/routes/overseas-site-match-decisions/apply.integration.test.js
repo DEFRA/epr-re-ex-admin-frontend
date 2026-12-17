@@ -209,6 +209,7 @@ const paperPending = {
 describe('apply the ORS ID changes integration', () => {
   const backendUrl = config.get('eprBackendUrl')
   let server
+  let registrationServiceReads = 0
 
   beforeAll(async () => {
     createMockOidcServer()
@@ -226,7 +227,9 @@ describe('apply the ORS ID changes integration', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    vi.useRealTimers()
     registrationServiceSitesCache.clear()
+    registrationServiceReads = 0
   })
 
   const auth = { strategy: 'session', credentials: mockUserSession }
@@ -263,7 +266,10 @@ describe('apply the ORS ID changes integration', () => {
       ),
       http.get(
         `${backendUrl}/v1/admin/registration-service/overseas-sites`,
-        () => HttpResponse.json({ rows: registrationService })
+        () => {
+          registrationServiceReads += 1
+          return HttpResponse.json({ rows: registrationService })
+        }
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
         Array.isArray(corrections)
@@ -1245,6 +1251,41 @@ describe('apply the ORS ID changes integration', () => {
       expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
         'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Changes still to apply: 1'
       )
+    })
+  })
+
+  describe('a registration applied after the registration service was read', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-10T10:28:00.000Z'))
+    })
+
+    test('Should show it applied with nothing still to apply, reading the registration service once', async () => {
+      stubBackend()
+      await getPage(listPath)
+      vi.setSystemTime(new Date('2026-12-10T10:31:00.000Z'))
+      stubBackend({ corrections: [paperCorrection] })
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
+        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am'
+      )
+      expect(registrationServiceReads).toBe(1)
+    })
+
+    test('Should say how many remain once the registration service is read again', async () => {
+      stubBackend()
+      await getPage(listPath)
+      stubBackend({ corrections: [paperCorrection] })
+      vi.setSystemTime(new Date('2026-12-10T10:33:00.000Z'))
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
+        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Changes still to apply: 1'
+      )
+      expect(registrationServiceReads).toBe(2)
     })
   })
 

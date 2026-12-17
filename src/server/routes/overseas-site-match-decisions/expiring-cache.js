@@ -1,17 +1,25 @@
 /**
+ * A value the cache serves, with when the fill that produced it started and
+ * when the cache stops serving it.
+ *
+ * @template T
+ * @typedef {{ value: T, startedAt: Date, expiresAt: Date }} Reading
+ */
+
+/**
  * @template T
  * @typedef {{
- *   read: (fill: () => Promise<T>) => Promise<T>,
+ *   read: (fill: () => Promise<T>) => Promise<Reading<T>>,
  *   clear: () => void
  * }} ExpiringCache
  */
 
 /**
- * A value the cache holds, with when its fill finished, or no time while the
- * fill is under way.
+ * A reading the cache holds, with when it expires, or no time while its fill
+ * is under way.
  *
  * @template T
- * @typedef {{ value: Promise<T>, filledAt?: number }} Held
+ * @typedef {{ reading: Promise<Reading<T>>, expiresAt?: number }} Held
  */
 
 /**
@@ -28,22 +36,24 @@ export const createExpiringCache = (lifetimeMs) => {
   let entry = null
 
   /** @param {Held<T>} held */
-  const isCurrent = ({ filledAt }) =>
-    filledAt === undefined || Date.now() - filledAt < lifetimeMs
+  const isCurrent = ({ expiresAt }) =>
+    expiresAt === undefined || Date.now() < expiresAt
 
   return {
     read(fill) {
       if (entry && isCurrent(entry)) {
-        return entry.value
+        return entry.reading
       }
+      const startedAt = new Date()
       /** @type {Held<T>} */
       const filling = {
-        value: Promise.resolve()
+        reading: Promise.resolve()
           .then(fill)
           .then(
             (value) => {
-              filling.filledAt = Date.now()
-              return value
+              const expiresAt = Date.now() + lifetimeMs
+              filling.expiresAt = expiresAt
+              return { value, startedAt, expiresAt: new Date(expiresAt) }
             },
             /** @param {unknown} error */
             (error) => {
@@ -55,7 +65,7 @@ export const createExpiringCache = (lifetimeMs) => {
           )
       }
       entry = filling
-      return filling.value
+      return filling.reading
     },
     clear() {
       entry = null
