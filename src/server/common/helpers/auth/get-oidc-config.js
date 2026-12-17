@@ -36,11 +36,6 @@ async function getOidcConfig() {
   }
 }
 
-// Uses Wreck deliberately — this shares the same proxy code path as
-// @hapi/bell's OAuth token exchange (Wreck → private https.Agent →
-// global-agent). Fetching at startup makes this a canary: if the proxy
-// is misconfigured, the server fails to start rather than starting in a
-// silently broken state where users cannot log in.
 /**
  * @returns {Promise<OidcConfig>}
  */
