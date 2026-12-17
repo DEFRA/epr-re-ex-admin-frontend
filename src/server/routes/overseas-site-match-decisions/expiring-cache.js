@@ -1,31 +1,25 @@
 /**
- * A value the cache serves, with when the fill that produced it started and
- * when the cache stops serving it.
- *
- * @template T
- * @typedef {{ value: T, startedAt: Date, expiresAt: Date }} Reading
- */
-
-/**
  * @template T
  * @typedef {{
- *   read: (fill: () => Promise<T>) => Promise<Reading<T>>,
+ *   read: (fill: () => Promise<T>) => Promise<T>,
+ *   change: (change: (value: T) => T) => void,
  *   clear: () => void
  * }} ExpiringCache
  */
 
 /**
- * A reading the cache holds, with when it expires, or no time while its fill
- * is under way.
+ * A value the cache holds, with when its fill finished, or no time while the
+ * fill is under way.
  *
  * @template T
- * @typedef {{ reading: Promise<Reading<T>>, expiresAt?: number }} Held
+ * @typedef {{ value: Promise<T>, filledAt?: number }} Held
  */
 
 /**
  * Holds one value in this process's memory for `lifetimeMs` from when its fill
  * finished. Reads that arrive while a fill is under way share it, and a fill
- * that fails is not kept, so the next read fills again.
+ * that fails is not kept, so the next read fills again. A change to the value
+ * keeps its age, and waits for a fill under way.
  *
  * @template T
  * @param {number} lifetimeMs
@@ -36,24 +30,22 @@ export const createExpiringCache = (lifetimeMs) => {
   let entry = null
 
   /** @param {Held<T>} held */
-  const isCurrent = ({ expiresAt }) =>
-    expiresAt === undefined || Date.now() < expiresAt
+  const isCurrent = ({ filledAt }) =>
+    filledAt === undefined || Date.now() - filledAt < lifetimeMs
 
   return {
     read(fill) {
       if (entry && isCurrent(entry)) {
-        return entry.reading
+        return entry.value
       }
-      const startedAt = new Date()
       /** @type {Held<T>} */
       const filling = {
-        reading: Promise.resolve()
+        value: Promise.resolve()
           .then(fill)
           .then(
             (value) => {
-              const expiresAt = Date.now() + lifetimeMs
-              filling.expiresAt = expiresAt
-              return { value, startedAt, expiresAt: new Date(expiresAt) }
+              filling.filledAt = Date.now()
+              return value
             },
             /** @param {unknown} error */
             (error) => {
@@ -65,7 +57,15 @@ export const createExpiringCache = (lifetimeMs) => {
           )
       }
       entry = filling
-      return filling.reading
+      return filling.value
+    },
+    change(change) {
+      if (entry) {
+        const changed = entry.value.then(change)
+        // A failed fill is reported to its reads, not by the change.
+        changed.catch(() => {})
+        entry.value = changed
+      }
     },
     clear() {
       entry = null

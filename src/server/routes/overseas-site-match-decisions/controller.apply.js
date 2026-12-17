@@ -16,7 +16,10 @@ import {
   sendCorrectionAgain
 } from './ors-id-corrections.js'
 import { yearOfDecidedSites } from './site-match-decisions.js'
-import { fetchSitesToMatch, isSentSinceRead } from './sites-to-match.js'
+import {
+  fetchSitesToMatch,
+  refreshRegistrationServiceSitesOf
+} from './sites-to-match.js'
 
 /**
  * @import { ResponseObject, ResponseToolkit } from '@hapi/hapi'
@@ -27,16 +30,11 @@ import { fetchSitesToMatch, isSentSinceRead } from './sites-to-match.js'
 
 /**
  * Each registration epr-backend has a correction for, and, once the list of
- * changes is ready, each registration with changes to apply. A registration
- * whose changes were sent since the registration service's sites were read
- * has none to apply, because the read may not show what sending them did,
- * until the read refreshes.
+ * changes is ready, each registration with changes to apply.
  * @typedef {{
  *   ready: boolean,
  *   toCorrect: RegistrationToCorrect[],
- *   corrections: Correction[],
- *   sentSinceRead: Set<string>,
- *   readRefreshesAt: Date
+ *   corrections: Correction[]
  * }} Registrations
  */
 
@@ -105,24 +103,10 @@ const sendAgainAddressOf = (registrationNumber) =>
 const readRegistrations = async (request) => {
   const sites = await fetchSitesToMatch(request, yearOfDecidedSites)
   const list = orsIdChangeList(sites)
-  const corrections = correctionsOf(sites.appliedSites)
-  const sentSinceRead = new Set(
-    corrections
-      .filter(({ appliedAt }) =>
-        isSentSinceRead(appliedAt, sites.registrationServiceRead)
-      )
-      .map(({ registrationNumber }) => registrationNumber)
-  )
   return {
     ready: list.ready,
-    toCorrect: list.ready
-      ? registrationsToCorrect(list.changes).filter(
-          ({ registrationNumber }) => !sentSinceRead.has(registrationNumber)
-        )
-      : [],
-    corrections,
-    sentSinceRead,
-    readRefreshesAt: sites.registrationServiceRead.refreshesAt
+    toCorrect: list.ready ? registrationsToCorrect(list.changes) : [],
+    corrections: correctionsOf(sites.appliedSites)
   }
 }
 
@@ -156,19 +140,15 @@ const changesOf = ({ toCorrect }, registrationNumber) =>
 const senderOf = ({ appliedBy }) => appliedBy.name ?? appliedBy.email
 
 /**
- * @param {Registrations} registrations
  * @param {Correction} correction
+ * @param {RegistrationToCorrect | null} remaining - its changes still to apply
  */
-const correctionStatusText = (registrations, correction) => {
+const correctionStatusText = (correction, remaining) => {
   const sent = `${senderOf(correction)} on ${formatDateTime(correction.appliedAt)}`
   if (correction.status === 'pending') {
     return `Outcome not known: sent by ${sent}`
   }
   const applied = `Applied by ${sent}`
-  if (registrations.sentSinceRead.has(correction.registrationNumber)) {
-    return `${applied}. Any changes still to apply show when the list is loaded after ${formatDateTime(registrations.readRefreshesAt.toISOString())}`
-  }
-  const remaining = changesOf(registrations, correction.registrationNumber)
   return remaining
     ? `${applied}. Changes still to apply: ${remaining.changes.length}`
     : applied
@@ -218,7 +198,12 @@ const registrationRows = (registrations) => {
         { text: correction.registrationNumber },
         { text: correction.organisationNumber },
         { text: String(correction.changes.length) },
-        { text: correctionStatusText(registrations, correction) },
+        {
+          text: correctionStatusText(
+            correction,
+            changesOf(registrations, correction.registrationNumber)
+          )
+        },
         correction.status === 'pending'
           ? {
               html: actionLinkHtml(
@@ -433,6 +418,25 @@ const outcomeViewOf = ({ warnings, applications }) => ({
 })
 
 /**
+ * Reads the registration's sites again from the registration service, so the
+ * pages show what applying did. Where they cannot be read, the pages show the
+ * read they have until it expires.
+ *
+ * @param {HapiRequest} request
+ * @param {string} registrationNumber
+ */
+const refreshSitesOf = async (request, registrationNumber) => {
+  try {
+    await refreshRegistrationServiceSitesOf(request, registrationNumber)
+  } catch (error) {
+    logger.warn({
+      err: error,
+      message: `Failed to read the registration service sites of registration ${registrationNumber} again after applying its ORS ID changes`
+    })
+  }
+}
+
+/**
  * Keeps what the registration service said until the list shows it, and goes
  * to the list.
  *
@@ -441,7 +445,8 @@ const outcomeViewOf = ({ warnings, applications }) => ({
  * @param {string} registrationNumber
  * @param {AppliedAnswer} answer
  */
-const toAppliedList = (request, h, registrationNumber, answer) => {
+const toAppliedList = async (request, h, registrationNumber, answer) => {
+  await refreshSitesOf(request, registrationNumber)
   /** @type {AppliedOutcome} */
   const outcome = { registrationNumber, ...answer }
   request.yar.set(appliedOutcomeKey, outcome)

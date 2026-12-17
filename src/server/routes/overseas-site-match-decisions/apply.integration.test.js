@@ -209,7 +209,6 @@ const paperPending = {
 describe('apply the ORS ID changes integration', () => {
   const backendUrl = config.get('eprBackendUrl')
   let server
-  let registrationServiceReads = 0
 
   beforeAll(async () => {
     createMockOidcServer()
@@ -225,11 +224,17 @@ describe('apply the ORS ID changes integration', () => {
     vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
   })
 
+  /**
+   * The registration each read of the registration service's sites asked
+   * for, or `all` where it asked for every registration.
+   * @type {string[]}
+   */
+  let registrationServiceReads = []
+
   afterEach(() => {
     vi.clearAllMocks()
-    vi.useRealTimers()
     registrationServiceSitesCache.clear()
-    registrationServiceReads = 0
+    registrationServiceReads = []
   })
 
   const auth = { strategy: 'session', credentials: mockUserSession }
@@ -237,16 +242,20 @@ describe('apply the ORS ID changes integration', () => {
   /**
    * @param {{
    *   reEx?: OverseasSiteRow[],
-   *   registrationService?: RegistrationServiceSiteRow[],
+   *   registrationService?: RegistrationServiceSiteRow[] | (() => RegistrationServiceSiteRow[]),
+   *   registrationFilterIgnored?: boolean,
    *   corrections?: Correction[] | number,
    *   preview?: () => Response,
    *   apply?: () => Response
-   * }} answers - a number answers that read with that status
+   * }} answers - a number answers that read with that status, and a
+   *   function gives the registration service's sites as each read finds them,
+   *   with every registration's where the backend ignores the filter
    * @returns {Write[]} the writes the page made
    */
   const stubBackend = ({
     reEx = reExSites,
     registrationService = registrationServiceSites,
+    registrationFilterIgnored = false,
     corrections = [],
     preview = () => previewOf(steelPreview),
     apply = () => appliedOf()
@@ -266,9 +275,23 @@ describe('apply the ORS ID changes integration', () => {
       ),
       http.get(
         `${backendUrl}/v1/admin/registration-service/overseas-sites`,
-        () => {
-          registrationServiceReads += 1
-          return HttpResponse.json({ rows: registrationService })
+        ({ request }) => {
+          const registrationNumber = new URL(request.url).searchParams.get(
+            'filter[registrationNumber]'
+          )
+          registrationServiceReads.push(registrationNumber ?? 'all')
+          const rows =
+            typeof registrationService === 'function'
+              ? registrationService()
+              : registrationService
+          return HttpResponse.json({
+            rows: rows.filter(
+              (row) =>
+                registrationFilterIgnored ||
+                registrationNumber === null ||
+                row.registrationNumber === registrationNumber
+            )
+          })
         }
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
@@ -1169,6 +1192,7 @@ describe('apply the ORS ID changes integration', () => {
           }
         }
       ])
+      expect(registrationServiceReads).toEqual(['all', 'R26ER5000500001PA'])
     })
 
     test('Should give the registration service’s refusal, naming the site, and offer to send them again', async () => {
@@ -1242,6 +1266,110 @@ describe('apply the ORS ID changes integration', () => {
     })
   })
 
+  describe('the pages straight after an apply', () => {
+    /** @type {Correction} */
+    const steelCorrection = {
+      ...paperCorrection,
+      organisationNumber: '500049',
+      registrationNumber: 'R26ER5000490001ST',
+      changes: [
+        {
+          copy: { year: 2027, applicationReference: 'APP-1', siteId: 4 },
+          currentOrsId: '007',
+          newOrsId: '002'
+        }
+      ]
+    }
+
+    /**
+     * Fills the cache with the registration service's sites, then applies
+     * the steel registration's change, after which the registration service
+     * holds its copy under the 2026 ORS ID.
+     *
+     * @param {object} [answers]
+     */
+    const readThenApply = async (answers) => {
+      let sites = registrationServiceSites
+      const applied = [
+        copy({ ...steel, orsId: '002', siteId: 4 }),
+        registrationServiceSites[1]
+      ]
+      /** @param {object} [answers] */
+      const stub = (answers) =>
+        stubBackend({
+          registrationService: () => sites,
+          apply: () => {
+            sites = applied
+            return appliedOf()
+          },
+          ...answers
+        })
+      stub(answers)
+      await getPage(listPath)
+      await apply('R26ER5000490001ST')
+      stub({ ...answers, corrections: [steelCorrection] })
+    }
+
+    test('Should show the registration applied with nothing still to apply, reading only that registration again', async () => {
+      await readThenApply()
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(0)).toBe(
+        'R26ER5000490001ST 500049 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am'
+      )
+      expect(registrationServiceReads).toEqual(['all', 'R26ER5000490001ST'])
+    })
+
+    test('Should no longer show the site on the matching page as numbered differently', async () => {
+      await readThenApply()
+      mswServer.use(
+        http.get(`${backendUrl}/waste-records/years`, () =>
+          HttpResponse.json({ years: [{ year: 2026 }] })
+        )
+      )
+
+      const { $ } = await getPage('/overseas-sites/matches?year=2026')
+
+      expect(
+        textsOf($, '[data-testid="different-number"] tbody tr').join()
+      ).not.toContain('R26ER5000490001ST')
+      expect(registrationServiceReads).toEqual(['all', 'R26ER5000490001ST'])
+    })
+
+    test('Should take only that registration’s sites from an answer that carries others', async () => {
+      await readThenApply({ registrationFilterIgnored: true })
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr')).toEqual([
+        'R26ER5000490001ST 500049 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am',
+        'R26ER5000500001PA 500050 1 Not applied Preview registration R26ER5000500001PA'
+      ])
+    })
+
+    test('Should keep the read it has when the registration cannot be read again', async () => {
+      let refreshes = 0
+      stubBackend()
+      await getPage(listPath)
+      mswServer.use(
+        http.get(
+          `${backendUrl}/v1/admin/registration-service/overseas-sites`,
+          () => {
+            refreshes++
+            return new HttpResponse(null, { status: statusCodes.badGateway })
+          }
+        )
+      )
+
+      const { statusCode, headers } = await apply('R26ER5000490001ST')
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(`${listPath}?applied=R26ER5000490001ST`)
+      expect(refreshes).toBe(1)
+    })
+  })
+
   describe('a registration applied that still has changes', () => {
     test('Should say how many remain', async () => {
       stubBackend({ corrections: [paperCorrection] })
@@ -1251,41 +1379,6 @@ describe('apply the ORS ID changes integration', () => {
       expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
         'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Changes still to apply: 1'
       )
-    })
-  })
-
-  describe('a registration applied after the registration service was read', () => {
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['Date'] })
-      vi.setSystemTime(new Date('2026-12-10T10:28:00.000Z'))
-    })
-
-    test('Should show it applied, saying when any changes still to apply will show, reading the registration service once', async () => {
-      stubBackend()
-      await getPage(listPath)
-      vi.setSystemTime(new Date('2026-12-10T10:31:00.000Z'))
-      stubBackend({ corrections: [paperCorrection] })
-
-      const { $ } = await getPage(listPath)
-
-      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
-        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Any changes still to apply show when the list is loaded after 10 December 2026 at 10:33am'
-      )
-      expect(registrationServiceReads).toBe(1)
-    })
-
-    test('Should say how many remain once the registration service is read again', async () => {
-      stubBackend()
-      await getPage(listPath)
-      stubBackend({ corrections: [paperCorrection] })
-      vi.setSystemTime(new Date('2026-12-10T10:33:00.000Z'))
-
-      const { $ } = await getPage(listPath)
-
-      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
-        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Changes still to apply: 1'
-      )
-      expect(registrationServiceReads).toBe(2)
     })
   })
 

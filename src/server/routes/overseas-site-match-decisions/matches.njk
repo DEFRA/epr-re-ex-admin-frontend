@@ -3,7 +3,6 @@
 {% from "govuk/components/details/macro.njk" import govukDetails %}
 {% from "govuk/components/error-summary/macro.njk" import govukErrorSummary %}
 {% from "govuk/components/inset-text/macro.njk" import govukInsetText %}
-{% from "govuk/components/notification-banner/macro.njk" import govukNotificationBanner %}
 {% from "govuk/components/summary-list/macro.njk" import govukSummaryList %}
 {% from "govuk/components/table/macro.njk" import govukTable %}
 
@@ -30,13 +29,6 @@
           {{ govukErrorSummary({
             titleText: "There is a problem",
             errorList: [{ text: error }]
-          }) }}
-        {% endif %}
-
-        {% if readBeforeLatestSend %}
-          {{ govukNotificationBanner({
-            text: "The registration service sites on this page were read on " + readBeforeLatestSend.readAt + ", before ORS ID changes were sent to it on " + readBeforeLatestSend.sentAt + ", so they may not show what those changes did. They are read again when the page is loaded after " + readBeforeLatestSend.refreshesAt + ".",
-            attributes: { "data-testid": "registration-service-read-before-apply" }
           }) }}
         {% endif %}
 
