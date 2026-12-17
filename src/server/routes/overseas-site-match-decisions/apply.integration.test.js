@@ -1260,7 +1260,7 @@ describe('apply the ORS ID changes integration', () => {
       vi.setSystemTime(new Date('2026-12-10T10:28:00.000Z'))
     })
 
-    test('Should show it applied with nothing still to apply, reading the registration service once', async () => {
+    test('Should show it applied, saying when any changes still to apply will show, reading the registration service once', async () => {
       stubBackend()
       await getPage(listPath)
       vi.setSystemTime(new Date('2026-12-10T10:31:00.000Z'))
@@ -1269,7 +1269,7 @@ describe('apply the ORS ID changes integration', () => {
       const { $ } = await getPage(listPath)
 
       expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
-        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am'
+        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Any changes still to apply show when the list is loaded after 10 December 2026 at 10:33am'
       )
       expect(registrationServiceReads).toBe(1)
     })

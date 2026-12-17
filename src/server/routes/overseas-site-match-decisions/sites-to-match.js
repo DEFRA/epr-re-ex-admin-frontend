@@ -61,7 +61,7 @@ const isApplied = (record) => record.application !== undefined
  * The sites both services hold for a year, the decisions and investigation
  * flags that apply to them, the sites whose registration's ORS ID changes
  * were sent, when the registration service's sites were read, and when ORS ID
- * changes were last sent in any year.
+ * changes were first sent in any year, for the latest not refused.
  * @typedef {{
  *   reExRows: OverseasSiteRow[],
  *   registrationServiceRows: RegistrationServiceSiteRow[],
@@ -124,15 +124,15 @@ const fetchRegistrationServiceSites = (request) =>
   )
 
 /**
- * When ORS ID changes were last sent to the registration service and not
- * refused, whatever their outcome.
+ * When the latest ORS ID changes not refused by the registration service were
+ * first sent to it, whatever their outcome.
  *
  * @param {AppliedSite[]} sites
  */
 const latestSentAtOf = (sites) =>
   correctionsOf(sites)
     .map(({ appliedAt }) => appliedAt)
-    .sort()
+    .sort((a, b) => a.localeCompare(b))
     .at(-1) ?? null
 
 /**

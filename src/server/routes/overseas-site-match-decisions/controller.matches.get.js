@@ -490,7 +490,7 @@ const orsIdChangesOfYear = (year, sites) =>
 
 /**
  * What the matching page says when its registration service sites were read
- * before ORS ID changes were last sent: when the sites were read, when the
+ * before the latest ORS ID changes were sent: when the sites were read, when the
  * changes were sent, and when the sites are read again.
  * @typedef {{ readAt: string, sentAt: string, refreshesAt: string }} ReadBeforeLatestSendView
  */

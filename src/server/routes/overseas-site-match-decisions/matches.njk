@@ -35,7 +35,7 @@
 
         {% if readBeforeLatestSend %}
           {{ govukNotificationBanner({
-            text: "The registration service sites on this page were read on " + readBeforeLatestSend.readAt + ", before ORS ID changes were last sent to it on " + readBeforeLatestSend.sentAt + ", so they may not show what those changes did. They are read again when the page is loaded after " + readBeforeLatestSend.refreshesAt + ".",
+            text: "The registration service sites on this page were read on " + readBeforeLatestSend.readAt + ", before ORS ID changes were sent to it on " + readBeforeLatestSend.sentAt + ", so they may not show what those changes did. They are read again when the page is loaded after " + readBeforeLatestSend.refreshesAt + ".",
             attributes: { "data-testid": "registration-service-read-before-apply" }
           }) }}
         {% endif %}

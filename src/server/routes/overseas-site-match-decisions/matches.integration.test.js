@@ -1229,11 +1229,16 @@ describe('overseas sites matches integration', () => {
      *
      * @param {AppliedSite['application']['status']} status
      * @param {string} appliedAt
+     * @param {string} [registrationNumber]
      * @returns {AppliedSite}
      */
-    const appliedSite = (status, appliedAt) => ({
+    const appliedSite = (
+      status,
+      appliedAt,
+      registrationNumber = registration.registrationNumber
+    ) => ({
       organisationNumber: String(registration.orgId),
-      registrationNumber: registration.registrationNumber,
+      registrationNumber,
       orsId: '002',
       application: {
         status,
@@ -1245,7 +1250,7 @@ describe('overseas sites matches integration', () => {
     })
 
     const staleNotice =
-      'Important The registration service sites on this page were read on 10 December 2026 at 10:28am, before ORS ID changes were last sent to it on 10 December 2026 at 10:30am, so they may not show what those changes did. They are read again when the page is loaded after 10 December 2026 at 10:33am.'
+      'Important The registration service sites on this page were read on 10 December 2026 at 10:28am, before ORS ID changes were sent to it on 10 December 2026 at 10:30am, so they may not show what those changes did. They are read again when the page is loaded after 10 December 2026 at 10:33am.'
 
     /** @param {cheerio.CheerioAPI} $ */
     const noticeOf = ($) =>
@@ -1326,8 +1331,19 @@ describe('overseas sites matches integration', () => {
       const { $ } = await getPage()
 
       expect(noticeOf($)).toContain(
-        'were read on 10 December 2026 at 10:28am, before ORS ID changes were last sent to it on 10 December 2026 at 10:28am'
+        'were read on 10 December 2026 at 10:28am, before ORS ID changes were sent to it on 10 December 2026 at 10:28am'
       )
+    })
+
+    test('Should name the latest of the registrations sent', async () => {
+      await readThenApply([
+        appliedSite('applied', '2026-12-10T10:30:00.000Z'),
+        appliedSite('applied', '2026-12-10T10:20:00.000Z', 'R26ER5000500002PA')
+      ])
+
+      const { $ } = await getPage()
+
+      expect(noticeOf($)).toBe(staleNotice)
     })
 
     test('Should say nothing of changes applied before the read', async () => {

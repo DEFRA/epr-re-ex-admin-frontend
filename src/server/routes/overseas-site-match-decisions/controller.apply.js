@@ -29,11 +29,14 @@ import { fetchSitesToMatch, isSentSinceRead } from './sites-to-match.js'
  * Each registration epr-backend has a correction for, and, once the list of
  * changes is ready, each registration with changes to apply. A registration
  * whose changes were sent since the registration service's sites were read
- * has none to apply, because the read may not show what sending them did.
+ * has none to apply, because the read may not show what sending them did,
+ * until the read refreshes.
  * @typedef {{
  *   ready: boolean,
  *   toCorrect: RegistrationToCorrect[],
- *   corrections: Correction[]
+ *   corrections: Correction[],
+ *   sentSinceRead: Set<string>,
+ *   readRefreshesAt: Date
  * }} Registrations
  */
 
@@ -117,7 +120,9 @@ const readRegistrations = async (request) => {
           ({ registrationNumber }) => !sentSinceRead.has(registrationNumber)
         )
       : [],
-    corrections
+    corrections,
+    sentSinceRead,
+    readRefreshesAt: sites.registrationServiceRead.refreshesAt
   }
 }
 
@@ -151,15 +156,19 @@ const changesOf = ({ toCorrect }, registrationNumber) =>
 const senderOf = ({ appliedBy }) => appliedBy.name ?? appliedBy.email
 
 /**
+ * @param {Registrations} registrations
  * @param {Correction} correction
- * @param {RegistrationToCorrect | null} remaining - its changes still to apply
  */
-const correctionStatusText = (correction, remaining) => {
+const correctionStatusText = (registrations, correction) => {
   const sent = `${senderOf(correction)} on ${formatDateTime(correction.appliedAt)}`
   if (correction.status === 'pending') {
     return `Outcome not known: sent by ${sent}`
   }
   const applied = `Applied by ${sent}`
+  if (registrations.sentSinceRead.has(correction.registrationNumber)) {
+    return `${applied}. Any changes still to apply show when the list is loaded after ${formatDateTime(registrations.readRefreshesAt.toISOString())}`
+  }
+  const remaining = changesOf(registrations, correction.registrationNumber)
   return remaining
     ? `${applied}. Changes still to apply: ${remaining.changes.length}`
     : applied
@@ -209,12 +218,7 @@ const registrationRows = (registrations) => {
         { text: correction.registrationNumber },
         { text: correction.organisationNumber },
         { text: String(correction.changes.length) },
-        {
-          text: correctionStatusText(
-            correction,
-            changesOf(registrations, correction.registrationNumber)
-          )
-        },
+        { text: correctionStatusText(registrations, correction) },
         correction.status === 'pending'
           ? {
               html: actionLinkHtml(
