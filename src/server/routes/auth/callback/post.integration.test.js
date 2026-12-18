@@ -23,7 +23,7 @@ vi.mock('@defra/cdp-auditing', () => ({
   audit: (...args) => mock.cdpAuditing(...args)
 }))
 
-describe('GET /auth/callback', () => {
+describe('POST /auth/callback', () => {
   let server
 
   beforeEach(async () => {
@@ -35,6 +35,23 @@ describe('GET /auth/callback', () => {
   afterEach(async () => {
     await server.stop({ timeout: 0 })
     vi.clearAllMocks()
+  })
+
+  /**
+   * The form Entra ID posts the code back in
+   * @param {Record<string, string | null>} fields
+   * @param {string} [cookie]
+   */
+  const callbackPost = (fields, cookie) => ({
+    method: 'POST',
+    url: '/auth/callback',
+    payload: new URLSearchParams(
+      /** @type {Record<string, string>} */ (fields)
+    ).toString(),
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      ...(cookie ? { cookie } : {})
+    }
   })
 
   /**
@@ -59,14 +76,25 @@ describe('GET /auth/callback', () => {
       .map((setCookie) => setCookie.split(';')[0])
       .join('; ')
 
+    const signJwt = (payload) =>
+      Jwt.token.generate(
+        payload,
+        { key: privateKey, algorithm: 'RS256' },
+        { header: { kid: 'test-key-id' } }
+      )
+
     mswServer.use(
       http.post(mockOidcResponse.token_endpoint, () => {
         return HttpResponse.json({
-          access_token: Jwt.token.generate(
-            accessToken,
-            { key: privateKey, algorithm: 'RS256' },
-            { header: { kid: 'test-key-id' } }
-          )
+          access_token: signJwt(accessToken),
+          id_token: signJwt({
+            sub: 'entra-subject',
+            aud: config.get('entraId.clientId'),
+            iss: mockOidcResponse.issuer,
+            nonce: ssoUrl.searchParams.get('nonce'),
+            exp: Math.floor(Date.now() / 1000) + 3600
+          }),
+          token_type: 'Bearer'
         })
       }),
       http.get(
@@ -79,13 +107,12 @@ describe('GET /auth/callback', () => {
       )
     )
 
-    const stateParam = ssoUrl.searchParams.get('state')
-    const code = randomUUID()
-    return await server.inject({
-      method: 'GET',
-      url: `/auth/callback?state=${stateParam}&code=${code}&refresh=1`,
-      headers: { cookie: cookies }
-    })
+    return await server.inject(
+      callbackPost(
+        { state: ssoUrl.searchParams.get('state'), code: randomUUID() },
+        cookies
+      )
+    )
   }
 
   describe('on successful return from Entra ID', () => {
@@ -100,6 +127,11 @@ describe('GET /auth/callback', () => {
       const response = await performSignInFlow(accessToken)
       expect(response.statusCode).toBe(statusCodes.found)
       expect(response.headers['location']).toEqual('/')
+    })
+
+    it('starts a session', async () => {
+      const response = await performSignInFlow(accessToken)
+      expect(String(response.headers['set-cookie'])).toContain('sid=')
     })
 
     it('redirects to the page the user was on when they chose to sign in', async () => {
@@ -171,11 +203,10 @@ describe('GET /auth/callback', () => {
     let response = {}
 
     beforeEach(async () => {
-      const code = randomUUID()
-      response = await server.inject({
-        method: 'GET',
-        url: `/auth/callback?code=${code}&refresh=1` // does not supply state or other required parameters
-      })
+      // No sign in cookie, as after the back button or from a bot
+      response = await server.inject(
+        callbackPost({ state: 'unexpected', code: randomUUID() })
+      )
     })
 
     it('renders unauthorised page', async () => {
@@ -187,6 +218,34 @@ describe('GET /auth/callback', () => {
 
     it('records sign in failure metric', () => {
       expect(metrics.signIn.failure).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('on a callback whose state does not match the sign in started', () => {
+    let response = {}
+
+    beforeEach(async () => {
+      const signInResponse = await server.inject({
+        method: 'GET',
+        url: '/auth/sign-in'
+      })
+      const cookies = [signInResponse.headers['set-cookie']]
+        .flat()
+        .map((setCookie) => setCookie.split(';')[0])
+        .join('; ')
+
+      response = await server.inject(
+        callbackPost({ state: 'another-state', code: randomUUID() }, cookies)
+      )
+    })
+
+    it('renders unauthorised page without starting a session', () => {
+      expect(response.statusCode).toBe(statusCodes.ok)
+      expect(response.result).toContain(
+        '<h1 class="govuk-heading-l">Unauthorised</h1>'
+      )
+      // @hapi/cookie's default session cookie name
+      expect(String(response.headers['set-cookie'])).not.toContain('sid=')
     })
   })
 

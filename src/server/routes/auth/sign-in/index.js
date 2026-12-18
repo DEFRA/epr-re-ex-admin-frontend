@@ -1,20 +1,28 @@
+import {
+  rememberReturnTo,
+  signIn
+} from '#server/common/helpers/auth/entra-id-sign-in.js'
 import { metrics } from '#server/common/helpers/metrics/index.js'
+
+/**
+ * @import { ResponseToolkit } from '@hapi/hapi'
+ * @import { HapiRequest } from '#server/common/hapi-types.js'
+ */
 
 export default {
   method: 'GET',
   path: '/auth/sign-in',
   options: {
-    ext: {
-      onPreAuth: {
-        method: async (_request, h) => {
-          await metrics.signIn.attempted()
-          return h.continue
-        }
-      }
-    },
-    auth: 'entra-id'
+    auth: false
   },
-  handler(_request, h) {
-    return h.view('unauthorised')
+  /**
+   * @param {HapiRequest} request
+   * @param {ResponseToolkit} h
+   */
+  handler: async (request, h) => {
+    await metrics.signIn.attempted()
+    rememberReturnTo(request, h)
+
+    return signIn(request, h)
   }
 }
