@@ -173,10 +173,11 @@ describe('#callback route', () => {
       expect(auditSignIn).not.toHaveBeenCalled()
     })
 
-    test('Should log and count the failure', async () => {
+    test('Should log why sign in failed and count the failure', async () => {
       await handle()
 
       expect(mockLogger.error).toHaveBeenCalledWith({
+        err: new Error('state mismatch'),
         message: 'Sign-in failed'
       })
       expect(metrics.signIn.failure).toHaveBeenCalledTimes(1)

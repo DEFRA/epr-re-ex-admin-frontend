@@ -34,8 +34,8 @@ export default {
     let credentials
     try {
       credentials = await completeSignIn(request, h)
-    } catch {
-      request.logger.error({ message: 'Sign-in failed' })
+    } catch (error) {
+      request.logger.error({ err: error, message: 'Sign-in failed' })
       await metrics.signIn.failure()
       return h.view('unauthorised')
     }

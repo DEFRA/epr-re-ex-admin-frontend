@@ -125,6 +125,9 @@
     "webpack-cli": "7.3.3"
   },
   "overrides": {
+    "@defra/hapi-auth-oidc": {
+      "openid-client": "$openid-client"
+    },
     "ioredis": "6.1.1",
     "blankie": {
       "@hapi/joi": "npm:joi@17.13.9"

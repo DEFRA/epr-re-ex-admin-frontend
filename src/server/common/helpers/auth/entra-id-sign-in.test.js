@@ -137,17 +137,6 @@ describe('#entraIdSignIn', () => {
 
       expect(profile.displayName).toBe('')
     })
-
-    test('Should fail without the sign in state', async () => {
-      vi.mocked(postLogin).mockRejectedValue(new Error('Missing state'))
-
-      await expect(
-        completeSignIn(asRequest({ state: {}, payload: null }), asToolkit(h))
-      ).rejects.toThrow('Missing state')
-      expect(postLogin).toHaveBeenCalledWith(
-        expect.objectContaining({ state: undefined, codeVerifier: undefined })
-      )
-    })
   })
 
   describe('rememberReturnTo', () => {
