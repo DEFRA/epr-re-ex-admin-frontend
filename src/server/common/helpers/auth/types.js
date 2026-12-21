@@ -6,10 +6,11 @@
  * https://learn.microsoft.com/en-us/entra/identity-platform/id-tokens
  *
  * `login_hint` is optional — only present after a prior successful sign-in
- * when re-prompting the user.
+ * when re-prompting the user. `name` is optional — Entra omits it when the
+ * token carries no profile claims.
  * @typedef {{
  *   oid: string
- *   name: string
+ *   name?: string
  *   preferred_username: string
  *   login_hint?: string
  *   exp: number

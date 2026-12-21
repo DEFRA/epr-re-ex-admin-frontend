@@ -1,7 +1,6 @@
 import path from 'node:path'
 import hapi from '@hapi/hapi'
 import Scooter from '@hapi/scooter'
-import Bell from '@hapi/bell'
 import Cookie from '@hapi/cookie'
 import Crumb from '@hapi/crumb'
 
@@ -68,7 +67,6 @@ export async function createServer() {
     userAgentProtection, // Must be registered before Scooter to intercept malicious User-Agents
     Scooter,
     contentSecurityPolicy,
-    Bell,
     Cookie,
     authPlugin,
     {

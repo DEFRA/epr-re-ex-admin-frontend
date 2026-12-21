@@ -1,3 +1,7 @@
+import {
+  completeSignIn,
+  takeReturnTo
+} from '#server/common/helpers/auth/entra-id-sign-in.js'
 import { createUserSession } from '#server/common/helpers/auth/create-user-session.js'
 import { fetchAdminMe } from '#server/common/helpers/auth/fetch-admin-me.js'
 import { randomUUID } from 'node:crypto'
@@ -7,37 +11,38 @@ import { loggingEventActions } from '#server/common/enums/event.js'
 import { metrics } from '#server/common/helpers/metrics/index.js'
 
 /**
+ * @import { ResponseToolkit } from '@hapi/hapi'
  * @import { HapiRequest, UserSession } from '#server/common/hapi-types.js'
- *
- * @typedef {{
- *   profile: { id: string, email: string, displayName?: string, loginHint?: string },
- *   token: string,
- *   refreshToken: string
- * }} BellCredentials
  */
 
 export default {
-  method: 'GET',
+  method: 'POST',
   path: '/auth/callback',
   options: {
-    auth: { strategy: 'entra-id', mode: 'try' }
+    auth: false,
+    // Entra ID posts here cross-site, so it carries no CSRF token
+    plugins: { crumb: false },
+    payload: { allow: 'application/x-www-form-urlencoded' }
   },
-  /** @param {HapiRequest} request */
+  /**
+   * @param {HapiRequest} request
+   * @param {ResponseToolkit} h
+   */
   handler: async function (request, h) {
-    if (request.auth.error) {
-      request.logger.error({ message: 'Sign-in failed' })
-      await metrics.signIn.failure()
-    }
+    const returnTo = takeReturnTo(request, h)
 
-    if (!request.auth.isAuthenticated) {
+    let credentials
+    try {
+      credentials = await completeSignIn(request, h)
+    } catch (error) {
+      request.logger.error({ err: error, message: 'Sign-in failed' })
+      await metrics.signIn.failure()
       return h.view('unauthorised')
     }
 
-    const { profile, token, refreshToken } = /** @type {BellCredentials} */ (
-      /** @type {unknown} */ (request.auth.credentials)
-    )
+    const { profile, token, refreshToken } = credentials
 
-    const { displayName = '', id: userId, email, loginHint } = profile
+    const { displayName, id: userId, email, loginHint } = profile
 
     let scopes = []
     try {
@@ -78,9 +83,7 @@ export default {
     }
     await createUserSession(request, userSession)
 
-    const redirect = request.yar?.flash('referrer')?.at(0) ?? '/'
-
-    const safeRedirect = getSafeRedirect(redirect)
+    const safeRedirect = getSafeRedirect(returnTo ?? '/')
 
     request.logger.info({
       message: 'User signed in',
@@ -100,7 +103,5 @@ export default {
 }
 
 function getSafeRedirect(redirect) {
-  return !redirect?.startsWith('/') || redirect.startsWith('//')
-    ? '/'
-    : redirect
+  return !redirect.startsWith('/') || redirect.startsWith('//') ? '/' : redirect
 }

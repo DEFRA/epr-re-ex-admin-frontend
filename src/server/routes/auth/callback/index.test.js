@@ -1,25 +1,22 @@
-import { vi, beforeEach, afterEach, describe, test, expect } from 'vitest'
+import { vi, beforeEach, describe, test, expect } from 'vitest'
 
 import callbackRoute from './index.js'
+import {
+  completeSignIn,
+  takeReturnTo
+} from '#server/common/helpers/auth/entra-id-sign-in.js'
 import { createUserSession } from '#server/common/helpers/auth/create-user-session.js'
 import { fetchAdminMe } from '#server/common/helpers/auth/fetch-admin-me.js'
 import { randomUUID } from 'node:crypto'
 import { auditSignIn } from '#server/common/helpers/auditing/index.js'
-import { asRequest } from '#server/common/test-helpers/fixtures.js'
+import { metrics } from '#server/common/helpers/metrics/index.js'
+import { asRequest, asToolkit } from '#server/common/test-helpers/fixtures.js'
 
-/** @import { ResponseToolkit } from '@hapi/hapi' */
-
+vi.mock('#server/common/helpers/auth/entra-id-sign-in.js')
 vi.mock('#server/common/helpers/auth/create-user-session.js')
 vi.mock('#server/common/helpers/auth/fetch-admin-me.js')
 vi.mock('#server/common/helpers/auditing/index.js')
 vi.mock('node:crypto')
-
-/**
- * Cast a partial mock toolkit to the full `ResponseToolkit` shape.
- * @param {unknown} obj
- * @returns {ResponseToolkit}
- */
-const asToolkit = (obj) => /** @type {ResponseToolkit} */ (obj)
 
 const ADMIN_ME_DEFAULT = {
   scopes: ['admin.read', 'admin.write', 'admin.dlq.purge']
@@ -27,8 +24,8 @@ const ADMIN_ME_DEFAULT = {
 
 describe('#callback route', () => {
   const mockToolkit = {
-    view: vi.fn().mockReturnValue('unauthorised-view-result'),
-    redirect: vi.fn().mockReturnValue('redirect-result')
+    view: vi.fn(),
+    redirect: vi.fn()
   }
 
   const mockLogger = {
@@ -49,558 +46,153 @@ describe('#callback route', () => {
       '00000000-0000-0000-0000-000000000456'
     )
 
+  const mockRequest = { logger: mockLogger }
+
+  const expectedUserSession = {
+    userId: mockProfile.id,
+    email: mockProfile.email,
+    sessionId: mockSessionId,
+    displayName: mockProfile.displayName,
+    isAuthenticated: true,
+    scopes: ADMIN_ME_DEFAULT.scopes,
+    token: mockToken,
+    refreshToken: mockRefreshToken
+  }
+
+  const handle = () =>
+    callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
+
   beforeEach(() => {
-    vi.clearAllMocks()
+    vi.resetAllMocks()
+    vi.spyOn(metrics.signIn, 'success').mockResolvedValue()
+    vi.spyOn(metrics.signIn, 'failure').mockResolvedValue()
 
     mockToolkit.view.mockReturnValue('unauthorised-view-result')
     mockToolkit.redirect.mockReturnValue('redirect-result')
+    vi.mocked(completeSignIn).mockResolvedValue({
+      profile: mockProfile,
+      token: mockToken,
+      refreshToken: mockRefreshToken
+    })
+    vi.mocked(takeReturnTo).mockReturnValue(undefined)
     vi.mocked(createUserSession).mockResolvedValue(undefined)
     vi.mocked(fetchAdminMe).mockResolvedValue(ADMIN_ME_DEFAULT)
     vi.mocked(randomUUID).mockReturnValue(mockSessionId)
   })
 
-  afterEach(() => {
-    vi.resetAllMocks()
-  })
-
-  test('Should have correct HTTP method', () => {
-    expect(callbackRoute.method).toBe('GET')
-  })
-
-  test('Should have correct path', () => {
+  test('Should accept the code Entra ID posts back', () => {
+    expect(callbackRoute.method).toBe('POST')
     expect(callbackRoute.path).toBe('/auth/callback')
+    expect(callbackRoute.options.plugins.crumb).toBe(false)
   })
 
-  test('Should have correct auth configuration', () => {
-    expect(callbackRoute.options.auth.strategy).toBe('entra-id')
-    expect(callbackRoute.options.auth.mode).toBe('try')
-  })
-
-  test('Should have async handler function', () => {
-    expect(typeof callbackRoute.handler).toBe('function')
-    expect(callbackRoute.handler.constructor.name).toBe('AsyncFunction')
-  })
-
-  test('Should return unauthorised view if not authenticated', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: false
-      }
-    }
-
-    const result = await callbackRoute.handler(
-      asRequest(mockRequest),
-      asToolkit(mockToolkit)
-    )
-
-    expect(mockToolkit.view).toHaveBeenCalledWith('unauthorised')
-    expect(result).toBe('unauthorised-view-result')
-    expect(createUserSession).not.toHaveBeenCalled()
-    expect(randomUUID).not.toHaveBeenCalled()
-  })
-
-  describe('User is authenticated', () => {
-    it.each([
-      { referrer: ['/some-page'], expectedRedirectUrl: '/some-page' },
-      { referrer: [], expectedRedirectUrl: '/' }, // no referrer in flash
-      { referrer: ['//protocol-relative-page'], expectedRedirectUrl: '/' },
-      { referrer: ['http://some-other-domain'], expectedRedirectUrl: '/' },
-      { referrer: ['non-relative-page'], expectedRedirectUrl: '/' }
+  describe('When the sign in completes', () => {
+    test.each([
+      { returnTo: '/some-page', expectedRedirectUrl: '/some-page' },
+      { returnTo: undefined, expectedRedirectUrl: '/' },
+      { returnTo: '//protocol-relative-page', expectedRedirectUrl: '/' },
+      { returnTo: 'http://some-other-domain', expectedRedirectUrl: '/' },
+      { returnTo: 'non-relative-page', expectedRedirectUrl: '/' }
     ])(
-      'Should create session and redirect to either flash referrer (when present and safe) or home',
-      async ({ referrer, expectedRedirectUrl }) => {
-        const mockRequest = {
-          logger: mockLogger,
-          auth: {
-            isAuthenticated: true,
-            credentials: {
-              profile: mockProfile,
-              token: mockToken,
-              refreshToken: mockRefreshToken
-            }
-          },
-          yar: {
-            flash: vi.fn().mockReturnValue(referrer)
-          }
-        }
+      'Should create session and redirect to $expectedRedirectUrl when returning to $returnTo',
+      async ({ returnTo, expectedRedirectUrl }) => {
+        vi.mocked(takeReturnTo).mockReturnValue(returnTo)
 
-        const result = await callbackRoute.handler(
-          asRequest(mockRequest),
-          asToolkit(mockToolkit)
+        const result = await handle()
+
+        expect(createUserSession).toHaveBeenCalledWith(
+          mockRequest,
+          expectedUserSession
         )
-
-        expect(randomUUID).toHaveBeenCalledTimes(1)
-        expect(createUserSession).toHaveBeenCalledWith(mockRequest, {
-          userId: mockProfile.id,
-          email: mockProfile.email,
-          sessionId: mockSessionId,
-          displayName: mockProfile.displayName,
-          isAuthenticated: true,
-          scopes: ADMIN_ME_DEFAULT.scopes,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        })
         expect(mockToolkit.redirect).toHaveBeenCalledWith(expectedRedirectUrl)
         expect(result).toBe('redirect-result')
       }
     )
-  })
 
-  test('Should handle missing displayName in profile', async () => {
-    const profileWithoutDisplayName = {
-      email: 'test@example-user.test',
-      id: 'user-id'
-    }
-
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: profileWithoutDisplayName,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(createUserSession).toHaveBeenCalledWith(mockRequest, {
-      userId: profileWithoutDisplayName.id,
-      email: profileWithoutDisplayName.email,
-      sessionId: mockSessionId,
-      displayName: '',
-      isAuthenticated: true,
-      scopes: ADMIN_ME_DEFAULT.scopes,
-      token: mockToken,
-      refreshToken: mockRefreshToken
-    })
-  })
-
-  test('Should handle empty profile object', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: {},
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(createUserSession).toHaveBeenCalledWith(mockRequest, {
-      sessionId: mockSessionId,
-      displayName: '',
-      isAuthenticated: true,
-      scopes: ADMIN_ME_DEFAULT.scopes,
-      token: mockToken,
-      refreshToken: mockRefreshToken
-    })
-  })
-
-  test('Should generate unique session ID for each request', async () => {
-    const sessionIds =
-      /** @type {Array<`${string}-${string}-${string}-${string}-${string}`>} */ ([
-        '00000000-0000-0000-0000-000000000001',
-        '00000000-0000-0000-0000-000000000002',
-        '00000000-0000-0000-0000-000000000003'
-      ])
-    vi.mocked(randomUUID)
-      .mockReturnValueOnce(sessionIds[0])
-      .mockReturnValueOnce(sessionIds[1])
-      .mockReturnValueOnce(sessionIds[2])
-
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      }
-    }
-
-    for (let i = 0; i < 3; i++) {
-      await callbackRoute.handler(
-        asRequest(mockRequest),
-        asToolkit(mockToolkit)
-      )
-
-      expect(createUserSession).toHaveBeenNthCalledWith(
-        i + 1,
-        mockRequest,
-        expect.objectContaining({
-          sessionId: sessionIds[i]
-        })
-      )
-    }
-
-    expect(randomUUID).toHaveBeenCalledTimes(3)
-  })
-
-  test('Should handle createUserSession errors', async () => {
-    const error = new Error('Failed to create session')
-    vi.mocked(createUserSession).mockRejectedValue(error)
-
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      }
-    }
-
-    await expect(
-      callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-    ).rejects.toThrow('Failed to create session')
-
-    expect(randomUUID).toHaveBeenCalled()
-    expect(mockToolkit.redirect).not.toHaveBeenCalled()
-  })
-
-  test('Should handle randomUUID errors', async () => {
-    const error = new Error('Failed to generate UUID')
-    vi.mocked(randomUUID).mockImplementation(() => {
-      throw error
-    })
-
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      }
-    }
-
-    await expect(
-      callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-    ).rejects.toThrow('Failed to generate UUID')
-
-    expect(createUserSession).not.toHaveBeenCalled()
-    expect(mockToolkit.redirect).not.toHaveBeenCalled()
-  })
-
-  test('Should include all required fields in user session', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    const expectedUserSession = {
-      userId: mockProfile.id,
-      email: mockProfile.email,
-      sessionId: mockSessionId,
-      displayName: mockProfile.displayName,
-      isAuthenticated: true,
-      scopes: ADMIN_ME_DEFAULT.scopes,
-      token: mockToken,
-      refreshToken: mockRefreshToken
-    }
-
-    expect(createUserSession).toHaveBeenCalledWith(
-      mockRequest,
-      expectedUserSession
-    )
-  })
-
-  test('Should handle missing credentials', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: undefined
-      }
-    }
-
-    await expect(
-      callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-    ).rejects.toThrow()
-  })
-
-  test('Should handle missing profile in credentials', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          token: mockToken
-        }
-      }
-    }
-
-    await expect(
-      callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-    ).rejects.toThrow()
-  })
-
-  test('Should handle missing token in credentials', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile
-        }
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(createUserSession).toHaveBeenCalledWith(
-      mockRequest,
-      expect.objectContaining({
-        token: undefined
+    test('Should include loginHint in user session when present in profile', async () => {
+      vi.mocked(completeSignIn).mockResolvedValue({
+        profile: { ...mockProfile, loginHint: 'user@example.test' },
+        token: mockToken,
+        refreshToken: mockRefreshToken
       })
-    )
-  })
 
-  test('Should handle different profile structures', async () => {
-    const complexProfile = {
-      id: 'user-456',
-      name: 'J Smith',
-      email: 'jane@example-user.test',
-      displayName: 'Jane Smith'
-    }
+      await handle()
 
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: complexProfile,
-          token: mockToken
-        }
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(createUserSession).toHaveBeenCalledWith(mockRequest, {
-      userId: complexProfile.id,
-      email: complexProfile.email,
-      sessionId: mockSessionId,
-      displayName: complexProfile.displayName,
-      isAuthenticated: true,
-      scopes: ADMIN_ME_DEFAULT.scopes,
-      token: mockToken,
-      refreshToken: undefined
-    })
-  })
-
-  test('Should call functions in correct order for successful authentication', async () => {
-    const callOrder = []
-
-    vi.mocked(fetchAdminMe).mockImplementation(async () => {
-      callOrder.push('fetchAdminMe')
-      return ADMIN_ME_DEFAULT
-    })
-
-    vi.mocked(randomUUID).mockImplementation(() => {
-      callOrder.push('randomUUID')
-      return mockSessionId
-    })
-
-    vi.mocked(createUserSession).mockImplementation(async () => {
-      callOrder.push('createUserSession')
-    })
-
-    mockToolkit.redirect.mockImplementation(() => {
-      callOrder.push('redirect')
-      return 'redirect-result'
-    })
-
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile,
-          token: mockToken
-        }
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(callOrder).toEqual([
-      'fetchAdminMe',
-      'randomUUID',
-      'createUserSession',
-      'redirect'
-    ])
-  })
-
-  test('Should log sign-in on successful authentication', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      },
-      yar: {
-        flash: vi.fn().mockReturnValue([])
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(mockLogger.info).toHaveBeenCalledWith({
-      message: 'User signed in',
-      event: {
-        action: 'sign_in',
-        reason: `userId=${mockProfile.id} displayName=${mockProfile.displayName}`
-      }
-    })
-    expect(mockLogger.info).toHaveBeenCalledWith({
-      message: 'Sign-in complete, redirecting user to /'
-    })
-  })
-
-  test('Should log redirect to referrer page after sign-in', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      },
-      yar: {
-        flash: vi.fn().mockReturnValue(['/prn-activity'])
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(mockLogger.info).toHaveBeenCalledWith({
-      message: 'Sign-in complete, redirecting user to /prn-activity'
-    })
-  })
-
-  test('Should call auditSignIn with user session on successful authentication', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: mockProfile,
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      },
-      yar: {
-        flash: vi.fn().mockReturnValue([])
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(auditSignIn).toHaveBeenCalledWith({
-      sessionId: mockSessionId,
-      userId: mockProfile.id,
-      displayName: mockProfile.displayName,
-      email: mockProfile.email,
-      isAuthenticated: true,
-      scopes: ADMIN_ME_DEFAULT.scopes,
-      token: mockToken,
-      refreshToken: mockRefreshToken
-    })
-  })
-
-  test('Should not call auditSignIn when authentication fails', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: false
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(auditSignIn).not.toHaveBeenCalled()
-  })
-
-  test('Should include loginHint in user session when present in profile', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: true,
-        credentials: {
-          profile: { ...mockProfile, loginHint: 'user@example.test' },
-          token: mockToken,
-          refreshToken: mockRefreshToken
-        }
-      },
-      yar: {
-        flash: vi.fn().mockReturnValue([])
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(createUserSession).toHaveBeenCalledWith(
-      mockRequest,
-      expect.objectContaining({
+      expect(createUserSession).toHaveBeenCalledWith(mockRequest, {
+        ...expectedUserSession,
         loginHint: 'user@example.test'
       })
-    )
+    })
+
+    test('Should resolve admin scopes with the access token', async () => {
+      await handle()
+
+      expect(fetchAdminMe).toHaveBeenCalledWith(mockToken)
+    })
+
+    test('Should log, audit and count the sign in', async () => {
+      vi.mocked(takeReturnTo).mockReturnValue('/prn-activity')
+
+      await handle()
+
+      expect(mockLogger.info).toHaveBeenCalledWith({
+        message: 'User signed in',
+        event: {
+          action: 'sign_in',
+          reason: `userId=${mockProfile.id} displayName=${mockProfile.displayName}`
+        }
+      })
+      expect(mockLogger.info).toHaveBeenCalledWith({
+        message: 'Sign-in complete, redirecting user to /prn-activity'
+      })
+      expect(auditSignIn).toHaveBeenCalledWith(expectedUserSession)
+      expect(metrics.signIn.success).toHaveBeenCalledTimes(1)
+    })
+
+    test('Should propagate a failure to create the session', async () => {
+      vi.mocked(createUserSession).mockRejectedValue(
+        new Error('Failed to create session')
+      )
+
+      await expect(handle()).rejects.toThrow('Failed to create session')
+      expect(mockToolkit.redirect).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('When the sign in fails', () => {
+    beforeEach(() => {
+      vi.mocked(completeSignIn).mockRejectedValue(new Error('state mismatch'))
+    })
+
+    test('Should return unauthorised view without a session', async () => {
+      const result = await handle()
+
+      expect(mockToolkit.view).toHaveBeenCalledWith('unauthorised')
+      expect(result).toBe('unauthorised-view-result')
+      expect(createUserSession).not.toHaveBeenCalled()
+      expect(auditSignIn).not.toHaveBeenCalled()
+    })
+
+    test('Should log why sign in failed and count the failure', async () => {
+      await handle()
+
+      expect(mockLogger.error).toHaveBeenCalledWith({
+        err: new Error('state mismatch'),
+        message: 'Sign-in failed'
+      })
+      expect(metrics.signIn.failure).toHaveBeenCalledTimes(1)
+    })
   })
 
   describe('Admin role resolution', () => {
     test('Returns the unauthorised view when /v1/admin/me returns 403 (no admin tier)', async () => {
-      const error = Object.assign(
-        new Error('GET /v1/admin/me failed: 403 Forbidden'),
-        { statusCode: 403 }
+      vi.mocked(fetchAdminMe).mockRejectedValue(
+        Object.assign(new Error('GET /v1/admin/me failed: 403 Forbidden'), {
+          statusCode: 403
+        })
       )
-      vi.mocked(fetchAdminMe).mockRejectedValue(error)
 
-      const mockRequest = {
-        logger: mockLogger,
-        auth: {
-          isAuthenticated: true,
-          credentials: {
-            profile: mockProfile,
-            token: mockToken,
-            refreshToken: mockRefreshToken
-          }
-        }
-      }
-
-      const result = await callbackRoute.handler(
-        asRequest(mockRequest),
-        asToolkit(mockToolkit)
-      )
+      const result = await handle()
 
       expect(mockToolkit.view).toHaveBeenCalledWith('unauthorised')
       expect(result).toBe('unauthorised-view-result')
@@ -608,67 +200,15 @@ describe('#callback route', () => {
     })
 
     test('Re-throws non-403 errors from /v1/admin/me so the platform sees the failure', async () => {
-      const error = Object.assign(
-        new Error('GET /v1/admin/me failed: 500 Internal Server Error'),
-        { statusCode: 500 }
+      vi.mocked(fetchAdminMe).mockRejectedValue(
+        Object.assign(
+          new Error('GET /v1/admin/me failed: 500 Internal Server Error'),
+          { statusCode: 500 }
+        )
       )
-      vi.mocked(fetchAdminMe).mockRejectedValue(error)
 
-      const mockRequest = {
-        logger: mockLogger,
-        auth: {
-          isAuthenticated: true,
-          credentials: {
-            profile: mockProfile,
-            token: mockToken,
-            refreshToken: mockRefreshToken
-          }
-        }
-      }
-
-      await expect(
-        callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-      ).rejects.toThrow('GET /v1/admin/me failed: 500')
-
+      await expect(handle()).rejects.toThrow('GET /v1/admin/me failed: 500')
       expect(createUserSession).not.toHaveBeenCalled()
-    })
-
-    test('Calls /v1/admin/me with the Bell access token', async () => {
-      const mockRequest = {
-        logger: mockLogger,
-        auth: {
-          isAuthenticated: true,
-          credentials: {
-            profile: mockProfile,
-            token: mockToken,
-            refreshToken: mockRefreshToken
-          }
-        },
-        yar: { flash: vi.fn().mockReturnValue([]) }
-      }
-
-      await callbackRoute.handler(
-        asRequest(mockRequest),
-        asToolkit(mockToolkit)
-      )
-
-      expect(fetchAdminMe).toHaveBeenCalledWith(mockToken)
-    })
-  })
-
-  test('Should log error on sign-in failure', async () => {
-    const mockRequest = {
-      logger: mockLogger,
-      auth: {
-        isAuthenticated: false,
-        error: new Error('Auth failed')
-      }
-    }
-
-    await callbackRoute.handler(asRequest(mockRequest), asToolkit(mockToolkit))
-
-    expect(mockLogger.error).toHaveBeenCalledWith({
-      message: 'Sign-in failed'
     })
   })
 })

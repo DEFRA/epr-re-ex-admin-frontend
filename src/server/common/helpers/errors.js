@@ -4,13 +4,6 @@ import { statusCodes } from '../constants/status-codes.js'
  * @import { HapiRequest } from '#server/common/hapi-types.js'
  */
 
-function storeRedirectPath(request) {
-  if (request.yar && request.path) {
-    const redirectPath = request.path + (request.url?.search ?? '')
-    request.yar.flash('referrer', redirectPath)
-  }
-}
-
 /** @param {HapiRequest} request */
 export function catchAll(request, h) {
   const { response } = request
@@ -26,7 +19,6 @@ export function catchAll(request, h) {
 
   if (statusCode === statusCodes.unauthorised) {
     template = 'unauthorised'
-    storeRedirectPath(request)
   }
 
   if (statusCode === statusCodes.forbidden) {

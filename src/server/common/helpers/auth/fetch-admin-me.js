@@ -6,7 +6,7 @@ import { config } from '#config/config.js'
 
 /**
  * Calls the backend `GET /v1/admin/me` endpoint with an explicit Entra access
- * token. Used during the post-Bell sign-in flow and the refresh-token flow,
+ * token. Used during the sign-in flow and the refresh-token flow,
  * before a user session exists (so we cannot route through fetch-json-from-backend
  * which reads the token from the session).
  *

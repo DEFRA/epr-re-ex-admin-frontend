@@ -20,16 +20,6 @@
  */
 
 /**
- * @typedef {{
- *   (type: 'referrer'): string[]
- * } & Yar['flash']} HapiYarFlash
- */
-
-/**
- * @typedef {Omit<Yar, 'flash'> & { flash: HapiYarFlash }} HapiYar
- */
-
-/**
  * @typedef {Omit<Server, 'logger'> & {
  *   logger: TypedLogger
  * }} HapiServer
@@ -38,7 +28,7 @@
 /**
  * @typedef {Omit<Request, 'logger' | 'yar'> & {
  *   logger: TypedLogger,
- *   yar: HapiYar
+ *   yar: Yar
  * }} HapiRequest
  */
 

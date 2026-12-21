@@ -177,10 +177,7 @@ Admin UI authenticates users via [Azure Entra ID](https://learn.microsoft.com/en
 
 The app uses a **secrets-based approach** (client ID + client secret) to authenticate with Entra ID. This was chosen over federated authentication for faster initial delivery — see [ADR-0009](https://github.com/DEFRA/epr-re-ex-service/blob/main/docs/architecture/decisions/0009-admin-ui-approach-for-authenticating-with-azure-ad.md) for the full rationale.
 
-Two Hapi auth strategies are registered in `src/server/plugins/auth-plugin.js`:
-
-1. **`entra-id`** — a [Bell](https://hapi.dev/module/bell/) strategy that handles the OIDC redirect flow with Azure
-2. **`session`** — a [Cookie](https://hapi.dev/module/cookie/) strategy that validates sessions on every request
+`src/server/plugins/auth-plugin.js` sets up Entra ID sign in (`src/server/common/helpers/auth/entra-id-sign-in.js`, built on CDP's [`@defra/hapi-auth-oidc`](https://github.com/DEFRA/cdp-libraries/tree/main/packages/hapi-auth-oidc)) and registers a **`session`** [Cookie](https://hapi.dev/module/cookie/) strategy that validates sessions on every request.
 
 The `session` strategy is set as the **default**, meaning all routes require an authenticated session unless explicitly opted out with `auth: false`.
 
@@ -188,12 +185,12 @@ The `session` strategy is set as the **default**, meaning all routes require an 
 
 1. User requests a protected page (e.g. `/organisations`)
 2. The `session` (cookie) strategy finds no valid session
-3. The `session` strategy has `redirectTo: false`, so it returns a `401`. The global error handler (`errors.js`) catches this and renders an "Unauthorised" page with a sign-in link. The original request path is stashed in `yar` flash so the user can be redirected back after login
-4. User clicks the sign-in link. `/auth/sign-in` uses the `entra-id` strategy, which triggers Bell to redirect the user to Azure's login page
+3. The `session` strategy has `redirectTo: false`, so it returns a `401`. The global error handler (`errors.js`) catches this and renders an "Unauthorised" page with a sign-in link
+4. User clicks the sign-in link. `/auth/sign-in` remembers the page they clicked it on, so they can be returned there after login, and redirects the user to Azure's login page, always asking which account to use (`prompt=select_account`)
 5. User authenticates with Azure (username/password, or SSO if already signed in)
-6. Azure redirects back to `/auth/callback` with a one-time authorisation code
-7. Bell exchanges the code for a JWT access token and refresh token (using the client secret)
-8. Bell's profile hook verifies the JWT signature against Azure's public keys (JWKS) using `jose`, and extracts user details (`oid`, `name`, `preferred_username`). The callback handler then creates a server-side session from these verified credentials
+6. Azure posts a one-time authorisation code back to `/auth/callback` in a form (`response_mode=form_post`). A code in the address can outgrow the query string the CDP firewall allows. The post is cross-site, so the cookies it needs are `SameSite=None` (`Lax` over local http, where the stub is same-site) and the route skips the crumb check
+7. The app exchanges the code for a JWT access token and refresh token (using the client secret and PKCE)
+8. The app verifies the access token against Azure's public keys (JWKS) using `jose`, and extracts user details (`oid`, `name`, `preferred_username`). The callback handler then creates a server-side session from these verified credentials
 9. User is redirected to the page they originally requested
 
 Sign-out (`/auth/sign-out`) clears the local session and renders an interstitial page whose client-side script redirects the browser to Azure's logout endpoint to end the SSO session.
@@ -218,14 +215,14 @@ This means the frontend cannot conditionally render page elements based on roles
 
 ### Libraries and what they do
 
-| Library                                                   | Purpose                                                                                                                                                  |
-| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`@hapi/bell`](https://hapi.dev/module/bell/)             | Manages the OAuth 2.0 redirect flow with Azure — handles building the authorisation URL, receiving the callback, and exchanging the auth code for tokens |
-| [`@hapi/cookie`](https://hapi.dev/module/cookie/)         | Provides the `session` auth strategy — validates the encrypted session cookie on every request                                                           |
-| [`@hapi/yar`](https://hapi.dev/module/yar/)               | Server-side session storage, backed by `@hapi/catbox-redis` in production or `@hapi/catbox-memory` locally                                               |
-| [`jose`](https://github.com/panva/jose)                   | Verifies JWT signatures against Azure's JWKS (public signing keys). Used during the Bell profile step to validate the access token                       |
-| [`openid-client`](https://github.com/panva/openid-client) | Handles token refresh — discovers Azure's OIDC configuration and exchanges refresh tokens for new access tokens                                          |
-| [`@hapi/crumb`](https://hapi.dev/module/crumb/)           | CSRF protection (not auth per se, but closely related to session security)                                                                               |
+| Library                                                                                             | Purpose                                                                                                               |
+| --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| [`@defra/hapi-auth-oidc`](https://github.com/DEFRA/cdp-libraries/tree/main/packages/hapi-auth-oidc) | Manages the OIDC sign-in flow with Azure — builds the authorisation URL and exchanges the posted-back code for tokens |
+| [`@hapi/cookie`](https://hapi.dev/module/cookie/)                                                   | Provides the `session` auth strategy — validates the encrypted session cookie on every request                        |
+| [`@hapi/yar`](https://hapi.dev/module/yar/)                                                         | Server-side session storage, backed by `@hapi/catbox-redis` in production or `@hapi/catbox-memory` locally            |
+| [`jose`](https://github.com/panva/jose)                                                             | Verifies JWT signatures against Azure's JWKS (public signing keys). Used during sign in to validate the access token  |
+| [`openid-client`](https://github.com/panva/openid-client)                                           | Handles token refresh — discovers Azure's OIDC configuration and exchanges refresh tokens for new access tokens       |
+| [`@hapi/crumb`](https://hapi.dev/module/crumb/)                                                     | CSRF protection (not auth per se, but closely related to session security)                                            |
 
 ### Local development auth
 

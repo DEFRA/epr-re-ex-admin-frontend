@@ -49,7 +49,7 @@ updates:
     versioning-strategy: increase
 
     ignore:
-      # Pinned to v3 — v4 breaks Bell/Wreck proxy support (see setup-proxy.js)
+      # Pinned to v3 — v4 breaks Wreck proxy support (see setup-proxy.js)
       - dependency-name: global-agent
 
     allow:
