@@ -22,7 +22,8 @@ const CALLBACK_PATH = '/auth/callback'
 
 /**
  * Entra ID posts the code back cross-site, so these cookies must be
- * `SameSite=None`, which requires `Secure`.
+ * `SameSite=None`, which requires `Secure`. Over local http they are `Lax`,
+ * which works because the stub is same-site.
  */
 export const ENTRA_ID_SIGN_IN_COOKIE = 'entra-id-sign-in'
 export const RETURN_TO_COOKIE = 'entra-id-return-to'
@@ -51,13 +52,15 @@ export const registerEntraIdSignIn = async (server) => {
       : {}
   })
 
+  const isSecure = config.get('isProduction')
+
   const cookieOptions = {
     password: config.get('session.cookie.password'),
     encoding: /** @type {const} */ ('iron'),
     path: '/',
-    isSecure: true,
+    isSecure,
     isHttpOnly: true,
-    isSameSite: /** @type {const} */ ('None'),
+    isSameSite: /** @type {'None' | 'Lax'} */ (isSecure ? 'None' : 'Lax'),
     ignoreErrors: true,
     clearInvalid: true
   }

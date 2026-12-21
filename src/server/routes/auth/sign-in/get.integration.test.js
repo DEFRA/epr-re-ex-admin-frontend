@@ -55,13 +55,13 @@ describe('GET /auth/sign-in', () => {
       expect(authorizeUrl.searchParams.get('prompt')).toBe('select_account')
     })
 
-    it('keeps the sign in state in a cookie sent on a cross-site post', () => {
+    it('keeps the sign in state in a Lax cookie that local http can send outside production', () => {
       const signInCookie = [response.headers['set-cookie']]
         .flat()
         .find((cookie) => cookie.startsWith(`${ENTRA_ID_SIGN_IN_COOKIE}=`))
 
-      expect(signInCookie).toContain('SameSite=None')
-      expect(signInCookie).toContain('Secure')
+      expect(signInCookie).toContain('SameSite=Lax')
+      expect(signInCookie).not.toContain('Secure')
     })
 
     it('records sign in attempt metric', () => {

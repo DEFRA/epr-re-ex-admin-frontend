@@ -28,8 +28,11 @@ describe('#entraIdSignIn', () => {
     const wellKnownKey = 'entraId.oidcWellKnownConfigurationUrl'
     const wellKnownUrl = config.get(wellKnownKey)
 
+    const isProduction = config.get('isProduction')
+
     afterEach(() => {
       config.set(wellKnownKey, wellKnownUrl)
+      config.set('isProduction', isProduction)
     })
 
     test.each([
@@ -53,6 +56,25 @@ describe('#entraIdSignIn', () => {
         })
       )
     })
+
+    test.each([
+      { isProduction: true, isSecure: true, isSameSite: 'None' },
+      { isProduction: false, isSecure: false, isSameSite: 'Lax' }
+    ])(
+      'Should make the sign in cookies Secure $isSecure and SameSite $isSameSite when production is $isProduction',
+      async ({ isProduction, isSecure, isSameSite }) => {
+        config.set('isProduction', isProduction)
+
+        await registerEntraIdSignIn(/** @type {any} */ (server))
+
+        for (const cookie of [ENTRA_ID_SIGN_IN_COOKIE, RETURN_TO_COOKIE]) {
+          expect(server.state).toHaveBeenCalledWith(
+            cookie,
+            expect.objectContaining({ isSecure, isSameSite })
+          )
+        }
+      }
+    )
 
     test('Should send the client secret to Entra ID', async () => {
       await registerEntraIdSignIn(/** @type {any} */ (server))

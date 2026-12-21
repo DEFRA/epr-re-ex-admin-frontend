@@ -188,7 +188,7 @@ The `session` strategy is set as the **default**, meaning all routes require an 
 3. The `session` strategy has `redirectTo: false`, so it returns a `401`. The global error handler (`errors.js`) catches this and renders an "Unauthorised" page with a sign-in link
 4. User clicks the sign-in link. `/auth/sign-in` remembers the page they clicked it on, so they can be returned there after login, and redirects the user to Azure's login page, always asking which account to use (`prompt=select_account`)
 5. User authenticates with Azure (username/password, or SSO if already signed in)
-6. Azure posts a one-time authorisation code back to `/auth/callback` in a form (`response_mode=form_post`). A code in the address can outgrow the query string the CDP firewall allows. The post is cross-site, so the cookies it needs are `SameSite=None` and the route skips the crumb check
+6. Azure posts a one-time authorisation code back to `/auth/callback` in a form (`response_mode=form_post`). A code in the address can outgrow the query string the CDP firewall allows. The post is cross-site, so the cookies it needs are `SameSite=None` (`Lax` over local http, where the stub is same-site) and the route skips the crumb check
 7. The app exchanges the code for a JWT access token and refresh token (using the client secret and PKCE)
 8. The app verifies the access token against Azure's public keys (JWKS) using `jose`, and extracts user details (`oid`, `name`, `preferred_username`). The callback handler then creates a server-side session from these verified credentials
 9. User is redirected to the page they originally requested
