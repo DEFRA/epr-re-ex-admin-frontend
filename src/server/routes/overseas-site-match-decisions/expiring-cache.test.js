@@ -131,6 +131,56 @@ describe('#createExpiringCache', () => {
     expect(fresh).toHaveBeenCalledTimes(1)
   })
 
+  test('Should serve a changed value until the value it changed expires', async () => {
+    const cache = createExpiringCache(lifetimeMs)
+    const fill = vi
+      .fn()
+      .mockResolvedValueOnce('first')
+      .mockResolvedValueOnce('second')
+
+    await cache.read(fill)
+    cache.change((value) => `${value}, changed`)
+
+    await expect(cache.read(fill)).resolves.toBe('first, changed')
+    vi.advanceTimersByTime(lifetimeMs)
+    await expect(cache.read(fill)).resolves.toBe('second')
+  })
+
+  test('Should change a value whose fill is under way once the fill finishes', async () => {
+    const cache = createExpiringCache(lifetimeMs)
+    const { fill, resolve } = settleableFill()
+
+    const reading = cache.read(fill)
+    cache.change((value) => `${value}, changed`)
+    resolve('slow')
+
+    await expect(reading).resolves.toBe('slow')
+    await expect(cache.read(fill)).resolves.toBe('slow, changed')
+    expect(fill).toHaveBeenCalledTimes(1)
+  })
+
+  test('Should change nothing while it holds no value', async () => {
+    const cache = createExpiringCache(lifetimeMs)
+    const fill = vi.fn().mockResolvedValueOnce('first')
+
+    cache.change((value) => `${value}, changed`)
+
+    await expect(cache.read(fill)).resolves.toBe('first')
+  })
+
+  test('Should fill again once a changed fill fails', async () => {
+    const cache = createExpiringCache(lifetimeMs)
+    const { fill, reject } = settleableFill()
+    const recovered = vi.fn().mockResolvedValue('recovered')
+
+    const failing = cache.read(fill)
+    cache.change((value) => `${value}, changed`)
+    reject(new Error('timed out'))
+    await expect(failing).rejects.toThrow('timed out')
+
+    await expect(cache.read(recovered)).resolves.toBe('recovered')
+  })
+
   test('Should fill again once cleared', async () => {
     const cache = createExpiringCache(lifetimeMs)
     const fill = vi

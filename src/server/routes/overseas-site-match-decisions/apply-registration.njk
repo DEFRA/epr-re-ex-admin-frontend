@@ -42,6 +42,21 @@
               attributes: { "data-testid": "send-again" }
             }) }}
           </form>
+        {% elif applied %}
+          <h2 class="govuk-heading-l">These changes are applied</h2>
+          <p class="govuk-body" data-testid="applied">{{ applied.appliedBy }} applied the changes on {{ applied.appliedAt }}.</p>
+          <h2 class="govuk-heading-l">The sites the registration service holds</h2>
+          {{ govukTable({
+            attributes: { "data-testid": "sites" },
+            head: [
+              { text: "Application year" },
+              { text: "Application reference" },
+              { text: "Site ID" },
+              { text: "Site name" },
+              { text: "ORS ID" }
+            ],
+            rows: applied.siteRows
+          }) }}
         {% else %}
           <h2 class="govuk-heading-l">The changes</h2>
           {{ govukTable({

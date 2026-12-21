@@ -97,6 +97,20 @@ const paperCorrection = {
   appliedAt: '2026-12-10T10:30:00.000Z'
 }
 
+/** @type {Correction} */
+const steelCorrection = {
+  ...paperCorrection,
+  organisationNumber: '500049',
+  registrationNumber: 'R26ER5000490001ST',
+  changes: [
+    {
+      copy: { year: 2027, applicationReference: 'APP-1', siteId: 4 },
+      currentOrsId: '007',
+      newOrsId: '002'
+    }
+  ]
+}
+
 /**
  * The records epr-backend keeps of a correction, one on each site its changes
  * take an ORS ID to or move a copy off.
@@ -224,9 +238,17 @@ describe('apply the ORS ID changes integration', () => {
     vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
   })
 
+  /**
+   * The registration each read of the registration service's sites asked
+   * for, or `all` where it asked for every registration.
+   * @type {string[]}
+   */
+  let registrationServiceReads = []
+
   afterEach(() => {
     vi.clearAllMocks()
     registrationServiceSitesCache.clear()
+    registrationServiceReads = []
   })
 
   const auth = { strategy: 'session', credentials: mockUserSession }
@@ -234,16 +256,20 @@ describe('apply the ORS ID changes integration', () => {
   /**
    * @param {{
    *   reEx?: OverseasSiteRow[],
-   *   registrationService?: RegistrationServiceSiteRow[],
+   *   registrationService?: RegistrationServiceSiteRow[] | (() => RegistrationServiceSiteRow[]),
+   *   registrationFilterIgnored?: boolean,
    *   corrections?: Correction[] | number,
    *   preview?: () => Response,
    *   apply?: () => Response
-   * }} answers - a number answers that read with that status
+   * }} answers - a number answers that read with that status, and a
+   *   function gives the registration service's sites as each read finds them,
+   *   with every registration's where the backend ignores the filter
    * @returns {Write[]} the writes the page made
    */
   const stubBackend = ({
     reEx = reExSites,
     registrationService = registrationServiceSites,
+    registrationFilterIgnored = false,
     corrections = [],
     preview = () => previewOf(steelPreview),
     apply = () => appliedOf()
@@ -263,7 +289,24 @@ describe('apply the ORS ID changes integration', () => {
       ),
       http.get(
         `${backendUrl}/v1/admin/registration-service/overseas-sites`,
-        () => HttpResponse.json({ rows: registrationService })
+        ({ request }) => {
+          const registrationNumber = new URL(request.url).searchParams.get(
+            'filter[registrationNumber]'
+          )
+          registrationServiceReads.push(registrationNumber ?? 'all')
+          const rows =
+            typeof registrationService === 'function'
+              ? registrationService()
+              : registrationService
+          return HttpResponse.json({
+            rows: rows.filter(
+              (row) =>
+                registrationFilterIgnored ||
+                registrationNumber === null ||
+                row.registrationNumber === registrationNumber
+            )
+          })
+        }
       ),
       http.get(`${backendUrl}/overseas-site-match-decisions`, () =>
         Array.isArray(corrections)
@@ -299,6 +342,17 @@ describe('apply the ORS ID changes integration', () => {
   }
 
   /**
+   * The fingerprint of the changes a registration's preview shows.
+   *
+   * @param {string} registrationNumber
+   * @returns {Promise<string | undefined>}
+   */
+  const previewedOf = async (registrationNumber) => {
+    const { $ } = await getPage(registrationPath(registrationNumber))
+    return $('input[name="previewed"]').attr('value')
+  }
+
+  /**
    * Applies a registration's changes from its preview, or as though the
    * person had previewed the changes with the fingerprint given.
    *
@@ -306,11 +360,7 @@ describe('apply the ORS ID changes integration', () => {
    * @param {string} [previewed]
    */
   const apply = async (registrationNumber, previewed) => {
-    const fingerprint =
-      previewed ??
-      (await getPage(registrationPath(registrationNumber)))
-        .$('input[name="previewed"]')
-        .val()
+    const fingerprint = previewed ?? (await previewedOf(registrationNumber))
     const { cookie, crumb } = await getCsrfToken(server, listPath, auth)
     const { result, statusCode, headers } = await server.inject({
       method: 'POST',
@@ -407,6 +457,17 @@ describe('apply the ORS ID changes integration', () => {
       )
     })
 
+    test('Should say to preview a registration’s changes, apply them, and send them again where the outcome is not known', async () => {
+      stubBackend()
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="how-to-apply"]')).toEqual([
+        "Preview a registration's changes, then apply them. Where the registration service did not say whether it applied a registration's changes, send them again to find out."
+      ])
+      expect($('main').text()).not.toContain('check with')
+    })
+
     test('Should show a registration number as text, never as markup', async () => {
       const marked = { registrationNumber: 'R26<b>X</b>' }
       stubBackend({
@@ -427,15 +488,18 @@ describe('apply the ORS ID changes integration', () => {
       ])
     })
 
-    test('Should show who applied a registration’s changes and when, with no preview, even once its changes are gone', async () => {
+    test('Should show who applied a registration’s changes and when, linking to its page, even once its changes are gone', async () => {
       stubBackend({ reEx: [reExSites[0]], corrections: [paperCorrection] })
 
       const { $ } = await getPage(listPath)
 
       expect(textsOf($, '[data-testid="registrations"] tbody tr')).toEqual([
         'R26ER5000490001ST 500049 1 Not applied Preview registration R26ER5000490001ST',
-        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am'
+        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am View registration R26ER5000500001PA'
       ])
+      expect($('[data-testid="registrations"] a').last().attr('href')).toBe(
+        registrationPath('R26ER5000500001PA')
+      )
     })
 
     test('Should name by email someone with no name', async () => {
@@ -452,7 +516,7 @@ describe('apply the ORS ID changes integration', () => {
       const { $ } = await getPage(listPath)
 
       expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
-        'R26ER5000500001PA 500050 1 Applied by nameless@example.com on 10 December 2026 at 10:30am'
+        'R26ER5000500001PA 500050 1 Applied by nameless@example.com on 10 December 2026 at 10:30am View registration R26ER5000500001PA'
       )
     })
 
@@ -757,15 +821,56 @@ describe('apply the ORS ID changes integration', () => {
       expect($('[data-testid="apply"]')).toHaveLength(0)
     })
 
-    test('Should go back to the list for a registration already applied', async () => {
-      const writes = stubBackend({ corrections: [paperCorrection] })
+    test('Should say who applied a registration’s changes and when, list its sites as one read of it finds them, and offer no preview or apply', async () => {
+      let sites = registrationServiceSites
+      const writes = stubBackend({
+        registrationService: () => sites,
+        corrections: [paperCorrection]
+      })
+      await getPage(listPath)
+      sites = [
+        registrationServiceSites[0],
+        copy({
+          ...paper,
+          orsId: '003',
+          siteId: 2,
+          applicationReference: null,
+          overseasReprocessorName: 'Andes Paper'
+        }),
+        copy({
+          ...paper,
+          year: 2028,
+          applicationReference: 'APP-9',
+          orsId: '009',
+          siteId: 5,
+          overseasReprocessorName: 'Nile Pulp'
+        }),
+        copy({
+          ...paper,
+          year: 2028,
+          applicationReference: 'APP-9',
+          orsId: null,
+          siteId: 6,
+          overseasReprocessorName: null
+        })
+      ]
 
-      const { statusCode, headers } = await getPage(
+      const { $, statusCode } = await getPage(
         registrationPath('R26ER5000500001PA')
       )
 
-      expect(statusCode).toBe(statusCodes.found)
-      expect(headers.location).toBe(listPath)
+      expect(statusCode).toBe(statusCodes.ok)
+      expect(textsOf($, '[data-testid="applied"]')).toEqual([
+        'Ann Maintainer applied the changes on 10 December 2026 at 10:30am.'
+      ])
+      expect(textsOf($, '[data-testid="sites"] tbody tr')).toEqual([
+        '2027 2 Andes Paper 003',
+        '2028 APP-9 5 Nile Pulp 009',
+        '2028 APP-9 6'
+      ])
+      expect(registrationServiceReads).toEqual(['all', 'R26ER5000500001PA'])
+      expect($('[data-testid="apply"]')).toHaveLength(0)
+      expect($('[data-testid="send-again"]')).toHaveLength(0)
       expect(writes).toEqual([])
     })
 
@@ -965,7 +1070,7 @@ describe('apply the ORS ID changes integration', () => {
       expect(appliesIn(writes)).toEqual([])
     })
 
-    test('Should go back to the list for a registration already applied, applying nothing', async () => {
+    test('Should go to the page of a registration already applied, applying nothing', async () => {
       const writes = stubBackend({ corrections: [paperCorrection] })
 
       const { statusCode, headers } = await apply(
@@ -974,11 +1079,11 @@ describe('apply the ORS ID changes integration', () => {
       )
 
       expect(statusCode).toBe(statusCodes.found)
-      expect(headers.location).toBe(listPath)
+      expect(headers.location).toBe(registrationPath('R26ER5000500001PA'))
       expect(writes).toEqual([])
     })
 
-    test('Should go back to the list for a registration applied whose changes are gone, applying nothing', async () => {
+    test('Should go to the page of a registration applied whose changes are gone, applying nothing', async () => {
       const writes = stubBackend({
         reEx: [reExSites[0]],
         corrections: [paperCorrection]
@@ -990,7 +1095,7 @@ describe('apply the ORS ID changes integration', () => {
       )
 
       expect(statusCode).toBe(statusCodes.found)
-      expect(headers.location).toBe(listPath)
+      expect(headers.location).toBe(registrationPath('R26ER5000500001PA'))
       expect(writes).toEqual([])
     })
 
@@ -1163,6 +1268,7 @@ describe('apply the ORS ID changes integration', () => {
           }
         }
       ])
+      expect(registrationServiceReads).toEqual(['all', 'R26ER5000500001PA'])
     })
 
     test('Should give the registration service’s refusal, naming the site, and offer to send them again', async () => {
@@ -1236,6 +1342,166 @@ describe('apply the ORS ID changes integration', () => {
     })
   })
 
+  describe('the pages straight after an apply', () => {
+    /**
+     * Fills the cache with the registration service's sites, then applies
+     * the steel registration's change, after which the registration service
+     * holds its copy under the 2026 ORS ID.
+     *
+     * @param {object} [answers]
+     */
+    const readThenApply = async (answers) => {
+      let sites = registrationServiceSites
+      const applied = [
+        copy({ ...steel, orsId: '002', siteId: 4 }),
+        registrationServiceSites[1]
+      ]
+      /** @param {object} [answers] */
+      const stub = (answers) =>
+        stubBackend({
+          registrationService: () => sites,
+          apply: () => {
+            sites = applied
+            return appliedOf()
+          },
+          ...answers
+        })
+      stub(answers)
+      await getPage(listPath)
+      await apply('R26ER5000490001ST')
+      stub({ ...answers, corrections: [steelCorrection] })
+    }
+
+    test('Should show the registration applied with nothing still to apply, reading only that registration again', async () => {
+      await readThenApply()
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(0)).toBe(
+        'R26ER5000490001ST 500049 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am View registration R26ER5000490001ST'
+      )
+      expect(registrationServiceReads).toEqual([
+        'all',
+        'R26ER5000490001ST',
+        'R26ER5000490001ST'
+      ])
+    })
+
+    test('Should no longer show the site on the matching page as numbered differently', async () => {
+      await readThenApply()
+      mswServer.use(
+        http.get(`${backendUrl}/waste-records/years`, () =>
+          HttpResponse.json({ years: [{ year: 2026 }] })
+        )
+      )
+
+      const { $ } = await getPage('/overseas-sites/matches?year=2026')
+
+      expect(
+        textsOf($, '[data-testid="different-number"] tbody tr').join()
+      ).not.toContain('R26ER5000490001ST')
+      expect(registrationServiceReads).toEqual([
+        'all',
+        'R26ER5000490001ST',
+        'R26ER5000490001ST'
+      ])
+    })
+
+    test('Should take only that registration’s sites from an answer that carries others', async () => {
+      await readThenApply({ registrationFilterIgnored: true })
+
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr')).toEqual([
+        'R26ER5000490001ST 500049 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am View registration R26ER5000490001ST',
+        'R26ER5000500001PA 500050 1 Not applied Preview registration R26ER5000500001PA'
+      ])
+    })
+
+    test('Should keep the read it has when the registration cannot be read again', async () => {
+      let refreshes = 0
+      stubBackend()
+      await getPage(listPath)
+      const previewed = await previewedOf('R26ER5000490001ST')
+      mswServer.use(
+        http.get(
+          `${backendUrl}/v1/admin/registration-service/overseas-sites`,
+          () => {
+            refreshes++
+            return new HttpResponse(null, { status: statusCodes.badGateway })
+          }
+        )
+      )
+
+      const { statusCode, headers } = await apply(
+        'R26ER5000490001ST',
+        previewed
+      )
+
+      expect(statusCode).toBe(statusCodes.found)
+      expect(headers.location).toBe(`${listPath}?applied=R26ER5000490001ST`)
+      expect(refreshes).toBe(1)
+    })
+  })
+
+  describe('a registration’s page', () => {
+    /**
+     * Fills the cache with the registration service's sites, after which the
+     * registration service holds the steel registration's sites as given.
+     *
+     * @param {RegistrationServiceSiteRow[]} steelSites
+     * @param {object} [answers]
+     */
+    const readThenChange = async (steelSites, answers) => {
+      let sites = registrationServiceSites
+      stubBackend({ registrationService: () => sites })
+      await getPage(listPath)
+      sites = [...steelSites, registrationServiceSites[1]]
+      stubBackend({ registrationService: () => sites, ...answers })
+    }
+
+    test('Should read only that registration again, and show its changes as that read finds them', async () => {
+      await readThenChange([copy({ ...steel, orsId: '009', siteId: 4 })])
+
+      const { $ } = await getPage(registrationPath('R26ER5000490001ST'))
+
+      expect(textsOf($, '[data-testid="changes"] tbody tr')).toEqual([
+        '2027 APP-1 Before fix 4 Bengal Steelworks 009 002'
+      ])
+      expect(registrationServiceReads).toEqual(['all', 'R26ER5000490001ST'])
+    })
+
+    test('Should hold what that read finds, so the list shows a registration applied elsewhere as applied', async () => {
+      await readThenChange([copy({ ...steel, orsId: '002', siteId: 4 })], {
+        corrections: [steelCorrection]
+      })
+
+      await getPage(registrationPath('R26ER5000490001ST'))
+      const { $ } = await getPage(listPath)
+
+      expect(textsOf($, '[data-testid="registrations"] tbody tr').at(0)).toBe(
+        'R26ER5000490001ST 500049 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am View registration R26ER5000490001ST'
+      )
+    })
+
+    test('Should say the ORS ID changes cannot be read when that registration cannot be read again', async () => {
+      stubBackend()
+      await getPage(listPath)
+      mswServer.use(
+        http.get(
+          `${backendUrl}/v1/admin/registration-service/overseas-sites`,
+          () => new HttpResponse(null, { status: statusCodes.badGateway })
+        )
+      )
+
+      const { $ } = await getPage(registrationPath('R26ER5000490001ST'))
+
+      expect(textsOf($, '.govuk-error-summary__list li')).toEqual([
+        'The ORS ID changes could not be read. Please try again.'
+      ])
+    })
+  })
+
   describe('a registration applied that still has changes', () => {
     test('Should say how many remain', async () => {
       stubBackend({ corrections: [paperCorrection] })
@@ -1243,7 +1509,7 @@ describe('apply the ORS ID changes integration', () => {
       const { $ } = await getPage(listPath)
 
       expect(textsOf($, '[data-testid="registrations"] tbody tr').at(1)).toBe(
-        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Changes still to apply: 1'
+        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Changes still to apply: 1 View registration R26ER5000500001PA'
       )
     })
   })
@@ -1258,7 +1524,7 @@ describe('apply the ORS ID changes integration', () => {
       const { $ } = await getPage(listPath)
 
       expect(textsOf($, '[data-testid="registrations"] tbody tr')).toEqual([
-        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am'
+        'R26ER5000500001PA 500050 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am View registration R26ER5000500001PA'
       ])
       expect(textsOf($, '[data-testid="not-ready"]')).toEqual([
         'Registrations with changes still to apply show here once every site in the matching is decided.'
