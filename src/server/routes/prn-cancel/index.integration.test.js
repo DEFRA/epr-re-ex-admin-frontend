@@ -168,18 +168,40 @@ describe('prn-cancel', () => {
     expect(response.result).toContain('credited back')
   })
 
-  test('a 409 deadline refusal from the backend is shown verbatim', async () => {
+  test('a 409 refusal the backend answers as JSON:API errors shows its title', async () => {
     vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
-    const deadlineMessage =
-      'The deadline for a 2026 relevant year was 31 January 2027.'
-    stubCancelFailure(409, deadlineMessage)
+    mswServer.use(
+      http.post(
+        `${backendUrl}/v1/admin/packaging-recycling-notes/${prnId}/cancel`,
+        () =>
+          HttpResponse.json(
+            {
+              errors: [
+                {
+                  status: '409',
+                  code: 'relevant-year-closed',
+                  title: 'PRN issuing for this year has closed',
+                  meta: {
+                    reason: 'deadlinePassed',
+                    period: { to: '2027-01-31' }
+                  }
+                }
+              ]
+            },
+            {
+              status: 409,
+              headers: { 'Content-Type': 'application/vnd.api+json' }
+            }
+          )
+      )
+    )
 
     const response = await postCancel()
 
     expect(response.statusCode).toBe(statusCodes.ok)
     const $ = cheerio.load(response.result)
     expect($('.app-panel--error h1').text()).toBe('Cancellation failed')
-    expect(response.result).toContain(deadlineMessage)
+    expect(response.result).toContain('PRN issuing for this year has closed')
   })
 
   test('a 409 wrong-status refusal from the backend is shown verbatim', async () => {
