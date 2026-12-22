@@ -70,7 +70,7 @@
     "govuk-frontend": "6.6.0",
     "hapi-pino": "13.0.0",
     "hapi-pulse": "4.0.0",
-    "ioredis": "6.1.1",
+    "ioredis": "6.2.0",
     "joi": "18.3.2",
     "jose": "6.3.1",
     "jsoneditor": "10.4.3",
@@ -128,7 +128,7 @@
     "@defra/hapi-auth-oidc": {
       "openid-client": "$openid-client"
     },
-    "ioredis": "6.1.1",
+    "ioredis": "6.2.0",
     "blankie": {
       "@hapi/joi": "npm:joi@17.13.9"
     },
