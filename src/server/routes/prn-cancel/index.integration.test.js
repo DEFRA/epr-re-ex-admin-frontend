@@ -168,18 +168,83 @@ describe('prn-cancel', () => {
     expect(response.result).toContain('credited back')
   })
 
-  test('a 409 deadline refusal from the backend is shown verbatim', async () => {
+  const stubJsonApiRefusal = (error) =>
+    mswServer.use(
+      http.post(
+        `${backendUrl}/v1/admin/packaging-recycling-notes/${prnId}/cancel`,
+        () =>
+          HttpResponse.json(
+            { errors: [{ status: '409', ...error }] },
+            {
+              status: 409,
+              headers: { 'Content-Type': 'application/vnd.api+json' }
+            }
+          )
+      )
+    )
+
+  test('a refusal once the year has closed says when its issuing window closed', async () => {
     vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
-    const deadlineMessage =
-      'The deadline for a 2026 relevant year was 31 January 2027.'
-    stubCancelFailure(409, deadlineMessage)
+    stubJsonApiRefusal({
+      code: 'relevant-year-closed',
+      title: 'PRN issuing for this year has closed',
+      meta: { reason: 'deadlinePassed', period: { to: '2027-01-31' } }
+    })
 
     const response = await postCancel()
 
     expect(response.statusCode).toBe(statusCodes.ok)
     const $ = cheerio.load(response.result)
     expect($('.app-panel--error h1').text()).toBe('Cancellation failed')
-    expect(response.result).toContain(deadlineMessage)
+    expect(response.result).toContain(
+      'The 2026 PRN issuing window closed on 31 January 2027, so its PRNs can no longer be cancelled.'
+    )
+  })
+
+  test('a closed-year refusal naming no last day shows its title', async () => {
+    vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
+    stubJsonApiRefusal({
+      code: 'relevant-year-closed',
+      title: 'PRN issuing for this year has closed'
+    })
+
+    const response = await postCancel()
+
+    expect(response.result).toContain('PRN issuing for this year has closed')
+  })
+
+  test('another JSON:API refusal shows its detail', async () => {
+    vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
+    stubJsonApiRefusal({
+      code: 'invalid-path',
+      title: 'The route takes a PRN id',
+      detail: 'The PRN id must be 24 characters'
+    })
+
+    const response = await postCancel()
+
+    expect(response.result).toContain('The PRN id must be 24 characters')
+  })
+
+  test('another JSON:API refusal without a detail shows its title', async () => {
+    vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
+    stubJsonApiRefusal({
+      code: 'invalid-path',
+      title: 'The route takes a PRN id'
+    })
+
+    const response = await postCancel()
+
+    expect(response.result).toContain('The route takes a PRN id')
+  })
+
+  test('a refusal with no reason falls back to a generic failure message', async () => {
+    vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
+    stubJsonApiRefusal({ code: 'invalid-path' })
+
+    const response = await postCancel()
+
+    expect(response.result).toContain('There was a problem cancelling the PRN')
   })
 
   test('a 409 wrong-status refusal from the backend is shown verbatim', async () => {
