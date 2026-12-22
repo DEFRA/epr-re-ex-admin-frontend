@@ -1592,6 +1592,64 @@ describe('apply the ORS ID changes integration', () => {
       ])
     })
 
+    test('Should apply the same change again for a site that an earlier apply left on a 2026 site’s ORS ID', async () => {
+      const newMill = {
+        ...steel,
+        siteId: 5,
+        overseasReprocessorName: 'New Mill',
+        addressLine1: '7 Example Road'
+      }
+      /** @param {string} orsId */
+      const sitesWithNewMillOn = (orsId) => [
+        copy({ ...steel, orsId: '002', siteId: 4 }),
+        copy({ ...newMill, orsId })
+      ]
+      /** @type {Correction} */
+      const newMillCorrection = {
+        ...steelCorrection,
+        changes: [
+          {
+            copy: { year: 2027, applicationReference: 'APP-1', siteId: 5 },
+            currentOrsId: '002',
+            newOrsId: null
+          }
+        ]
+      }
+      let sites = sitesWithNewMillOn('002')
+      const writes = stubBackend({
+        reEx: [reExSites[0]],
+        registrationService: () => sites,
+        corrections: [newMillCorrection],
+        preview: () =>
+          previewOf({
+            pairs: [
+              { from: '002', to: '003', outcome: 'corrected', years: [2027] }
+            ],
+            warnings: []
+          }),
+        apply: () => {
+          sites = sitesWithNewMillOn('003')
+          return appliedOf()
+        }
+      })
+
+      const { $: before } = await getPage(listPath)
+      await apply('R26ER5000490001ST')
+      const { $: after } = await getPage(listPath)
+
+      expect(textsOf(before, '[data-testid="registrations"] tbody tr')).toEqual(
+        [
+          'R26ER5000490001ST 500049 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am. Changes still to apply: 1 Preview registration R26ER5000490001ST'
+        ]
+      )
+      expect(
+        appliesIn(writes).map(({ body }) => body.data.attributes.changes)
+      ).toEqual([newMillCorrection.changes])
+      expect(textsOf(after, '[data-testid="registrations"] tbody tr')).toEqual([
+        'R26ER5000490001ST 500049 1 Applied by Ann Maintainer on 10 December 2026 at 10:30am View registration R26ER5000490001ST'
+      ])
+    })
+
     test('Should still say who applied changes earlier when the ones left are refused', async () => {
       stubBackend({
         corrections: [appliedEarlier],
