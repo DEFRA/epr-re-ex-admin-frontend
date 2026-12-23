@@ -58,6 +58,9 @@
             rows: applied.siteRows
           }) }}
         {% else %}
+          {% if appliedEarlier %}
+            <p class="govuk-body" data-testid="applied-earlier">{{ appliedEarlier.appliedBy }} applied changes to this registration on {{ appliedEarlier.appliedAt }}. These changes are still to apply.</p>
+          {% endif %}
           <h2 class="govuk-heading-l">The changes</h2>
           {{ govukTable({
             attributes: { "data-testid": "changes" },
@@ -82,7 +85,7 @@
           <h2 class="govuk-heading-l">What the registration service would do</h2>
           {% if not preview.changed %}
             {{ govukInsetText({
-              text: "The registration service says every site already has the ORS ID asked for. Applying the changes records that.",
+              text: "The registration service says every site would keep the ORS ID it has, so applying the changes would do nothing.",
               attributes: { "data-testid": "unchanged" }
             }) }}
           {% endif %}
@@ -108,15 +111,17 @@
             </ul>
           {% endif %}
 
-          <form method="POST" novalidate>
-            <input type="hidden" name="crumb" value="{{ crumb }}" />
-            <input type="hidden" name="previewed" value="{{ preview.previewed }}" />
-            {{ govukButton({
-              text: "Apply these changes",
-              preventDoubleClick: true,
-              attributes: { "data-testid": "apply" }
-            }) }}
-          </form>
+          {% if preview.changed %}
+            <form method="POST" novalidate>
+              <input type="hidden" name="crumb" value="{{ crumb }}" />
+              <input type="hidden" name="previewed" value="{{ preview.previewed }}" />
+              {{ govukButton({
+                text: "Apply these changes",
+                preventDoubleClick: true,
+                attributes: { "data-testid": "apply" }
+              }) }}
+            </form>
+          {% endif %}
         {% endif %}
 
         <p class="govuk-body"><a href="{{ listUrl }}" class="govuk-link">Back to the registrations</a></p>
