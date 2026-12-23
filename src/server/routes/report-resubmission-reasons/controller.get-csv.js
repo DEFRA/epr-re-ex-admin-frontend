@@ -15,7 +15,7 @@ const HEADERS = ['Section', 'Row ID', 'Change', 'Field', 'Before', 'After']
 export const reportResubmissionReasonsCsvController = {
   /** @param {PeriodSubmissionRequest} request */
   async handler(request, h) {
-    const { year, cadence, period } = request.params
+    const { year, cadence, period, submissionNumber } = request.params
 
     const { changes } = toReasonsView(
       request.params,
@@ -42,7 +42,7 @@ export const reportResubmissionReasonsCsvController = {
       .type('text/csv; charset=utf-8')
       .header(
         'Content-Disposition',
-        `attachment; filename="resubmission-reasons-${year}-${cadence}-${period}.csv"`
+        `attachment; filename="resubmission-reasons-${year}-${cadence}-${period}-submission-${submissionNumber}.csv"`
       )
   }
 }

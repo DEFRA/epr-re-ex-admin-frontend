@@ -195,6 +195,43 @@ describe('report-resubmission-reasons', () => {
         ])
     )
 
+  describe('a submission that has since been resubmitted', () => {
+    test('says in the past tense why the submission required resubmission, and when it was resubmitted', async () => {
+      stubReasons({
+        flaggedBecause: { closedPeriodRestated: upload },
+        resubmittedAt: '2026-12-05T14:30:00.000Z',
+        changesSinceSubmission: comparison
+      })
+
+      const { $ } = await load()
+
+      expect($('title').text()).toContain('Why a report required resubmission')
+      expect($('h1').text().trim()).toBe(
+        'Why report for March 2026 submission 1 required resubmission'
+      )
+      expect($.text()).toContain(
+        'Report has since been resubmitted on 5 December 2026 at 2:30pm'
+      )
+      expect($.text()).toContain('Latest summary log when it was flagged')
+      expect($.text()).not.toContain('Latest submitted summary log')
+    })
+
+    test('keeps the present tense while the report still awaits resubmission', async () => {
+      stubReasons({
+        flaggedBecause: { closedPeriodRestated: upload },
+        resubmittedAt: null,
+        changesSinceSubmission: comparison
+      })
+
+      const { $ } = await load()
+
+      expect($('title').text()).toContain('Why a report requires resubmission')
+      expect($('h1').text().trim()).toBe('Why March 2026 requires resubmission')
+      expect($.text()).not.toContain('since been resubmitted')
+      expect($.text()).toContain('Latest submitted summary log')
+    })
+  })
+
   test('names the organisation, registration and accreditation of an accredited report', async () => {
     stubReasons({
       flaggedBecause: { closedPeriodRestated: upload },
@@ -572,7 +609,7 @@ describe('report-resubmission-reasons', () => {
       expect(statusCode).toBe(statusCodes.ok)
       expect(headers['content-type']).toContain('text/csv')
       expect(headers['content-disposition']).toBe(
-        'attachment; filename="resubmission-reasons-2026-monthly-3.csv"'
+        'attachment; filename="resubmission-reasons-2026-monthly-3-submission-1.csv"'
       )
       expect(result).toBe(
         [

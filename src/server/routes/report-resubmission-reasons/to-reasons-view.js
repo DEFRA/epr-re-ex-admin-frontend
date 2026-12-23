@@ -13,6 +13,7 @@ import { REPORT_FIELD_LABELS } from './report-field-labels.js'
  *     closedPeriodRestated?: { uploadedAt: string, summaryLog: SummaryLogRef },
  *     operatorRequested?: { requestedAt: string, requestedBy: { name?: string, email?: string } }
  *   },
+ *   resubmittedAt: string | null,
  *   changesSinceSubmission:
  *     | { cannotCompare: string, reportSource: SummaryLogRef | null, latest: SummaryLogRef | null }
  *     | {

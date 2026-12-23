@@ -572,7 +572,14 @@ describe('#accreditedYearGETController', () => {
         getAllByRole(reportsTable, 'columnheader').map((h) =>
           h.textContent?.trim()
         )
-      ).toEqual(['Period', 'Submission', 'Due', 'Status', 'Actions'])
+      ).toEqual([
+        'Period',
+        'Submission',
+        'Due',
+        'Submitted',
+        'Status',
+        'Actions'
+      ])
 
       const [firstRow, secondRow] = getDataRows(reportsTable)
 
@@ -800,6 +807,25 @@ describe('#accreditedYearGETController', () => {
         'href',
         `/organisations/500123/registrations/REG-50030-001/accreditations/2026/reports/monthly/1/submissions/2`
       )
+    })
+
+    test('Should show when each submitted report was submitted, and nothing for one not submitted', async () => {
+      useMockBackend(mockOrganisation, mockCalendarWithResubmissionDraft)
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url,
+        auth: { strategy: 'session', credentials: mockUserSession }
+      })
+
+      const [submittedRow, draftRow] = getDataRows(
+        getReportsTable(renderPage(result))
+      )
+
+      expect(getAllByRole(submittedRow, 'cell')[3]).toHaveTextContent(
+        '10 February 2026 at 9:00am'
+      )
+      expect(getAllByRole(draftRow, 'cell')[3]).toHaveTextContent(/^$/)
     })
 
     test('Should show requires_resubmission status for a skeleton resubmission row', async () => {
@@ -1348,6 +1374,28 @@ describe('#accreditedYearGETController', () => {
           ).toBeNull()
         }
       )
+
+      test('Should link an earlier submission to why it required resubmission', async () => {
+        useMockBackend(mockOrganisation, mockCalendarWithHistory)
+
+        const { result } = await server.inject({
+          method: 'GET',
+          url,
+          auth: { strategy: 'session', credentials: mockUserSession }
+        })
+
+        const [earlierRow, latestRow] = getDataRows(
+          getReportsTable(renderPage(result))
+        )
+        const linkName = 'Why did this report require resubmission'
+
+        expect(
+          within(earlierRow).getByRole('link', { name: linkName })
+        ).toHaveAttribute('href', reasonsHref)
+        expect(
+          within(latestRow).queryByRole('link', { name: linkName })
+        ).toBeNull()
+      })
 
       test('Should not render the link on reports that do not require resubmission', async () => {
         useMockBackend(mockOrganisation, mockCalendarWithHistory)

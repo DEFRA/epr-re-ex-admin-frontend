@@ -17,11 +17,15 @@
             {% if row.reasonsUrl %}
               <br><a class="govuk-link govuk-link--no-visited-state" href="{{ row.reasonsUrl }}">View reasons</a>
             {% endif %}
+            {% if row.earlierReasonsUrl %}
+              <br><a class="govuk-link govuk-link--no-visited-state" href="{{ row.earlierReasonsUrl }}">Why did this report require resubmission</a>
+            {% endif %}
           {% endset %}
           {% set tableRows = tableRows.concat([[
             { text: row.formattedPeriod },
             { text: row.submissionNumber },
             { text: row.dueDate },
+            { text: row.submittedAt },
             { html: govukTag({ text: row.statusText, classes: "app-status-tag" }) } if row.statusText else { text: "" },
             { html: actionsHtml }
           ]]) %}
@@ -34,6 +38,7 @@
             { text: "Period" },
             { text: "Submission" },
             { text: "Due" },
+            { text: "Submitted" },
             { text: "Status" },
             { text: "Actions" }
           ],

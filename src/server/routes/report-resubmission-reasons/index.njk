@@ -21,6 +21,9 @@
   <div class="govuk-grid-row">
     <div class="govuk-grid-column-full">
       <h1 class="govuk-heading-xl">{{ heading }}</h1>
+      {% if resubmittedAt %}
+        <p class="govuk-body">Report has since been resubmitted on {{ resubmittedAt }}.</p>
+      {% endif %}
 
       {% set holderRows = [
         { key: { text: "Organisation" }, value: { text: holder.organisationName } },
@@ -57,14 +60,14 @@
               {{ summaryLogLine("Report source", changes.reportSource) }}
             {% endif %}
             {% if changes.latest %}
-              {{ summaryLogLine("Latest submitted summary log", changes.latest) }}
+              {{ summaryLogLine(comparedWithLabel, changes.latest) }}
             {% endif %}
           </ul>
         {% endif %}
       {% else %}
         <ul class="govuk-list">
           {{ summaryLogLine("Report source", changes.reportSource) }}
-          {{ summaryLogLine("Latest submitted summary log", changes.latest) }}
+          {{ summaryLogLine(comparedWithLabel, changes.latest) }}
         </ul>
 
         {% if changes.hasNoChanges %}
