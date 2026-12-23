@@ -23,6 +23,7 @@ import {
 } from '#server/common/constants/report-status.js'
 import { SCOPES } from '#server/common/helpers/auth/scopes.js'
 import { fetchWasteRecordYears } from '#server/common/helpers/fetch-waste-record-years.js'
+import { formatDateTime } from '#server/common/helpers/formatters.js'
 
 /**
  * The sections the registration overview and a registration's year pages
@@ -92,6 +93,7 @@ const toReportRow = (keys, hasAdminWrite) => (period) => {
     formattedPeriod: period.formattedPeriod,
     submissionNumber: period.report ? period.submissionNumber : '',
     dueDate: period.dueDate,
+    submittedAt: toSubmittedAt(period.report),
     statusText: PERIOD_STATUS_LABELS[status] ?? status,
     viewUrl: period.report ? reportSubmissionUrl(submission) : null,
     unsubmitUrl: canUnsubmit
@@ -101,9 +103,26 @@ const toReportRow = (keys, hasAdminWrite) => (period) => {
       status,
       submission,
       period.latestSubmittedSubmissionNumber
-    )
+    ),
+    earlierReasonsUrl: toEarlierReasonsUrl(period.isSuperseded, submission)
   }
 }
+
+/**
+ * @param {{ status: string, submittedAt?: string | null } | null} report
+ */
+const toSubmittedAt = (report) =>
+  report?.status === reportStatus.submitted
+    ? formatDateTime(/** @type {string} */ (report.submittedAt))
+    : ''
+
+/**
+ * Why an earlier submission, superseded by its resubmission, required it.
+ * @param {boolean} isSuperseded
+ * @param {PeriodSubmissionParams} submission
+ */
+const toEarlierReasonsUrl = (isSuperseded, submission) =>
+  isSuperseded ? reportResubmissionReasonsUrl(submission) : null
 
 /**
  * The flagged report's reasons page, for a period requiring resubmission. Such

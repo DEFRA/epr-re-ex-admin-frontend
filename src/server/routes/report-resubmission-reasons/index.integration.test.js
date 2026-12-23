@@ -137,6 +137,49 @@ describe('report-resubmission-reasons', () => {
     }
   }
 
+  /**
+   * @param {number} submissionNumber
+   * @param {string} status
+   * @param {string | null} submittedAt
+   */
+  const marchSubmission = (submissionNumber, status, submittedAt) => ({
+    year: 2026,
+    period: 3,
+    submissionNumber,
+    startDate: '2026-03-01',
+    endDate: '2026-03-31',
+    dueDate: '2026-04-20',
+    periodStatus: status,
+    report: {
+      id: `report-${submissionNumber}`,
+      status,
+      submissionNumber,
+      submittedAt
+    }
+  })
+  const submittedFirst = marchSubmission(
+    1,
+    'submitted',
+    '2026-04-10T09:00:00.000Z'
+  )
+
+  /** @param {object[]} reportingPeriods - March's monthly submissions */
+  const stubCalendar = (reportingPeriods) =>
+    mswServer.use(
+      http.get(`${backendUrl}${REGISTRATION_URL}/reports/2026/calendar`, () =>
+        HttpResponse.json({
+          year: 2026,
+          accredited: {
+            accreditationNumber: 'ACC-50030-001',
+            reportingPeriods: reportingPeriods.map((item) => ({
+              ...item,
+              cadence: 'monthly'
+            }))
+          }
+        })
+      )
+    )
+
   beforeEach(() => {
     vi.mocked(getUserSession).mockResolvedValue(mockUserSession)
     mswServer.use(
@@ -144,6 +187,7 @@ describe('report-resubmission-reasons', () => {
         HttpResponse.json(organisation)
       )
     )
+    stubCalendar([submittedFirst])
   })
 
   afterEach(() => {
@@ -194,6 +238,69 @@ describe('report-resubmission-reasons', () => {
           $(row).find('.govuk-summary-list__value').text().trim()
         ])
     )
+
+  describe('a submission that has since been resubmitted', () => {
+    const flaggedOnUpload = {
+      flaggedBecause: { closedPeriodRestated: upload },
+      changesSinceSubmission: comparison
+    }
+
+    test('says in the past tense why the submission required resubmission, and when it was resubmitted', async () => {
+      stubReasons(flaggedOnUpload)
+      stubCalendar([
+        submittedFirst,
+        marchSubmission(2, 'submitted', '2026-12-05T14:30:00.000Z')
+      ])
+
+      const { $ } = await load()
+
+      expect($('h1').text().trim()).toBe(
+        'Why report for March 2026 submission 1 required resubmission'
+      )
+      expect($.text()).toContain(
+        'Report has since been resubmitted on 5 December 2026 at 2:30pm'
+      )
+      expect($.text()).toContain('Summary log it was flagged on')
+      expect($.text()).not.toContain('Latest submitted summary log')
+    })
+
+    test('dates the resubmission by the next submitted submission, not later ones', async () => {
+      stubReasons(flaggedOnUpload)
+      stubCalendar([
+        submittedFirst,
+        marchSubmission(2, 'submitted', '2026-12-05T14:30:00.000Z'),
+        marchSubmission(3, 'submitted', '2026-12-20T10:00:00.000Z')
+      ])
+
+      const { $ } = await load()
+
+      expect($.text()).toContain(
+        'Report has since been resubmitted on 5 December 2026 at 2:30pm'
+      )
+    })
+
+    test.each([
+      [
+        'not yet started',
+        { ...marchSubmission(2, 'requires_resubmission', null), report: null }
+      ],
+      ['only a draft', marchSubmission(2, 'in_progress', null)]
+    ])(
+      'still treats a submission as awaiting resubmission while its resubmission is %s',
+      async (_, resubmission) => {
+        stubReasons(flaggedOnUpload)
+        stubCalendar([submittedFirst, resubmission])
+
+        const { $ } = await load()
+
+        expect($('h1').text().trim()).toBe(
+          'Why March 2026 requires resubmission'
+        )
+        expect($.text()).not.toContain('since been resubmitted')
+        expect($.text()).toContain('Latest submitted summary log')
+      }
+    )
+  })
 
   test('names the organisation, registration and accreditation of an accredited report', async () => {
     stubReasons({
