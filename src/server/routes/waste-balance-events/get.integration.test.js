@@ -14,6 +14,8 @@ import {
 import { Window } from 'happy-dom'
 import { vi } from 'vitest'
 
+/** @import { LedgerEvent } from './controller.get.js' */
+
 vi.mock('#server/common/helpers/auth/get-user-session.js', () => ({
   getUserSession: vi.fn().mockReturnValue(null)
 }))
@@ -115,6 +117,7 @@ describe('#wasteBalanceEventsController', () => {
 
   const getDataRows = (table) => getAllByRole(table, 'row').slice(1)
 
+  /** @param {LedgerEvent[]} [eventsResponse] */
   const useMockBackend = (eventsResponse = mockEvents) => {
     mswServer.use(
       http.get(`${backendUrl}/organisations/${organisationNumber}`, () =>
@@ -334,6 +337,72 @@ describe('#wasteBalanceEventsController', () => {
       expect(subjectCell.querySelector('code')?.textContent).toBe(
         '{"summaryLog":{"id":"sl-1","creditTotal":100}}'
       )
+    })
+
+    it('should render a note subject as json under its prn key', async () => {
+      useMockBackend()
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url,
+        auth: { strategy: 'session', credentials: mockUserSession }
+      })
+
+      const body = renderPage(result)
+      const [, secondRow] = getDataRows(getEventsTable(body))
+      const subjectCell = getAllByRole(secondRow, 'cell')[4]
+
+      expect(subjectCell.querySelector('code')?.textContent).toBe(
+        '{"prn":{"id":"prn-1","tonnage":50}}'
+      )
+    })
+
+    it('should render a waste balance transfer subject as json under its transfer key', async () => {
+      useMockBackend([
+        {
+          number: 7,
+          kind: 'waste-balance-transferred',
+          transfer: {
+            kind: 'decemberPartTonne',
+            tonnage: 0.25,
+            from: 'december',
+            to: 'nonDecember'
+          },
+          balance: {
+            opening: {
+              total: 20.21,
+              available: 20.21,
+              decemberTotal: 8.25,
+              decemberAvailable: 8.25
+            },
+            closing: {
+              total: 20.21,
+              available: 20.21,
+              decemberTotal: 8,
+              decemberAvailable: 8
+            }
+          },
+          createdAt: '2026-12-24T13:00:00.000Z',
+          createdBy: { id: 'user-1', name: 'Test User' }
+        }
+      ])
+
+      const { result } = await server.inject({
+        method: 'GET',
+        url,
+        auth: { strategy: 'session', credentials: mockUserSession }
+      })
+
+      const body = renderPage(result)
+      const [firstRow] = getDataRows(getEventsTable(body))
+      const cells = getAllByRole(firstRow, 'cell')
+
+      expect(cells[1]).toHaveTextContent('waste-balance-transferred')
+      expect(cells[4].querySelector('code')?.textContent).toBe(
+        '{"transfer":{"kind":"decemberPartTonne","tonnage":0.25,"from":"december","to":"nonDecember"}}'
+      )
+      expect(cells[7]).toHaveTextContent('8')
+      expect(cells[8]).toHaveTextContent('8')
     })
 
     it('should render a subject carrying markup as text, not markup', async () => {
