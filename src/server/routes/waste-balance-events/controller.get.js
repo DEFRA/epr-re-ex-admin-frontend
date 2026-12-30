@@ -18,8 +18,8 @@ const ABSENT_AMOUNT = '-'
 /**
  * One entry of a waste balance ledger, as the backend answers it.
  *
- * An event concerns a summary log or a note, never both, and states that one
- * subject under a key that names it.
+ * An event concerns one of a summary log, a note or a waste balance transfer,
+ * and states that one subject under a key that names it.
  * @typedef {{
  *   number: number,
  *   kind: string,
@@ -30,7 +30,8 @@ const ABSENT_AMOUNT = '-'
  *     closing: { total: number, available: number, decemberTotal?: number, decemberAvailable?: number }
  *   },
  *   summaryLog?: { id: string, creditTotal: number },
- *   prn?: { id: string, tonnage: number }
+ *   prn?: { id: string, tonnage: number },
+ *   transfer?: { kind: string, tonnage: number, from: string, to: string }
  * }} LedgerEvent
  */
 
@@ -41,10 +42,17 @@ const ABSENT_AMOUNT = '-'
  * @param {LedgerEvent} event
  * @returns {string}
  */
-const subjectOf = (event) =>
-  JSON.stringify(
-    event.summaryLog ? { summaryLog: event.summaryLog } : { prn: event.prn }
-  )
+const subjectOf = (event) => {
+  if (event.summaryLog) {
+    return JSON.stringify({ summaryLog: event.summaryLog })
+  }
+
+  if (event.transfer) {
+    return JSON.stringify({ transfer: event.transfer })
+  }
+
+  return JSON.stringify({ prn: event.prn })
+}
 
 /**
  * Format an actor for display: "Name (email)", "Name", "email", or "".
